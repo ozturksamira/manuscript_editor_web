@@ -269,6 +269,35 @@ try {
   if (serverNotes.notebook !== "Mara: 34, left-handed." || !serverNotes.comments[0].resolved) fail("Notebook and resolve should sync");
   await page.keyboard.press("Escape");
 
+  // Heading shortcuts turn the current paragraph into a heading and back.
+  const headingsBefore = await page.locator("#richEditor h2").count();
+  await page.locator(".mm-section-active p").last().click();
+  await page.keyboard.press("Control+Alt+Digit2");
+  if ((await page.locator("#richEditor h2").count()) !== headingsBefore + 1) fail("Ctrl+Alt+2 should make a heading");
+  await page.keyboard.press("Control+Alt+Digit0");
+  if ((await page.locator("#richEditor h2").count()) !== headingsBefore) fail("Ctrl+Alt+0 should restore a paragraph");
+
+  // Dropping a file on the page imports it.
+  let importBody = null;
+  await page.route("**/api/projects/import", async (route) => {
+    importBody = JSON.parse(route.request().postData());
+    await route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "Test import stopped." }) });
+  });
+  await page.evaluate(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["First line\n\nSecond line"], "dropped.txt", { type: "text/plain" }));
+    window.dispatchEvent(new DragEvent("dragenter", { dataTransfer: transfer, bubbles: true }));
+  });
+  if (await page.locator("#dropOverlay").isHidden()) fail("Drop overlay should appear while dragging a file");
+  await page.evaluate(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["First line\n\nSecond line"], "dropped.txt", { type: "text/plain" }));
+    window.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true }));
+  });
+  await page.waitForFunction(() => document.querySelector(".toast") && document.querySelector(".toast").textContent.includes("Test import stopped"));
+  if (!importBody || importBody.filename !== "dropped.txt" || !importBody.content.includes("Second line")) fail("Dropped file should be imported: " + JSON.stringify(importBody));
+  if (await page.locator("#dropOverlay").isVisible()) fail("Drop overlay should hide after the drop");
+
   if (errors.length) fail("Page errors: " + errors.join(" | "));
   await browser.close();
   console.log("Editor style browser tests passed.");

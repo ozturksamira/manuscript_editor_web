@@ -1063,6 +1063,61 @@
   T.addShortcut(T.mod + " + K", "Command palette");
   T.addShortcut("Select a word", "Show synonyms");
 
+  // Heading shortcuts: Ctrl/Cmd+Alt+1/2/3 make a heading, Ctrl/Cmd+Alt+0 a paragraph.
+  const blockForDigit = { "1": "h1", "2": "h2", "3": "h3", "0": "p" };
+  document.addEventListener("keydown", (event) => {
+    if (!primaryKey(event) || !event.altKey || event.shiftKey) return;
+    const digit = (event.code || "").replace(/^(Digit|Numpad)/, "");
+    const tag = blockForDigit[digit] || blockForDigit[event.key];
+    if (!tag) return;
+    const selection = window.getSelection();
+    if (!selection.rangeCount || !editor.contains(selection.anchorNode)) return;
+    event.preventDefault();
+    document.execCommand("formatBlock", false, "<" + tag + ">");
+    if (typeof normalizeSections === "function") normalizeSections();
+    if (typeof refreshOutline === "function") refreshOutline();
+    T.notifyEdited();
+    showToast(tag === "p" ? "Normal paragraph" : "Heading " + tag.slice(1));
+  });
+  T.addShortcut(T.mod + " + Alt + 1 / 2 / 3", "Make a heading");
+  T.addShortcut(T.mod + " + Alt + 0", "Back to a normal paragraph");
+
+  // Drop a manuscript file anywhere on the editor to import it.
+  const dropZone = T.el("div", { class: "drop-overlay", id: "dropOverlay", hidden: true });
+  dropZone.innerHTML = '<div class="drop-card"><strong>Drop to import</strong><span>.docx, .pdf or .txt</span></div>';
+  document.body.appendChild(dropZone);
+  const fileField = document.getElementById("fileInput");
+  let dragDepth = 0;
+  const carriesFiles = (event) => Array.from((event.dataTransfer && event.dataTransfer.types) || []).includes("Files");
+  window.addEventListener("dragenter", (event) => {
+    if (!carriesFiles(event) || !fileField) return;
+    dragDepth += 1;
+    dropZone.hidden = false;
+  });
+  window.addEventListener("dragover", (event) => {
+    if (!carriesFiles(event) || !fileField) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  });
+  window.addEventListener("dragleave", (event) => {
+    if (!carriesFiles(event)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) dropZone.hidden = true;
+  });
+  window.addEventListener("drop", (event) => {
+    if (!carriesFiles(event) || !fileField) return;
+    event.preventDefault();
+    dragDepth = 0;
+    dropZone.hidden = true;
+    const file = event.dataTransfer.files[0];
+    if (!file) return;
+    if (!/\.(docx|pdf|txt)$/i.test(file.name)) { showToast("Drop a .docx, .pdf or .txt file to import it."); return; }
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    fileField.files = transfer.files;
+    fileField.dispatchEvent(new Event("change"));
+  });
+
   if (typeof activeProjectId !== "undefined" && activeProjectId) loadNotes();
 
   // Apply saved view preferences.
