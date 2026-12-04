@@ -44,6 +44,13 @@ try {
   await page.locator("#authSubmit").click();
   await page.locator("#message", { hasText: "Wrong email" }).waitFor();
   if (!authBody || authBody.action !== "register" || authBody.password !== "secret-words") fail("Form should submit the register action");
+  // A server that signs in with a cookie only (the Flask app) still gets you in.
+  await page.unroute("**/auth");
+  await page.route("**/auth", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "success" }) }));
+  await page.route("**/projects/", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>Projects</title>" }));
+  await page.locator("#authSubmit").click();
+  await page.waitForURL(/\/projects\/$/);
+  await page.goto(`http://127.0.0.1:${port}/login.html`, { waitUntil: "domcontentloaded" });
   await page.locator("[data-theme-toggle]").click();
   if (!(await page.evaluate(() => document.body.classList.contains("theme-night")))) fail("Theme toggle should switch to night");
   await page.reload({ waitUntil: "domcontentloaded" });

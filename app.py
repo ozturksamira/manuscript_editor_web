@@ -1329,6 +1329,13 @@ def logout():
     return jsonify({"status": "success"})
 
 
+@app.route("/api/account", methods=["GET"])
+@api_login_required
+def account():
+    user = current_user()
+    return jsonify({"email": user.email})
+
+
 @app.route("/api/account/delete", methods=["POST"])
 @api_login_required
 def delete_account():
