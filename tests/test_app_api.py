@@ -61,6 +61,11 @@ assert copy["title"] == "Chapter One (copy)"
 assert "Imported text." in copy["content"]
 assert copy["id"] != project_id
 
+submission = client.get(f"/api/projects/{project_id}/export/pdf?style=submission&author=Jane%20Writer")
+assert submission.status_code == 200, submission.get_data(as_text=True)
+assert "submission.pdf" in submission.headers.get("Content-Disposition", "")
+assert submission.data.startswith(b"%PDF")
+
 snap = client.post(f"/api/projects/{project_id}/snapshots", json={"label": "First draft", "content": "<p>Hello there world</p><script>x</script>"})
 assert snap.status_code == 201, snap.get_data(as_text=True)
 snap = snap.get_json()["snapshot"]

@@ -137,6 +137,11 @@ for (const [format, type] of Object.entries(expected)) {
   if (format === "md") assert.match(new TextDecoder().decode(bytes), /^# Chapter One\n\nThe \*\*lantern\*\*/);
   if (outputDir) writeFileSync(join(outputDir, "export." + format), bytes);
 }
+const submission = await call(`/api/projects/${project.id}/export/pdf?style=submission&author=Jane%20Writer`);
+assert.equal(submission.status, 200);
+assert.match(submission.headers.get("Content-Disposition"), /Chapter_One\.submission\.pdf/);
+const submissionBytes = new Uint8Array(await submission.arrayBuffer());
+if (outputDir) writeFileSync(join(outputDir, "submission.pdf"), submissionBytes);
 const html = await call(`/api/projects/${project.id}/export/html`);
 assert.equal(html.status, 400);
 assert.match((await html.json()).error, /docx, epub, md, pdf, or txt/);

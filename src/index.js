@@ -633,8 +633,9 @@ async function handleApi(request, env) {
         },
       });
     }
-    return new Response(buildPdf(project.content || "", project.title), {
-      headers: { "Content-Type": "application/pdf", "Content-Disposition": disposition("pdf") },
+    const submission = url.searchParams.get("style") === "submission";
+    return new Response(buildPdf(project.content || "", project.title, { submission, author: String(url.searchParams.get("author") || "").slice(0, 120) }), {
+      headers: { "Content-Type": "application/pdf", "Content-Disposition": disposition(submission ? "submission.pdf" : "pdf") },
     });
   }
 

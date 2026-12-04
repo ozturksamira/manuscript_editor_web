@@ -46,6 +46,14 @@ class WorkerExportTest(unittest.TestCase):
             self.assertIn("lantern", text)
             self.assertIn("A quote (with brackets).", text)
 
+            # Submission format: title page with author and rounded word count, running header.
+            reader = PyPDF2.PdfReader(io.BytesIO((Path(directory) / "submission.pdf").read_bytes()))
+            title_page = reader.pages[0].extract_text()
+            self.assertIn("Jane Writer", title_page)
+            self.assertIn("About 100 words", title_page)
+            self.assertIn("CHAPTER ONE", title_page)
+            self.assertIn("Writer / CHAPTER ONE / 1", reader.pages[1].extract_text())
+
             # Markdown matches the Flask exporter byte for byte.
             content = (Path(directory) / "content.html").read_text(encoding="utf-8")
             markdown = (Path(directory) / "export.md").read_text(encoding="utf-8")

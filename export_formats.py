@@ -311,3 +311,94 @@ def html_to_epub(content, title, seed="", modified=None, language="en", author="
             archive.writestr(name, data, compress_type=zipfile.ZIP_DEFLATED)
     buffer.seek(0)
     return buffer
+
+
+def rounded_word_count(words):
+    """Mirror of roundedWordCount in src/exporters.js."""
+    if words < 1000:
+        return max(100, int(round(words / 100.0)) * 100)
+    if words < 10000:
+        return int(round(words / 500.0)) * 500
+    return int(round(words / 1000.0)) * 1000
+
+
+def html_to_submission_pdf(content, title, author=""):
+    """Standard manuscript format: 12 pt Times, double spaced, indented
+    paragraphs, chapters on new pages, title page and running header."""
+    from reportlab.lib.enums import TA_CENTER
+    from reportlab.lib.pagesizes import LETTER
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import inch
+    from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer
+
+    blocks = html_to_blocks(content)
+    book_title = title or "Manuscript"
+    author = (author or "").strip()
+    words = sum(len(re.findall(r"[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?", "".join(r["text"] for r in b["runs"]))) for b in blocks)
+    levels = [int(b["type"][1]) for b in blocks if re.fullmatch(r"h[1-6]", b["type"])]
+    top = f"h{min(levels)}" if levels else ""
+    surname = author.split()[-1] if author else ""
+    short_title = " ".join(book_title.split()[:4]).upper()
+
+    body = ParagraphStyle("body", fontName="Times-Roman", fontSize=12, leading=24, firstLineIndent=36)
+    quote = ParagraphStyle("quote", parent=body, firstLineIndent=0, leftIndent=36)
+    heading = ParagraphStyle("heading", parent=body, firstLineIndent=0, alignment=TA_CENTER, spaceAfter=24)
+    centre = ParagraphStyle("centre", parent=heading, spaceAfter=0)
+
+    def markup(runs):
+        out = []
+        for run in runs:
+            text = escape(run["text"], quote=False).replace("\n", "<br/>")
+            if run["underline"]:
+                text = f"<u>{text}</u>"
+            if run["strike"]:
+                text = f"<strike>{text}</strike>"
+            if run["italic"] and run.get("_kind") != "quote":
+                text = f"<i>{text}</i>"
+            out.append(text)
+        return "".join(out)
+
+    story = [PageBreak()]
+    first = True
+    for block in blocks:
+        kind = block["type"]
+        if kind == top:
+            if not first:
+                story.append(PageBreak())
+            story.append(Spacer(1, 168))
+            story.append(Paragraph(markup(block["runs"]), heading))
+        elif re.fullmatch(r"h[1-6]", kind):
+            story.append(Spacer(1, 24))
+            story.append(Paragraph(markup(block["runs"]), heading))
+        elif kind == "hr":
+            story.append(Paragraph("#", centre))
+        elif kind in {"quote", "li"}:
+            story.append(Paragraph(("• " if kind == "li" else "") + markup(block["runs"]), quote))
+        else:
+            story.append(Paragraph(markup(block["runs"]), body))
+        first = False
+
+    def title_page(canvas, doc):
+        canvas.saveState()
+        canvas.setFont("Times-Roman", 12)
+        height = LETTER[1]
+        if author:
+            canvas.drawString(inch, height - inch - 12, author)
+        canvas.drawRightString(LETTER[0] - inch, height - inch - 12, f"About {rounded_word_count(words):,} words")
+        canvas.drawCentredString(LETTER[0] / 2, height / 2 + 12, book_title.upper())
+        if author:
+            canvas.drawCentredString(LETTER[0] / 2, height / 2 - 12, f"by {author}")
+        canvas.restoreState()
+
+    def later_page(canvas, doc):
+        canvas.saveState()
+        canvas.setFont("Times-Roman", 12)
+        header = " / ".join(part for part in [surname, short_title, str(doc.page - 1)] if part)
+        canvas.drawRightString(LETTER[0] - inch, LETTER[1] - 42, header)
+        canvas.restoreState()
+
+    buffer = io.BytesIO()
+    document = SimpleDocTemplate(buffer, pagesize=LETTER, leftMargin=inch, rightMargin=inch, topMargin=inch, bottomMargin=inch, title=book_title, author=author)
+    document.build(story, onFirstPage=title_page, onLaterPages=later_page)
+    buffer.seek(0)
+    return buffer

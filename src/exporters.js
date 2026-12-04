@@ -274,7 +274,19 @@ function fontKey(run) {
   return "F1";
 }
 
-export function buildPdf(html, title) {
+// Round a word count the way submission guidelines expect.
+export function roundedWordCount(words) {
+  if (words < 1000) return Math.max(100, Math.round(words / 100) * 100);
+  if (words < 10000) return Math.round(words / 500) * 500;
+  return Math.round(words / 1000) * 1000;
+}
+
+// options.submission: standard manuscript format (12 pt, double spaced,
+// indented paragraphs, chapters on new pages, a running header and a
+// title page). options.author is used on the title page and header.
+export function buildPdf(html, title, options = {}) {
+  const submission = Boolean(options.submission);
+  const author = String(options.author || "").trim();
   const PAGE_W = 612, PAGE_H = 792, MARGIN = 72;
   const maxWidth = PAGE_W - MARGIN * 2;
   const blocks = htmlToBlocks(html);
@@ -286,9 +298,40 @@ export function buildPdf(html, title) {
     ops = [];
     y = PAGE_H - MARGIN;
   };
+  const centred = (text, size, font, atY) => {
+    const width = textWidth(text, size, font === "F2" || font === "F4");
+    ops.push(`BT 0 0 0 rg /${font} ${size} Tf ${(MARGIN + (maxWidth - width) / 2).toFixed(2)} ${atY.toFixed(2)} Td ${pdfString(text)} Tj ET`);
+  };
 
-  const heading = { h1: 22, h2: 18, h3: 15, h4: 13, h5: 12, h6: 12 };
+  const levels = blocks.map((block) => (/^h([1-6])$/.exec(block.type) || [])[1]).filter(Boolean).map(Number);
+  const topLevel = levels.length ? "h" + Math.min(...levels) : "";
+  const wordTotal = blocks.reduce((sum, block) => sum + (block.runs.map((run) => run.text).join("").match(/[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?/g) || []).length, 0);
+  const bookTitle = String(title || "Manuscript");
+  if (submission) {
+    // Title page: contact block top left, word count top right, title centred.
+    if (author) ops.push(`BT 0 0 0 rg /F1 12 Tf ${MARGIN} ${PAGE_H - MARGIN - 12} Td ${pdfString(author)} Tj ET`);
+    const countText = "About " + roundedWordCount(wordTotal).toLocaleString("en-US") + " words";
+    ops.push(`BT 0 0 0 rg /F1 12 Tf ${(PAGE_W - MARGIN - textWidth(countText, 12, false)).toFixed(2)} ${PAGE_H - MARGIN - 12} Td ${pdfString(countText)} Tj ET`);
+    centred(bookTitle.toUpperCase(), 12, "F1", PAGE_H / 2 + 12);
+    if (author) centred("by " + author, 12, "F1", PAGE_H / 2 - 12);
+    newPage();
+  }
+
+  const heading = submission ? { h1: 12, h2: 12, h3: 12, h4: 12, h5: 12, h6: 12 } : { h1: 22, h2: 18, h3: 15, h4: 13, h5: 12, h6: 12 };
+  let pageHasText = false;
   for (const block of blocks) {
+    if (submission && block.type === topLevel) {
+      // Chapters start a third of the way down a fresh page.
+      if (pageHasText || ops.length) newPage();
+      y = PAGE_H - MARGIN - 168;
+    }
+    if (submission && block.type === "hr") {
+      if (y - 24 < MARGIN) newPage();
+      y -= 24;
+      centred("#", 12, "F1", y);
+      pageHasText = true;
+      continue;
+    }
     if (block.type === "hr") {
       if (y - 24 < MARGIN) newPage();
       y -= 12;
@@ -297,10 +340,12 @@ export function buildPdf(html, title) {
       continue;
     }
     const size = heading[block.type] || 12;
-    const leading = size * 1.5;
-    const indent = block.type === "quote" || block.type === "li" ? 24 : 0;
-    const before = heading[block.type] ? size * 0.8 : 0;
-    const after = heading[block.type] ? size * 0.4 : 8;
+    const isHeading = Boolean(/^h[1-6]$/.test(block.type));
+    const leading = submission ? 24 : size * 1.5;
+    const indent = block.type === "quote" || block.type === "li" ? (submission ? 36 : 24) : 0;
+    const firstIndent = submission && block.type === "p" ? 36 : 0;
+    const before = submission ? (isHeading && block.type !== topLevel ? 24 : 0) : (isHeading ? size * 0.8 : 0);
+    const after = submission ? (isHeading ? 24 : 0) : (isHeading ? size * 0.4 : 8);
     const runs = block.type === "li"
       ? [{ text: "• ", bold: false, italic: false }, ...block.runs]
       : block.runs;
@@ -318,7 +363,7 @@ export function buildPdf(html, title) {
         const isSpace = /^\s+$/.test(part);
         const text = isSpace ? " " : part;
         const width = textWidth(text, size, run.bold);
-        if (!isSpace && lineWidth + width > maxWidth - indent && line.length) pushLine();
+        if (!isSpace && lineWidth + width > maxWidth - indent - (lines.length ? 0 : firstIndent) && line.length) pushLine();
         if (isSpace && !line.length) continue;
         line.push({ text, font: fontKey(run), width });
         lineWidth += width;
@@ -331,8 +376,11 @@ export function buildPdf(html, title) {
       while (words.length && words[words.length - 1].text === " ") words.pop();
       if (y - leading < MARGIN) newPage();
       y -= leading;
-      let x = MARGIN + indent;
-      const color = heading[block.type] ? "0.25 0.19 0.15 rg" : block.type === "quote" ? "0.48 0.36 0.29 rg" : "0.09 0.08 0.07 rg";
+      const lineWidth = words.reduce((sum, word) => sum + word.width, 0);
+      let x = MARGIN + indent + (words === lines[0] ? firstIndent : 0);
+      if (submission && isHeading) x = MARGIN + (maxWidth - lineWidth) / 2;
+      pageHasText = true;
+      const color = submission ? "0 0 0 rg" : heading[block.type] ? "0.25 0.19 0.15 rg" : block.type === "quote" ? "0.48 0.36 0.29 rg" : "0.09 0.08 0.07 rg";
       const segments = [];
       for (const word of words) {
         const last = segments[segments.length - 1];
@@ -362,9 +410,16 @@ export function buildPdf(html, title) {
   };
   const fontDict = Object.entries(fonts).map(([key, id]) => `/${key} ${id} 0 R`).join(" ");
   const pageIds = [];
+  const surname = author ? author.split(/\s+/).pop() : "";
+  const shortTitle = bookTitle.split(/\s+/).slice(0, 4).join(" ").toUpperCase();
   pages.forEach((content, index) => {
-    const footer = `BT 0.48 0.36 0.29 rg /F1 9 Tf ${PAGE_W / 2 - 6} 40 Td ${pdfString(String(index + 1))} Tj ET`;
-    const stream = content ? content + "\n" + footer : footer;
+    let footer = `BT 0.48 0.36 0.29 rg /F1 9 Tf ${PAGE_W / 2 - 6} 40 Td ${pdfString(String(index + 1))} Tj ET`;
+    if (submission) {
+      // Running header "Surname / TITLE / page", skipped on the title page.
+      const header = [surname, shortTitle, String(index)].filter(Boolean).join(" / ");
+      footer = index === 0 ? "" : `BT 0 0 0 rg /F1 12 Tf ${(PAGE_W - MARGIN - textWidth(header, 12, false)).toFixed(2)} ${PAGE_H - 42} Td ${pdfString(header)} Tj ET`;
+    }
+    const stream = [content, footer].filter(Boolean).join("\n");
     const streamId = add(`<< /Length ${new TextEncoder().encode(stream).length} >>\nstream\n${stream}\nendstream`);
     pageIds.push(add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /Font << ${fontDict} >> >> /Contents ${streamId} 0 R >>`));
   });

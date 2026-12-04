@@ -41,7 +41,7 @@ The application features a modern, full-screen **snap-scrolling slideshow layout
 - **Writing sprints**: 5–45 minute timed sessions with an optional word target, live countdown, results and personal bests.
 - **View** menu: typewriter scrolling, a readability lens (long sentences tinted), dialogue highlighting, smart quotes and dashes, and **read aloud** with the current sentence highlighted.
 - **Reorder chapters** by dragging them in Contents (or Alt+Shift+↑/↓); one Undo puts them back.
-- **Export** to DOCX, PDF, **EPUB** (one chapter per heading, with contents) and **Markdown**, as well as TXT.
+- **Export** to DOCX, PDF, **EPUB** (one chapter per heading, with contents), **Markdown** and TXT, plus a **Submission PDF** in standard manuscript format (12 pt, double spaced, title page with your name and rounded word count, "Surname / TITLE / page" header, chapters on new pages, `#` scene breaks).
 - **Focus mode**, **night theme**, a **daily word goal**, undo/redo buttons and keyboard shortcuts (press **?** in the editor). Keyboard focus stays inside open dialogs.
 
 **Projects page**: search (press **/**), sort (including longest first), approximate word counts, "edited 2 hours ago" and Duplicate.
