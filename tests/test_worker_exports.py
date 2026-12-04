@@ -5,8 +5,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import zipfile
+import xml.dom.minidom
+
 import docx
 import PyPDF2
+
+from export_formats import html_to_markdown
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,6 +45,28 @@ class WorkerExportTest(unittest.TestCase):
             self.assertIn("Chapter One", text)
             self.assertIn("lantern", text)
             self.assertIn("A quote (with brackets).", text)
+
+            # Markdown matches the Flask exporter byte for byte.
+            content = (Path(directory) / "content.html").read_text(encoding="utf-8")
+            markdown = (Path(directory) / "export.md").read_text(encoding="utf-8")
+            self.assertEqual(markdown, html_to_markdown(content, "Chapter One"))
+            self.assertIn("The **lantern** “swung” *slowly*.", markdown)
+            self.assertIn("> A quote (with brackets).", markdown)
+
+            # The EPUB is a valid OCF container with well-formed XHTML.
+            with zipfile.ZipFile(Path(directory) / "export.epub") as book:
+                names = book.namelist()
+                self.assertEqual(names[0], "mimetype")
+                self.assertEqual(book.getinfo("mimetype").compress_type, zipfile.ZIP_STORED)
+                self.assertEqual(book.read("mimetype"), b"application/epub+zip")
+                for name in names:
+                    if name.endswith((".xhtml", ".opf", ".ncx", ".xml")):
+                        xml.dom.minidom.parseString(book.read(name))
+                opf = book.read("OEBPS/content.opf").decode("utf-8")
+                self.assertIn("<dc:title>Chapter One</dc:title>", opf)
+                chapter = book.read("OEBPS/chapter-1.xhtml").decode("utf-8")
+                self.assertIn("<strong>lantern</strong>", chapter)
+                self.assertIn("<h1>Chapter One</h1>", chapter)
 
 
 if __name__ == "__main__":

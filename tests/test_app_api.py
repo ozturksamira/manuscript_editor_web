@@ -45,6 +45,8 @@ for fmt, expected_type in [
     ("txt", "text/plain"),
     ("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
     ("pdf", "application/pdf"),
+    ("md", "text/markdown"),
+    ("epub", "application/epub+zip"),
 ]:
     exported = client.get(f"/api/projects/{project_id}/export/{fmt}")
     assert exported.status_code == 200, exported.get_data(as_text=True)
@@ -77,7 +79,7 @@ assert client.get("/api/projects/99999/snapshots").status_code == 404
 
 html_export = client.get(f"/api/projects/{project_id}/export/html")
 assert html_export.status_code == 400, html_export.get_data(as_text=True)
-assert "docx, pdf, or txt" in html_export.get_json()["error"]
+assert "docx, epub, md, pdf, or txt" in html_export.get_json()["error"]
 
 unsupported_import = client.post("/api/projects/import", json={
     "filename": "chapter.html",

@@ -107,7 +107,10 @@ const expected = {
   txt: "text/plain",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   pdf: "application/pdf",
+  md: "text/markdown",
+  epub: "application/epub+zip",
 };
+if (outputDir) writeFileSync(join(outputDir, "content.html"), project.content);
 for (const [format, type] of Object.entries(expected)) {
   const response = await call(`/api/projects/${project.id}/export/${format}`);
   assert.equal(response.status, 200, format + " export status");
@@ -117,11 +120,13 @@ for (const [format, type] of Object.entries(expected)) {
   assert.ok(bytes.length > 20, format + " has data");
   if (format === "docx") assert.deepEqual([...bytes.slice(0, 2)], [0x50, 0x4b], "docx is a zip");
   if (format === "pdf") assert.equal(new TextDecoder().decode(bytes.slice(0, 5)), "%PDF-");
+  if (format === "epub") assert.equal(new TextDecoder().decode(bytes.slice(30, 38)), "mimetype", "epub starts with its mimetype entry");
+  if (format === "md") assert.match(new TextDecoder().decode(bytes), /^# Chapter One\n\nThe \*\*lantern\*\*/);
   if (outputDir) writeFileSync(join(outputDir, "export." + format), bytes);
 }
 const html = await call(`/api/projects/${project.id}/export/html`);
 assert.equal(html.status, 400);
-assert.match((await html.json()).error, /docx, pdf, or txt/);
+assert.match((await html.json()).error, /docx, epub, md, pdf, or txt/);
 
 // Long manuscripts paginate in the PDF.
 const long = Array.from({ length: 120 }, (_, i) => `<p>Paragraph ${i + 1}: ${"words flow onward ".repeat(12)}</p>`).join("");

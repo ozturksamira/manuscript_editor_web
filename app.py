@@ -3,7 +3,7 @@ import json
 import os
 import re
 import zipfile
-from datetime import datetime
+from datetime import datetime, timezone
 from functools import wraps
 from html import escape
 from html.parser import HTMLParser
@@ -40,6 +40,8 @@ from reportlab.lib.pagesizes import LETTER
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+
+from export_formats import html_to_epub, html_to_markdown
 
 
 app = Flask(__name__)
@@ -1823,7 +1825,22 @@ def export_project(project_id, fmt):
                 as_attachment=True,
                 download_name=f"{safe_title}.pdf",
             )
-        return jsonify({"error": "Unknown export format. Please use docx, pdf, or txt."}), 400
+        if fmt == "md":
+            return send_file(
+                io.BytesIO(html_to_markdown(project.content, project.title).encode("utf-8")),
+                mimetype="text/markdown; charset=utf-8",
+                as_attachment=True,
+                download_name=f"{safe_title}.md",
+            )
+        if fmt == "epub":
+            modified = project.updated_at.replace(tzinfo=timezone.utc) if project.updated_at else None
+            return send_file(
+                html_to_epub(project.content, project.title, seed=f"project-{project.id}", modified=modified),
+                mimetype="application/epub+zip",
+                as_attachment=True,
+                download_name=f"{safe_title}.epub",
+            )
+        return jsonify({"error": "Unknown export format. Please use docx, epub, md, pdf, or txt."}), 400
     finally:
         db.close()
 

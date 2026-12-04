@@ -62,6 +62,7 @@ jobs:
         run: |
           node --check src/index.js
           node --check src/exporters.js
+          python -m py_compile export_formats.py
           node --check public/editor-tools.js
       - name: Run Cloudflare analysis tests
         run: node tests/test_analysis.js 2>&1

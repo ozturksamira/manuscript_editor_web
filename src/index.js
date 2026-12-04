@@ -1,4 +1,4 @@
-import { buildDocx, buildPdf } from "./exporters.js";
+import { buildDocx, buildPdf, buildMarkdown, buildEpub } from "./exporters.js";
 
 const COOKIE = "mm_session";
 const SESSION_DAYS = 30;
@@ -551,16 +551,27 @@ async function handleApi(request, env) {
   const exportMatch = path.match(/^\/api\/projects\/(\d+)\/export\/([a-z0-9]+)$/);
   if (exportMatch && request.method === "GET") {
     const format = exportMatch[2];
-    if (!["txt", "docx", "pdf"].includes(format)) {
-      return json({ error: "Unsupported export format. Please choose docx, pdf, or txt." }, 400);
+    if (!["txt", "docx", "pdf", "md", "epub"].includes(format)) {
+      return json({ error: "Unsupported export format. Please choose docx, epub, md, pdf, or txt." }, 400);
     }
-    const project = await first(env, "SELECT id, title, content FROM projects WHERE id = ? AND user_id = ? LIMIT 1", Number(exportMatch[1]), user.id);
+    const project = await first(env, "SELECT id, title, content, updated_at FROM projects WHERE id = ? AND user_id = ? LIMIT 1", Number(exportMatch[1]), user.id);
     if (!project) return json({ error: "Project not found." }, 404);
     const safeTitle = String(project.title || "manuscript").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") || "manuscript";
     const disposition = (ext) => `attachment; filename="${safeTitle}.${ext}"`;
     if (format === "txt") {
       return new Response(htmlToText(project.content || ""), {
         headers: { "Content-Type": "text/plain; charset=utf-8", "Content-Disposition": disposition("txt") },
+      });
+    }
+    if (format === "md") {
+      return new Response(buildMarkdown(project.content || "", project.title), {
+        headers: { "Content-Type": "text/markdown; charset=utf-8", "Content-Disposition": disposition("md") },
+      });
+    }
+    if (format === "epub") {
+      const modified = new Date(project.updated_at || Date.now());
+      return new Response(buildEpub(project.content || "", project.title, { seed: "project-" + project.id, modified: isNaN(modified) ? new Date() : modified }), {
+        headers: { "Content-Type": "application/epub+zip", "Content-Disposition": disposition("epub") },
       });
     }
     if (format === "docx") {

@@ -388,3 +388,196 @@ export function buildPdf(html, title) {
   for (let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 0xff;
   return bytes;
 }
+
+// ------------------------------------------------------------------ Markdown
+
+function markdownEscape(text) {
+  return text.replace(/([\\`*_~[\]<>])/g, "\\$1");
+}
+function markdownRuns(runs) {
+  return runs.map((run) => {
+    const lead = run.text.match(/^\s*/)[0];
+    const trail = run.text.slice(lead.length).match(/\s*$/)[0];
+    let core = run.text.slice(lead.length, run.text.length - trail.length);
+    if (!core) return run.text.replace(/\n/g, "  \n");
+    core = markdownEscape(core).replace(/\n/g, "  \n");
+    if (run.strike) core = "~~" + core + "~~";
+    if (run.italic && !run.quote) core = "*" + core + "*";
+    if (run.bold && !run.heading) core = "**" + core + "**";
+    return lead + core + trail;
+  }).join("").replace(/\*\*\*\*/g, "").replace(/(?<!\*)\*\*(?!\*)/g, "**");
+}
+
+export function buildMarkdown(html, title) {
+  const lines = [];
+  let previous = null;
+  for (const block of htmlToBlocks(html)) {
+    if (block.type === "hr") { lines.push("", "* * *", ""); previous = "hr"; continue; }
+    const heading = /^h([1-6])$/.exec(block.type);
+    const runs = block.runs.map((run) => ({ ...run, heading: Boolean(heading), quote: block.type === "quote" }));
+    let text = markdownRuns(runs).trim();
+    if (!heading) text = text.replace(/^(#{1,6}\s|[-+]\s|\d+\.\s)/, "\\$1");
+    if (heading) {
+      lines.push("", "#".repeat(Number(heading[1])) + " " + text, "");
+    } else if (block.type === "quote") {
+      lines.push(previous === "quote" ? ">" : "", "> " + text.replace(/\n/g, "\n> "));
+    } else if (block.type === "li") {
+      if (previous !== "li") lines.push("");
+      lines.push("- " + text);
+    } else {
+      lines.push("", text);
+    }
+    previous = block.type;
+  }
+  const body = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  const hasTitleHeading = /^# /.test(body);
+  return ((title && !hasTitleHeading ? "# " + title + "\n\n" : "") + body + "\n");
+}
+
+// ---------------------------------------------------------------------- EPUB
+
+function xhtmlRuns(runs) {
+  return runs.map((run) => {
+    let text = xmlEscape(run.text).replace(/\n/g, "<br/>");
+    if (run.underline) text = `<span class="u">${text}</span>`;
+    if (run.strike) text = `<del>${text}</del>`;
+    if (run.italic && !run.quote) text = `<em>${text}</em>`;
+    if (run.bold && !run.heading) text = `<strong>${text}</strong>`;
+    return text;
+  }).join("");
+}
+
+function xhtmlPage(title, body, lang) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${lang}" lang="${lang}">
+<head><meta charset="UTF-8"/><title>${xmlEscape(title)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
+<body>
+${body}
+</body>
+</html>
+`;
+}
+
+const EPUB_CSS = `body { font-family: Georgia, "Times New Roman", serif; line-height: 1.5; margin: 0 5%; }
+h1, h2, h3, h4, h5, h6 { font-family: Georgia, serif; line-height: 1.2; margin: 1.5em 0 0.8em; text-align: center; }
+h1 { font-size: 1.6em; margin-top: 3em; }
+p { margin: 0; text-indent: 1.4em; text-align: justify; }
+h1 + p, h2 + p, h3 + p, hr + p, blockquote + p, .first { text-indent: 0; }
+blockquote { margin: 1em 2em; font-style: italic; }
+blockquote p { text-indent: 0; }
+hr { border: 0; text-align: center; margin: 1.5em 0; }
+hr::after { content: "* * *"; letter-spacing: 0.5em; }
+.u { text-decoration: underline; }
+.title-page { text-align: center; margin-top: 30%; }
+.title-page h1 { font-size: 2em; margin: 0 0 0.5em; }
+.title-page p { text-indent: 0; text-align: center; font-style: italic; }
+nav ol { list-style: none; padding-left: 0; }
+nav li { margin: 0.4em 0; }
+`;
+
+function blocksToXhtml(blocks) {
+  const out = [];
+  let inList = false;
+  for (const block of blocks) {
+    if (block.type !== "li" && inList) { out.push("</ul>"); inList = false; }
+    const heading = /^h([1-6])$/.exec(block.type);
+    const runs = block.runs.map((run) => ({ ...run, heading: Boolean(heading), quote: block.type === "quote" }));
+    if (block.type === "hr") out.push("<hr/>");
+    else if (heading) out.push(`<${block.type}>${xhtmlRuns(runs)}</${block.type}>`);
+    else if (block.type === "quote") out.push(`<blockquote><p>${xhtmlRuns(runs)}</p></blockquote>`);
+    else if (block.type === "li") {
+      if (!inList) { out.push("<ul>"); inList = true; }
+      out.push(`<li>${xhtmlRuns(runs)}</li>`);
+    } else out.push(`<p>${xhtmlRuns(runs)}</p>`);
+  }
+  if (inList) out.push("</ul>");
+  return out.join("\n");
+}
+
+function blockText(block) {
+  return block.runs.map((run) => run.text).join("").replace(/\s+/g, " ").trim();
+}
+
+// Split a manuscript into chapters at its top-level headings.
+export function splitChapters(blocks) {
+  const levels = blocks.map((block) => (/^h([1-6])$/.exec(block.type) || [])[1]).filter(Boolean).map(Number);
+  const top = levels.length ? Math.min(...levels) : 0;
+  const chapters = [];
+  let current = null;
+  for (const block of blocks) {
+    if (top && block.type === "h" + top) {
+      current = { title: blockText(block) || "Chapter " + (chapters.length + 1), blocks: [block] };
+      chapters.push(current);
+    } else {
+      if (!current) { current = { title: "", blocks: [] }; chapters.push(current); }
+      current.blocks.push(block);
+    }
+  }
+  return chapters.filter((chapter) => chapter.blocks.length);
+}
+
+function stableId(text) {
+  const hex = crc32(new TextEncoder().encode(text)).toString(16).padStart(8, "0");
+  const more = crc32(new TextEncoder().encode(text + "#")).toString(16).padStart(8, "0");
+  return `urn:uuid:${hex}-${more.slice(0, 4)}-4${more.slice(5, 8)}-8${hex.slice(1, 4)}-${hex}${more.slice(0, 4)}`;
+}
+
+export function buildEpub(html, title, options = {}) {
+  const bookTitle = String(title || "Untitled manuscript");
+  const lang = options.language || "en";
+  const author = options.author || "";
+  const modified = (options.modified || new Date()).toISOString().replace(/\.\d+Z$/, "Z");
+  const identifier = options.identifier || stableId(bookTitle + "|" + String(options.seed || ""));
+  const chapters = splitChapters(htmlToBlocks(html));
+  if (!chapters.length) chapters.push({ title: "", blocks: [] });
+  const files = chapters.map((chapter, index) => ({
+    id: "chapter-" + (index + 1),
+    href: "chapter-" + (index + 1) + ".xhtml",
+    title: chapter.title || (index === 0 ? "Opening" : "Section " + (index + 1)),
+    body: blocksToXhtml(chapter.blocks) || "<p></p>",
+  }));
+  const titlePage = xhtmlPage(bookTitle, `<section class="title-page" epub:type="titlepage"><h1>${xmlEscape(bookTitle)}</h1>${author ? `<p>${xmlEscape(author)}</p>` : ""}</section>`, lang);
+  const nav = xhtmlPage("Contents", `<nav epub:type="toc" id="toc"><h1>Contents</h1><ol>\n${files.map((file) => `<li><a href="${file.href}">${xmlEscape(file.title)}</a></li>`).join("\n")}\n</ol></nav>`, lang);
+  const ncx = `<?xml version="1.0" encoding="UTF-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+<head><meta name="dtb:uid" content="${xmlEscape(identifier)}"/><meta name="dtb:depth" content="1"/><meta name="dtb:totalPageCount" content="0"/><meta name="dtb:maxPageNumber" content="0"/></head>
+<docTitle><text>${xmlEscape(bookTitle)}</text></docTitle>
+<navMap>
+${files.map((file, index) => `<navPoint id="nav-${index + 1}" playOrder="${index + 1}"><navLabel><text>${xmlEscape(file.title)}</text></navLabel><content src="${file.href}"/></navPoint>`).join("\n")}
+</navMap>
+</ncx>
+`;
+  const opf = `<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id" xml:lang="${lang}">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:identifier id="book-id">${xmlEscape(identifier)}</dc:identifier>
+<dc:title>${xmlEscape(bookTitle)}</dc:title>
+<dc:language>${xmlEscape(lang)}</dc:language>
+${author ? `<dc:creator>${xmlEscape(author)}</dc:creator>\n` : ""}<meta property="dcterms:modified">${modified}</meta>
+</metadata>
+<manifest>
+<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+<item id="style" href="style.css" media-type="text/css"/>
+<item id="title-page" href="title.xhtml" media-type="application/xhtml+xml"/>
+${files.map((file) => `<item id="${file.id}" href="${file.href}" media-type="application/xhtml+xml"/>`).join("\n")}
+</manifest>
+<spine toc="ncx">
+<itemref idref="title-page"/>
+<itemref idref="nav" linear="no"/>
+${files.map((file) => `<itemref idref="${file.id}"/>`).join("\n")}
+</spine>
+</package>
+`;
+  return buildZip([
+    { name: "mimetype", data: "application/epub+zip" },
+    { name: "META-INF/container.xml", data: `<?xml version="1.0" encoding="UTF-8"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>\n` },
+    { name: "OEBPS/content.opf", data: opf },
+    { name: "OEBPS/toc.ncx", data: ncx },
+    { name: "OEBPS/nav.xhtml", data: nav },
+    { name: "OEBPS/style.css", data: EPUB_CSS },
+    { name: "OEBPS/title.xhtml", data: titlePage },
+    ...files.map((file) => ({ name: "OEBPS/" + file.href, data: xhtmlPage(file.title, file.body, lang) })),
+  ]);
+}
