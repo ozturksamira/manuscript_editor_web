@@ -1,0 +1,70 @@
+// Browser test for the Projects page: search, sorting, edited times and duplicate.
+// Usage: node tests/projects_browser.spec.mjs [screenshot-directory]
+import { chromium } from "playwright";
+import { spawn } from "node:child_process";
+
+const port = 4175;
+const shots = process.argv[2] || "";
+const server = spawn("python", ["-m", "http.server", String(port), "--directory", "public"], { stdio: "ignore" });
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const fail = (message) => { throw new Error(message); };
+const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString();
+
+let projects = [
+  { id: 1, title: "The Lantern Keeper", slug: "the-lantern-keeper", url: "/project/the-lantern-keeper/", source_filename: "lantern.docx", updated_at: hoursAgo(2), word_count: 84213 },
+  { id: 2, title: "Autumn Letters", slug: "autumn-letters", url: "/project/autumn-letters/", source_filename: "", updated_at: hoursAgo(50), word_count: 1234 },
+  { id: 3, title: "Night Train", slug: "night-train", url: "/project/night-train/", source_filename: "", updated_at: hoursAgo(0.1) },
+];
+try {
+  await sleep(800);
+  const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/api/account", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ email: "writer@example.test" }) }));
+  await page.route("**/api/projects", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ projects }) }));
+  await page.route("**/api/projects/*/duplicate", async (route) => {
+    const id = Number(route.request().url().match(/projects\/(\d+)\/duplicate/)[1]);
+    const source = projects.find((item) => item.id === id);
+    const copy = { ...source, id: 99, title: source.title + " (copy)", slug: "copy", url: "/project/copy/", updated_at: new Date().toISOString() };
+    projects = [copy, ...projects];
+    await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ project: copy }) });
+  });
+  await page.addInitScript(() => {
+    const key = (offset) => { const d = new Date(); d.setDate(d.getDate() - offset); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+    localStorage.setItem("mm.activity.1", JSON.stringify({ [key(3)]: { start: 1000, last: 1600 }, [key(0)]: { start: 1600, last: 2000 }, [key(40)]: { start: 0, last: 900 } }));
+  });
+  await page.goto(`http://127.0.0.1:${port}/projects.html`, { waitUntil: "domcontentloaded" });
+  await page.locator(".card").first().waitFor();
+
+  const titles = async () => page.locator(".card h2").allInnerTexts();
+  if ((await titles())[0] !== "Night Train") fail("Most recently edited project should come first");
+  if (!(await page.locator(".card-edited").first().innerText()).startsWith("Edited")) fail("Edited time missing");
+  await page.locator("#projectSort").selectOption("az");
+  if ((await titles()).join("|") !== "Autumn Letters|Night Train|The Lantern Keeper") fail("A–Z sort failed");
+  await page.keyboard.press("/");
+  await page.keyboard.type("lantern");
+  if ((await titles()).join("|") !== "The Lantern Keeper") fail("Search failed: " + (await titles()).join("|"));
+  if (await page.locator("#projectCount").innerText() !== "1 of 3 projects · about 85.4k words in total") fail("Count label wrong: " + await page.locator("#projectCount").innerText());
+  if (await page.locator(".card .card-meta").innerText() !== "lantern.docx · about 84.2k words") fail("Card word count wrong");
+  await page.locator("#projectSearch").fill("zzz");
+  if (!(await page.locator(".empty").innerText()).includes("No projects match")) fail("Empty search message missing");
+  await page.locator("#projectSearch").fill("");
+  await page.locator("#projectSort").selectOption("longest");
+  if ((await titles()).join("|") !== "The Lantern Keeper|Autumn Letters|Night Train") fail("Longest sort failed");
+  const spark = page.locator(".card", { hasText: "The Lantern Keeper" }).locator(".card-spark");
+  if ((await spark.locator(".spark-label").innerText()) !== "1,000 words in the last 14 days") fail("Sparkline total wrong: " + await spark.innerText());
+  if ((await spark.locator(".spark-bars span").count()) !== 14) fail("Sparkline should have 14 days");
+  if ((await page.locator(".card", { hasText: "Autumn Letters" }).locator(".card-spark").count()) !== 0) fail("Projects without activity should have no sparkline");
+  if (shots) await page.screenshot({ path: shots + "/09-projects.png" });
+
+  await page.locator(".card", { hasText: "Autumn Letters" }).locator(".more-button").click();
+  await page.locator(".project-menu.open button", { hasText: "Duplicate" }).click();
+  await page.locator(".card h2", { hasText: "Autumn Letters (copy)" }).waitFor();
+  if (await page.locator(".card").count() !== 4) fail("Duplicate did not add a card");
+  if (errors.length) fail("Page errors: " + errors.join(" | "));
+  await browser.close();
+  console.log("Projects page browser tests passed.");
+} finally {
+  server.kill("SIGTERM");
+}

@@ -1,0 +1,162 @@
+// End-to-end test of the Cloudflare Worker (src/index.js) against an
+// in-memory SQLite database that mimics the D1 binding.
+// Usage: node tests/worker_api.mjs [output-directory]
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import worker from "../src/index.js";
+
+const outputDir = process.argv[2] || "";
+if (outputDir) mkdirSync(outputDir, { recursive: true });
+
+const sqlite = new DatabaseSync(":memory:");
+sqlite.exec(readFileSync(new URL("../migrations/0001_initial.sql", import.meta.url), "utf8"));
+
+// Minimal D1 facade: prepare().bind().first()/all()/run().
+const DB = {
+  prepare(sql) {
+    let values = [];
+    const statement = {
+      bind(...args) { values = args; return statement; },
+      async first() { return sqlite.prepare(sql).get(...values) ?? null; },
+      async all() { return { results: sqlite.prepare(sql).all(...values) }; },
+      async run() {
+        const info = sqlite.prepare(sql).run(...values);
+        return { meta: { last_row_id: Number(info.lastInsertRowid), changes: Number(info.changes) } };
+      },
+    };
+    return statement;
+  },
+};
+const ASSETS = { fetch: async (request) => new Response("asset:" + new URL(request.url).pathname) };
+const env = { DB, ASSETS, SESSION_SECRET: "test-secret-value" };
+const ORIGIN = "https://magnolia.test";
+
+let cookie = "";
+async function call(path, { method = "GET", body, headers = {} } = {}) {
+  const init = { method, headers: { ...headers } };
+  if (cookie) init.headers.Cookie = cookie;
+  if (body !== undefined) {
+    init.headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(body);
+  }
+  const response = await worker.fetch(new Request(ORIGIN + path, init), env);
+  const setCookie = response.headers.get("Set-Cookie");
+  if (setCookie) cookie = setCookie.split(";")[0];
+  return response;
+}
+
+// Health and registration.
+assert.equal((await call("/api/health")).status, 200);
+const register = await call("/auth", { method: "POST", body: { action: "register", email: "writer@example.test", password: "a-long-password" } });
+assert.equal(register.status, 200);
+const { token } = await register.json();
+assert.ok(token, "register returns a session token");
+assert.match(cookie, /^mm_session=/);
+
+// Bearer authentication works without a cookie.
+const savedCookie = cookie;
+cookie = "";
+const bearer = await call("/api/account", { headers: { Authorization: "Bearer " + token } });
+assert.equal(bearer.status, 200, "Bearer token should authenticate");
+assert.equal((await bearer.json()).email, "writer@example.test");
+cookie = savedCookie;
+
+// Import, save and fetch a project.
+const imported = await call("/api/projects/import", {
+  method: "POST",
+  body: { filename: "chapter.txt", title: "Chapter One", content: "<h1>Chapter One</h1><p>The <strong>lantern</strong> “swung” <em>slowly</em>.</p><hr><blockquote>A quote (with brackets).</blockquote><script>alert(1)</script>" },
+});
+assert.equal(imported.status, 201);
+const project = (await imported.json()).project;
+assert.ok(!project.content.includes("<script"), "scripts are stripped");
+
+const duplicate = await call(`/api/projects/${project.id}/duplicate`, { method: "POST" });
+assert.equal(duplicate.status, 201);
+const copy = (await duplicate.json()).project;
+assert.equal(copy.title, "Chapter One (copy)");
+assert.equal(copy.content, project.content);
+assert.notEqual(copy.id, project.id);
+assert.equal((await call(`/api/projects/99999/duplicate`, { method: "POST" })).status, 404);
+
+// Snapshots live on the account: create, list, fetch, delete, and stay private.
+const snapCreate = await call(`/api/projects/${project.id}/snapshots`, { method: "POST", body: { label: "First draft", content: "<p>Hello there world</p><script>x</script>" } });
+assert.equal(snapCreate.status, 201);
+const snap = (await snapCreate.json()).snapshot;
+assert.equal(snap.label, "First draft");
+assert.equal(snap.word_count, 3);
+assert.equal(snap.content, undefined, "listing payloads omit content");
+const listed = (await (await call(`/api/projects/${project.id}/snapshots`)).json()).snapshots;
+assert.deepEqual(listed.map((s) => s.label), ["First draft"]);
+const fetched = (await (await call(`/api/projects/${project.id}/snapshots/${snap.id}`)).json()).snapshot;
+assert.equal(fetched.content, "<p>Hello there world</p>", "snapshot content is sanitized");
+for (let i = 0; i < 32; i += 1) await call(`/api/projects/${project.id}/snapshots`, { method: "POST", body: { label: "Auto " + i, content: "<p>v" + i + "</p>" } });
+const capped = (await (await call(`/api/projects/${project.id}/snapshots`)).json()).snapshots;
+assert.equal(capped.length, 30, "old snapshots are pruned");
+assert.equal(capped[0].label, "Auto 31");
+assert.equal((await call(`/api/projects/${project.id}/snapshots/${capped[0].id}`, { method: "DELETE" })).status, 200);
+assert.equal((await call(`/api/projects/${project.id}/snapshots/${capped[0].id}`)).status, 404);
+assert.equal((await call(`/api/projects/99999/snapshots`)).status, 404);
+
+const listedProjects = (await (await call("/api/projects")).json()).projects;
+const listedOriginal = listedProjects.find((item) => item.id === project.id);
+assert.ok(listedOriginal.word_count >= 8 && listedOriginal.word_count <= 12, "approximate word count: " + listedOriginal.word_count);
+
+// Comments and notebook round-trip, with unknown fields dropped and sizes capped.
+assert.deepEqual((await (await call(`/api/projects/${project.id}/notes`)).json()).notes, { comments: [], notebook: "" });
+const notesSaved = await call(`/api/projects/${project.id}/notes`, { method: "PUT", body: { notes: { notebook: "Mara is left-handed.", comments: [{ id: "c1", quote: "lantern", prefix: "The ", suffix: " swung", text: "Brass or iron?", evil: "<script>" }, { id: "", quote: "dropped" }] } } });
+assert.equal(notesSaved.status, 200);
+const notesBack = (await (await call(`/api/projects/${project.id}/notes`)).json()).notes;
+assert.equal(notesBack.notebook, "Mara is left-handed.");
+assert.deepEqual(notesBack.comments.map((c) => [c.id, c.quote, c.text, c.resolved, c.evil]), [["c1", "lantern", "Brass or iron?", false, undefined]]);
+assert.equal((await call(`/api/projects/99999/notes`)).status, 404);
+
+const rejected = await call("/api/projects/import", { method: "POST", body: { filename: "x.html", title: "x", content: "<p>x</p>" } });
+assert.equal(rejected.status, 400);
+
+// Exports: txt, docx, pdf succeed; html is rejected like the Flask app.
+const expected = {
+  txt: "text/plain",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  pdf: "application/pdf",
+  md: "text/markdown",
+  epub: "application/epub+zip",
+};
+if (outputDir) writeFileSync(join(outputDir, "content.html"), project.content);
+for (const [format, type] of Object.entries(expected)) {
+  const response = await call(`/api/projects/${project.id}/export/${format}`);
+  assert.equal(response.status, 200, format + " export status");
+  assert.ok(response.headers.get("Content-Type").startsWith(type), format + " content type");
+  assert.match(response.headers.get("Content-Disposition"), /^attachment; filename="Chapter_One\./);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  assert.ok(bytes.length > 20, format + " has data");
+  if (format === "docx") assert.deepEqual([...bytes.slice(0, 2)], [0x50, 0x4b], "docx is a zip");
+  if (format === "pdf") assert.equal(new TextDecoder().decode(bytes.slice(0, 5)), "%PDF-");
+  if (format === "epub") assert.equal(new TextDecoder().decode(bytes.slice(30, 38)), "mimetype", "epub starts with its mimetype entry");
+  if (format === "md") assert.match(new TextDecoder().decode(bytes), /^# Chapter One\n\nThe \*\*lantern\*\*/);
+  if (outputDir) writeFileSync(join(outputDir, "export." + format), bytes);
+}
+const submission = await call(`/api/projects/${project.id}/export/pdf?style=submission&author=Jane%20Writer`);
+assert.equal(submission.status, 200);
+assert.match(submission.headers.get("Content-Disposition"), /Chapter_One\.submission\.pdf/);
+const submissionBytes = new Uint8Array(await submission.arrayBuffer());
+if (outputDir) writeFileSync(join(outputDir, "submission.pdf"), submissionBytes);
+const html = await call(`/api/projects/${project.id}/export/html`);
+assert.equal(html.status, 400);
+assert.match((await html.json()).error, /docx, epub, md, pdf, or txt/);
+
+// Long manuscripts paginate in the PDF.
+const long = Array.from({ length: 120 }, (_, i) => `<p>Paragraph ${i + 1}: ${"words flow onward ".repeat(12)}</p>`).join("");
+await call(`/api/projects/${project.id}`, { method: "POST", body: { title: "Chapter One", content: long } });
+const longPdf = new TextDecoder("latin1").decode(await (await call(`/api/projects/${project.id}/export/pdf`)).arrayBuffer());
+const pageCount = Number(longPdf.match(/\/Type \/Pages \/Kids \[[^\]]*\] \/Count (\d+)/)[1]);
+assert.ok(pageCount > 3, "long manuscript spans several PDF pages");
+
+// Logout clears the cookie.
+const logout = await call("/logout", { method: "POST" });
+assert.equal(logout.status, 200);
+assert.match(logout.headers.get("Set-Cookie"), /Max-Age=0/);
+assert.equal((await call("/api/account")).status, 401, "logged-out session is rejected");
+
+console.log("Worker API tests passed.");

@@ -166,18 +166,32 @@ function passiveFindings(snippet, start) {
   return findings;
 }
 
+const OVERLONG_SENTENCE_WORDS = 40;
+
 export function analyseText(value) {
   const text = String(value || "");
-  if (!text.trim()) return { word_count: 0, words: [], passive: [], pacing: [], flagged_count: 0 };
+  if (!text.trim()) return { word_count: 0, words: [], names: [], passive: [], pacing: [], flagged_count: 0 };
   const spans = sentenceSpans(text);
   const properNouns = properNounCandidates(text);
   const counts = new Map();
+  const nameCounts = new Map();
+  const nameDisplay = new Map();
   WORD_RE.lastIndex = 0;
   for (const match of text.matchAll(WORD_RE)) {
     const word = match[0].toLowerCase().replace(/’/g, "'").replace(/^'+|'+$/g, "");
-    if (word.length < 2 || STOP_WORDS.has(word) || properNouns.has(word)) continue;
+    if (word.length < 2 || STOP_WORDS.has(word)) continue;
+    if (properNouns.has(word)) {
+      nameCounts.set(word, (nameCounts.get(word) || 0) + 1);
+      if (!nameDisplay.has(word) && /^[A-Z]/.test(match[0])) nameDisplay.set(word, match[0].replace(/’/g, "'"));
+      continue;
+    }
     counts.set(word, (counts.get(word) || 0) + 1);
   }
+  const names = [...nameCounts.entries()]
+    .filter(([, count]) => count > 3)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 50)
+    .map(([word, count]) => ({ word: nameDisplay.get(word) || word, count }));
   const frequent = [...counts.entries()]
     .filter(([, count]) => count > 3)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -252,6 +266,12 @@ export function analyseText(value) {
       if (pacing.length >= 100) break;
     }
   }
+  for (const item of profiles) {
+    if (pacing.length >= 100) break;
+    if (item.word_count > OVERLONG_SENTENCE_WORDS) {
+      pacing.push({ sentence: item.sentence.slice(0, 650), start: item.start, end: item.end, reason: "Overlong sentence — consider splitting", word_count: item.word_count, confidence: "medium" });
+    }
+  }
   const deduped = [];
   const lastEndByReason = new Map();
   for (const item of pacing) {
@@ -263,8 +283,9 @@ export function analyseText(value) {
   return {
     word_count: wordsIn(text).length,
     words: frequent.map(([word, count]) => ({ word, count, contexts: contexts[word] || [] })),
+    names,
     passive: passive.slice(0, 120),
-    pacing: deduped.slice(0, 100),
+    pacing: deduped.slice(0, 100).sort((a, b) => a.start - b.start || a.end - b.end),
     flagged_count: frequent.length + Math.min(passive.length, 120) + Math.min(deduped.length, 100),
   };
 }

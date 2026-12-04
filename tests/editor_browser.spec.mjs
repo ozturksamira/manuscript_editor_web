@@ -7,7 +7,7 @@ const sleep=(ms)=>new Promise((resolve)=>setTimeout(resolve,ms));
 const editorHtml=readFileSync("public/editor.html","utf8");
 try {
   await sleep(800);
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
   const page=await browser.newPage();
   const content="<p>Preface text.</p><h1>Chapter One</h1><p>John ran. John jumped. John screamed. John shouted. The ball was thrown by John.</p><h1>Chapter Two</h1><p>alpha alpha alpha alpha.</p><h1>Chapter Three</h1><p>alpha alpha alpha alpha.</p>";
   let savedContent="";
@@ -45,8 +45,8 @@ try {
   if(await page.locator(".project-footer-actions button").count()!==2)throw new Error("Bottom project actions should contain New project and Import manuscript");
   await page.locator("#exportProjectButton").click();
   if(await page.locator("#exportBackdrop").isVisible()===false)throw new Error("Export project dialog did not open");
-  if(await page.locator("#exportBackdrop .export-option").count()!==3)throw new Error("Export project should offer exactly three formats");
-  for(const format of ["DOCX","PDF","TXT"]){
+  if(await page.locator("#exportBackdrop .export-option").count()!==6)throw new Error("Export project should offer exactly six formats");
+  for(const format of ["DOCX","EPUB","Markdown","TXT","Submission PDF"]){
     if(await page.locator("#exportBackdrop .export-option").filter({hasText:format}).count()!==1)throw new Error("Missing "+format+" export option");
   }
   if(await page.locator("#exportBackdrop").getByText("HTML",{exact:true}).count()!==0)throw new Error("HTML export should not be offered");

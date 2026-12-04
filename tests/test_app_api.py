@@ -45,6 +45,8 @@ for fmt, expected_type in [
     ("txt", "text/plain"),
     ("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
     ("pdf", "application/pdf"),
+    ("md", "text/markdown"),
+    ("epub", "application/epub+zip"),
 ]:
     exported = client.get(f"/api/projects/{project_id}/export/{fmt}")
     assert exported.status_code == 200, exported.get_data(as_text=True)
@@ -52,9 +54,49 @@ for fmt, expected_type in [
     assert exported.data, fmt
     assert exported.headers.get("Content-Disposition", "").startswith("attachment;"), exported.headers
 
+duplicate = client.post(f"/api/projects/{project_id}/duplicate")
+assert duplicate.status_code == 201, duplicate.get_data(as_text=True)
+copy = duplicate.get_json()["project"]
+assert copy["title"] == "Chapter One (copy)"
+assert "Imported text." in copy["content"]
+assert copy["id"] != project_id
+
+submission = client.get(f"/api/projects/{project_id}/export/pdf?style=submission&author=Jane%20Writer")
+assert submission.status_code == 200, submission.get_data(as_text=True)
+assert "submission.pdf" in submission.headers.get("Content-Disposition", "")
+assert submission.data.startswith(b"%PDF")
+
+snap = client.post(f"/api/projects/{project_id}/snapshots", json={"label": "First draft", "content": "<p>Hello there world</p><script>x</script>"})
+assert snap.status_code == 201, snap.get_data(as_text=True)
+snap = snap.get_json()["snapshot"]
+assert snap["label"] == "First draft" and snap["word_count"] == 3 and "content" not in snap
+listed = client.get(f"/api/projects/{project_id}/snapshots").get_json()["snapshots"]
+assert [s["label"] for s in listed] == ["First draft"], listed
+fetched = client.get(f"/api/projects/{project_id}/snapshots/{snap['id']}").get_json()["snapshot"]
+assert "<script" not in fetched["content"] and "Hello there world" in fetched["content"], fetched
+for i in range(31):
+    client.post(f"/api/projects/{project_id}/snapshots", json={"label": f"Auto {i}", "content": f"<p>v{i}</p>"})
+listed = client.get(f"/api/projects/{project_id}/snapshots").get_json()["snapshots"]
+assert len(listed) == 30 and listed[0]["label"] == "Auto 30", [s["label"] for s in listed][:3]
+assert client.delete(f"/api/projects/{project_id}/snapshots/{listed[0]['id']}").status_code == 200
+assert client.get(f"/api/projects/{project_id}/snapshots/{listed[0]['id']}").status_code == 404
+assert client.get("/api/projects/99999/snapshots").status_code == 404
+
+listed = client.get("/api/projects").get_json()["projects"]
+assert all(isinstance(item.get("word_count"), int) for item in listed), listed
+assert any(item["word_count"] >= 3 for item in listed), listed
+
+assert client.get(f"/api/projects/{project_id}/notes").get_json()["notes"] == {"comments": [], "notebook": ""}
+saved = client.put(f"/api/projects/{project_id}/notes", json={"notes": {"notebook": "Mara is left-handed.", "comments": [{"id": "c1", "quote": "lantern", "text": "Brass or iron?", "evil": 1}, {"id": "", "quote": "x"}]}})
+assert saved.status_code == 200, saved.get_data(as_text=True)
+notes = client.get(f"/api/projects/{project_id}/notes").get_json()["notes"]
+assert notes["notebook"] == "Mara is left-handed."
+assert [(c["id"], c["quote"], c["text"], c["resolved"], "evil" in c) for c in notes["comments"]] == [("c1", "lantern", "Brass or iron?", False, False)], notes
+assert client.get("/api/projects/99999/notes").status_code == 404
+
 html_export = client.get(f"/api/projects/{project_id}/export/html")
 assert html_export.status_code == 400, html_export.get_data(as_text=True)
-assert "docx, pdf, or txt" in html_export.get_json()["error"]
+assert "docx, epub, md, pdf, or txt" in html_export.get_json()["error"]
 
 unsupported_import = client.post("/api/projects/import", json={
     "filename": "chapter.html",

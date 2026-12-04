@@ -5,21 +5,27 @@
 <title>Sign in — Magnolia Margin</title>
 <link href="https://fonts.googleapis.com/css2?family=Alice&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
 <style>
-:root{--pearl:#f7f5f2;--platinum:#efe8e2;--tuscany:#c0ab9a;--umber:#7b5c4b;--burgundy:#3f3027;--ink:#171411}*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:var(--pearl);color:var(--ink);font-family:'Alice',serif;padding:20px}.login-card{width:min(100%,430px);background:var(--platinum);padding:clamp(30px,6vw,50px) clamp(22px,6vw,40px);border-radius:26px;text-align:center;box-shadow:0 14px 45px rgba(0,0,0,.06)}h1{font:600 clamp(1.7rem,5vw,2.2rem) 'Playfair Display',Georgia,serif;color:var(--burgundy);margin:0 0 30px}.divider{display:flex;align-items:center;gap:10px;color:var(--umber);font-size:12px;letter-spacing:1px;margin:22px 0}.divider:before,.divider:after{content:'';height:1px;background:var(--tuscany);flex:1}.field{display:block;width:100%;padding:14px 18px;border:1px solid transparent;border-radius:30px;background:var(--umber);color:var(--pearl);font:16px system-ui,sans-serif;margin-bottom:12px;outline:none}.field:focus{border-color:var(--burgundy);box-shadow:0 0 0 3px rgba(123,92,75,.15)}.field::placeholder{color:var(--platinum)}.submit{width:100%;border:0;border-radius:30px;padding:14px;background:var(--tuscany);color:var(--burgundy);font-weight:700;font-size:16px;cursor:pointer;margin-top:4px}.submit:hover{background:#b09987}.toggle{margin-top:18px;color:var(--umber);text-decoration:underline;cursor:pointer;font-size:14px}.message{min-height:20px;margin-top:12px;color:#9a2d2d;font-size:13px}.back{display:inline-block;margin-top:24px;color:var(--umber);text-decoration:none;font-size:14px}
+:root{--pearl:#f7f5f2;--platinum:#efe8e2;--tuscany:#c0ab9a;--umber:#7b5c4b;--burgundy:#3f3027;--ink:#171411}*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:var(--pearl);color:var(--ink);font-family:'Alice',serif;padding:20px}.login-card{width:min(100%,430px);background:var(--platinum);padding:clamp(30px,6vw,50px) clamp(22px,6vw,40px);border-radius:26px;text-align:center;box-shadow:0 14px 45px rgba(0,0,0,.06)}h1{font:600 clamp(1.7rem,5vw,2.2rem) 'Playfair Display',Georgia,serif;color:var(--burgundy);margin:0 0 30px}.divider{display:flex;align-items:center;gap:10px;color:var(--umber);font-size:12px;letter-spacing:1px;margin:22px 0}.divider:before,.divider:after{content:'';height:1px;background:var(--tuscany);flex:1}.field{display:block;width:100%;padding:14px 18px;border:1px solid transparent;border-radius:30px;background:var(--umber);color:var(--pearl);font:16px system-ui,sans-serif;margin-bottom:12px;outline:none}.field:focus{border-color:var(--burgundy);box-shadow:0 0 0 3px rgba(123,92,75,.15)}.field::placeholder{color:var(--platinum)}.submit{width:100%;border:0;border-radius:30px;padding:14px;background:var(--tuscany);color:var(--burgundy);font-weight:700;font-size:16px;cursor:pointer;margin-top:4px}.submit:hover{background:#b09987}.toggle{display:block;width:100%;margin-top:18px;padding:0;border:0;background:none;font-family:inherit;color:var(--umber);text-decoration:underline;cursor:pointer;font-size:14px}.toggle:focus-visible,.reveal:focus-visible{outline:2px solid var(--burgundy);outline-offset:3px;border-radius:6px}
+.password-wrap{position:relative}.password-wrap .field{padding-right:72px}.reveal{position:absolute;right:10px;top:7px;border:0;background:rgba(247,245,242,.16);color:var(--pearl);border-radius:20px;padding:7px 11px;font:600 12px system-ui,sans-serif;cursor:pointer}.field:focus-visible{border-color:var(--pearl);box-shadow:0 0 0 2px var(--burgundy)}
+.field::placeholder{color:rgba(247,245,242,.72)}.caps-note{margin:-4px 0 10px;color:var(--umber);font-size:12px;letter-spacing:.3px}.message{min-height:20px;margin-top:12px;color:#9a2d2d;font-size:13px}.back{display:inline-block;margin-top:24px;color:var(--umber);text-decoration:none;font-size:14px}
+body.theme-night{--pearl:#1f1a17;--platinum:#2a231f;--tuscany:#6f5b4d;--umber:#c7a68f;--burgundy:#f0e3d5;--ink:#efe4d8;--line:rgba(240,227,213,.13);color-scheme:dark}body.theme-night .field{background:#3a302a;color:#f3e8dc}body.theme-night .field::placeholder{color:rgba(243,232,220,.6)}body.theme-night .reveal{color:#f3e8dc}body.theme-night .submit:hover{background:#86705f}body.theme-night .login-card{box-shadow:0 14px 45px rgba(0,0,0,.35)}body.theme-night .message{color:#f0a2a2}.corner-theme{position:fixed;top:16px;right:16px}
+.theme-toggle{width:34px;height:34px;border:1px solid var(--line);border-radius:50%;background:transparent;color:var(--burgundy);font:16px/1 system-ui,sans-serif;cursor:pointer;display:inline-grid;place-items:center}.theme-toggle:hover{background:var(--platinum)}.theme-toggle:focus-visible{outline:2px solid var(--umber);outline-offset:2px}
 </style>
 </head>
 <body>
+<script src="/theme.js"></script>
+<button class="theme-toggle corner-theme" type="button" data-theme-toggle>☾</button>
 <main class="login-card">
 <h1 id="authTitle">Sign in to your writing room</h1>
 <div class="divider">EMAIL</div>
 <form id="authForm">
 <input type="hidden" id="authAction" value="login">
 <input class="field" id="emailInput" type="email" autocomplete="email" placeholder="your@email.com" required>
-<input class="field" id="passwordInput" type="password" autocomplete="current-password" minlength="8" placeholder="password (8+ characters)" required>
+<div class="password-wrap"><input class="field" id="passwordInput" type="password" autocomplete="current-password" minlength="8" placeholder="password (8+ characters)" required><button class="reveal" id="passwordReveal" type="button" aria-controls="passwordInput" aria-pressed="false">Show</button></div><div class="caps-note" id="capsNote" role="status" hidden>Caps Lock is on</div>
 <button class="submit" id="authSubmit" type="submit">Sign In</button>
 <div class="message" id="message" role="alert"></div>
 </form>
-<div class="toggle" id="authToggle">Don't have an account? Create one here.</div>
+<button class="toggle" id="authToggle" type="button">Don't have an account? Create one here.</button>
 <a class="back" href="/">← Back to Magnolia Margin</a>
 </main>
 <script>
@@ -30,6 +36,18 @@ form.addEventListener('submit',async e=>{e.preventDefault();message.textContent=
 
 <script>
 window.addEventListener('pageshow',function(){document.getElementById('emailInput').focus()});
+document.getElementById('passwordReveal').addEventListener('click',function(){
+  const field=document.getElementById('passwordInput');
+  const show=field.type==='password';
+  field.type=show?'text':'password';
+  this.textContent=show?'Hide':'Show';
+  this.setAttribute('aria-pressed',String(show));
+  this.setAttribute('aria-label',show?'Hide password':'Show password');
+  field.focus();
+});
+const capsNote=document.getElementById('capsNote');
+['keydown','keyup'].forEach(function(name){document.getElementById('passwordInput').addEventListener(name,function(event){if(event.getModifierState)capsNote.hidden=!event.getModifierState('CapsLock')})});
+document.getElementById('passwordInput').addEventListener('blur',function(){capsNote.hidden=true});
 </script>
 </body>
 </html>

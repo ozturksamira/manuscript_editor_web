@@ -59,6 +59,9 @@ class AnalysisParityTest(unittest.TestCase):
             "He ran. She screamed. The door slammed. The lights went out. They fled.",
             "The old room was incredibly quiet and strangely beautiful, with dusty shelves, faded curtains, cracked frames, and pale light resting across every surface. She looked around the room carefully, noticing the delicate patterns in the wallpaper and the intricate carvings along the wooden cabinet. The silence seemed almost impossibly deep, strangely calm, and completely removed from the busy world outside.",
             "dragon dragon dragon dragon. The dragon watched the door. The dragon walked away.",
+            "I met Eleanor at noon. Then Eleanor left. We followed Eleanor home. Later Eleanor slept. The garden was quiet. A garden grew there. Her garden bloomed. Garden paths wound away.",
+            "Wait here. “Wait,” she said. Wait for it. “Wait!” He waited by the Old Mill while Mill workers argued.",
+            "It was short. The procession wound through the market and past the fountain and under the arches where the merchants had hung their lanterns and banners for the festival that would begin at dusk and continue through the night until dawn while the children sang old songs. She ran. He fell. They fled.",
             "John walked through London. John stopped in London. John looked back at London. John left London.",
             "The river crossed the valley. The river narrowed. The river widened. The river flooded the valley.",
         ]

@@ -67,12 +67,24 @@ button,input,select{font:inherit}button{cursor:pointer}a{color:inherit}
 .manuscript-footer{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;padding:12px 16px 16px}.left-actions,.export-actions,.manuscript-metrics{display:flex;gap:7px;flex-wrap:wrap;align-items:center}.word-count{font:700 11px system-ui,sans-serif;color:var(--burgundy);padding:8px 11px;border:1px solid var(--line);border-radius:999px;background:var(--platinum)}.primary{border:0;background:var(--umber);color:var(--pearl);border-radius:999px;padding:10px 16px;font-weight:700}.primary:hover{background:var(--burgundy)}.ghost{border:1px solid var(--line);background:transparent;color:var(--burgundy);border-radius:999px;padding:9px 14px}.ghost:hover{background:var(--platinum)}.save-status{font:11px system-ui,sans-serif;color:var(--umber);min-height:17px}.export{border:1px solid var(--line);background:var(--platinum);color:var(--burgundy);border-radius:999px;padding:9px 12px;text-decoration:none;font:700 11px system-ui,sans-serif}.export:hover{background:var(--tuscany)}
 .issues-panel{position:sticky;top:92px;height:calc(100vh - 115px);max-height:calc(100vh - 115px);border-radius:20px;overflow:hidden;display:flex;flex-direction:column}
 .issues-head{padding:15px 15px 0;border-bottom:1px solid var(--line)}.issues-title-row{display:flex;align-items:center;justify-content:space-between;gap:8px}.issues-title{margin:0;font:600 1.35rem "Playfair Display",Georgia,serif;color:var(--burgundy)}.issue-count{min-width:28px;height:28px;display:grid;place-items:center;padding:0 8px;border-radius:999px;background:var(--burgundy);color:var(--pearl);font:700 11px system-ui,sans-serif}
-.issue-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;margin-top:13px}.issue-tab{border:0;background:transparent;padding:10px 3px;color:var(--umber);border-bottom:2px solid transparent;font:700 10px system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase}.issue-tab.active{color:var(--burgundy);border-bottom-color:var(--umber)}.issue-tab span{display:block;margin-top:2px;font-size:10px;opacity:.7}
+.issue-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;margin-top:13px}.issue-tab{border:0;background:transparent;padding:10px 3px;color:var(--umber);border-bottom:2px solid transparent;font:700 10px system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase}.issue-tab.active{color:var(--burgundy);border-bottom-color:var(--umber)}.issue-tab span{display:block;margin-top:2px;font-size:10px;opacity:.7}
 .issue-list{flex:1;overflow:auto;padding:9px}.issue-view{display:none}.issue-view.active{display:block}.issue-empty{padding:25px 10px;text-align:center;color:var(--umber);font-size:.88rem;line-height:1.6}.issue-card{width:100%;border:1px solid transparent;background:rgba(247,245,242,.72);padding:11px;border-radius:14px;margin-bottom:7px;text-align:left;color:var(--burgundy);transition:.16s ease}.issue-card:hover{transform:translateY(-1px);border-color:var(--tuscany);background:var(--pearl)}.issue-main{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.issue-word{font:700 1rem "Playfair Display",Georgia,serif}.issue-meta{font:700 9px system-ui,sans-serif;color:var(--umber);letter-spacing:.07em;text-transform:uppercase;white-space:nowrap}.issue-copy{margin-top:5px;font:11px/1.5 system-ui,sans-serif;color:#6f6258}.issue-progress{margin-top:5px;font:10px system-ui,sans-serif;color:var(--umber)}
 .project-footer{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-top:22px;padding:15px 4px 0;border-top:1px solid var(--line);color:var(--umber);font:10px system-ui,sans-serif}.project-footer-links{display:flex;gap:7px}.project-footer-actions{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.project-footer-actions .small-button{padding:9px 14px}.mini-link{width:32px;height:32px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;background:var(--platinum);text-decoration:none;color:var(--burgundy)}.mini-link:hover{background:var(--tuscany)}.mini-link svg{width:15px;height:15px}
- .export-modal{width:min(420px,100%);background:var(--pearl);border:1px solid var(--tuscany);border-radius:22px;padding:24px;box-shadow:0 25px 80px rgba(23,20,17,.25)}.export-modal h2{margin:0;color:var(--burgundy);font:600 1.6rem "Playfair Display",Georgia,serif}.export-modal p{margin:7px 0 0;color:var(--umber);font-size:13px;line-height:1.6}.export-options{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:18px}.export-option{border:1px solid var(--line);background:var(--platinum);color:var(--burgundy);border-radius:12px;padding:12px 9px;font:700 11px system-ui,sans-serif}.export-option:hover{background:var(--tuscany)}.export-cancel{display:block;margin:12px 0 0 auto;border:1px solid var(--line);background:transparent;color:var(--burgundy);border-radius:999px;padding:8px 13px;font-size:11px}.modal-backdrop{position:fixed;inset:0;z-index:100;background:rgba(23,20,17,.35);display:none;align-items:center;justify-content:center;padding:20px}.modal-backdrop.open{display:flex}.settings-modal{width:min(430px,100%);background:var(--pearl);border:1px solid var(--tuscany);border-radius:22px;padding:24px;box-shadow:0 25px 80px rgba(23,20,17,.25)}.settings-modal h2{margin:0;color:var(--burgundy);font:600 1.6rem "Playfair Display",Georgia,serif}.settings-modal p{font-size:13px;line-height:1.65;color:var(--umber)}.settings-field{width:100%;border:1px solid var(--line);background:white;border-radius:11px;padding:11px;margin-top:7px;outline:none}.delete-box{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}.delete-account{background:#6d3428;border:0;border-radius:999px;color:var(--pearl);padding:10px 14px;font-weight:700}.close-settings{border:1px solid var(--line);background:transparent;border-radius:999px;color:var(--burgundy);padding:9px 13px}.settings-actions{display:flex;justify-content:flex-end;gap:7px;margin-top:14px}.settings-error{min-height:18px;color:#8f3329;font:11px system-ui,sans-serif}
+ .export-modal{width:min(420px,100%);background:var(--pearl);border:1px solid var(--tuscany);border-radius:22px;padding:24px;box-shadow:0 25px 80px rgba(23,20,17,.25)}.export-modal h2{margin:0;color:var(--burgundy);font:600 1.6rem "Playfair Display",Georgia,serif}.export-modal p{margin:7px 0 0;color:var(--umber);font-size:13px;line-height:1.6}.export-options{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:18px}.export-option{border:1px solid var(--line);background:var(--platinum);color:var(--burgundy);border-radius:12px;padding:12px 11px;font:700 12px system-ui,sans-serif;text-align:left}.export-option span{display:block;margin-top:3px;font-weight:500;font-size:10.5px;color:var(--umber)}.export-author{display:block;margin-top:12px;color:var(--umber);font:11px system-ui,sans-serif}.export-option:hover{background:var(--tuscany)}.export-cancel{display:block;margin:12px 0 0 auto;border:1px solid var(--line);background:transparent;color:var(--burgundy);border-radius:999px;padding:8px 13px;font-size:11px}.modal-backdrop{position:fixed;inset:0;z-index:100;background:rgba(23,20,17,.35);display:none;align-items:center;justify-content:center;padding:20px}.modal-backdrop.open{display:flex}.settings-modal{width:min(430px,100%);background:var(--pearl);border:1px solid var(--tuscany);border-radius:22px;padding:24px;box-shadow:0 25px 80px rgba(23,20,17,.25)}.settings-modal h2{margin:0;color:var(--burgundy);font:600 1.6rem "Playfair Display",Georgia,serif}.settings-modal p{font-size:13px;line-height:1.65;color:var(--umber)}.settings-field{width:100%;border:1px solid var(--line);background:white;border-radius:11px;padding:11px;margin-top:7px;outline:none}.delete-box{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}.delete-account{background:#6d3428;border:0;border-radius:999px;color:var(--pearl);padding:10px 14px;font-weight:700}.close-settings{border:1px solid var(--line);background:transparent;border-radius:999px;color:var(--burgundy);padding:9px 13px}.settings-actions{display:flex;justify-content:flex-end;gap:7px;margin-top:14px}.settings-error{min-height:18px;color:#8f3329;font:11px system-ui,sans-serif}
 .toast{position:fixed;right:20px;bottom:20px;z-index:120;max-width:340px;padding:11px 14px;border-radius:13px;background:var(--burgundy);color:var(--pearl);font:11px/1.45 system-ui,sans-serif;opacity:0;transform:translateY(8px);pointer-events:none;transition:.2s}.toast.show{opacity:1;transform:none}
 .mobile-pane-tabs{display:none}
+.issue-card{cursor:pointer}.issue-card:focus-visible{outline:2px solid var(--umber);outline-offset:2px}
+.issue-suggestion{margin-top:7px;padding:8px 9px;border-left:2px solid var(--tuscany);border-radius:0 8px 8px 0;background:rgba(239,232,226,.75);font:11px/1.5 system-ui,sans-serif;color:var(--burgundy)}
+.suggestion-label{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:999px;background:var(--umber);color:var(--pearl);font:700 9px system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.issue-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.issue-action{border:1px solid var(--line);background:var(--pearl);color:var(--burgundy);border-radius:999px;padding:4px 10px;font:700 10px system-ui,sans-serif}.issue-action:hover{background:var(--tuscany)}.issue-action.primary-action{background:var(--umber);border-color:var(--umber);color:var(--pearl)}.issue-action.primary-action:hover{background:var(--burgundy)}
+.words-tools{flex-wrap:wrap}.words-filter{flex:1 1 100%;border:1px solid var(--line);border-radius:9px;background:#fffdfb;color:var(--burgundy);padding:7px 9px;font:12px system-ui,sans-serif;outline:none}.words-filter:focus{border-color:var(--umber)}
+.names-box{margin:10px 2px;padding:9px 10px;border:1px dashed var(--tuscany);border-radius:12px;font:11px system-ui,sans-serif;color:var(--umber)}.names-box summary{cursor:pointer;font-weight:700}.name-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.name-chip{border:1px solid var(--line);background:var(--pearl);color:var(--burgundy);border-radius:999px;padding:4px 9px;font:11px system-ui,sans-serif}.name-chip:hover{background:var(--tuscany)}
+.issue-dismissed{padding:10px 4px;text-align:center;font:11px system-ui,sans-serif;color:var(--umber)}
+.link-button{border:0;background:transparent;color:var(--burgundy);text-decoration:underline;padding:0;font:inherit;font-weight:700;cursor:pointer}
+::highlight(mm-overused){background:rgba(192,171,154,.28);text-decoration:underline wavy rgba(123,92,75,.75);text-underline-offset:3px}
+.words-find.active{background:var(--umber);color:var(--pearl);border-color:var(--umber)}
+.recovery-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:12px clamp(14px,3vw,28px) 0;padding:10px 12px;border:1px solid var(--tuscany);border-radius:12px;background:rgba(192,171,154,.22);color:var(--burgundy);font:12px/1.5 system-ui,sans-serif}.recovery-banner[hidden]{display:none}.recovery-actions{display:flex;gap:6px}
+.stale-banner{margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(192,171,154,.28);color:var(--burgundy);font:11px/1.45 system-ui,sans-serif}.stale-banner[hidden]{display:none}
 @media(max-width:1180px){.layout{grid-template-columns:180px minmax(0,1fr) 320px}}
 @media(max-width:980px){
   .editor-pane-tabs{display:grid}
@@ -86,6 +98,168 @@ button,input,select{font:inherit}button{cursor:pointer}a{color:inherit}
   .editor-fixed-jumps{right:14px}
 }
 @media(max-width:700px){.topbar{align-items:flex-start}.account-email{display:none}.workspace{padding:13px 9px 22px}.project-bar{align-items:stretch}.project-select,.title-input{flex-basis:100%;max-width:none}.layout{grid-template-columns:1fr}.outline-panel{position:static;height:205px}.manuscript-panel,.issues-panel{grid-column:auto}.editor{max-height:none;min-height:60vh;padding:20px;font-size:16px}.analysis-status{width:100%;margin-left:0}.project-footer{align-items:flex-start;flex-direction:column}}
+/* ---- v2 writing tools ---- */
+.tool-divider{width:1px;height:22px;background:var(--line);margin:0 3px}
+.editor-top-actions{flex-wrap:wrap}
+.utility-actions{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.utility-button{border:1px solid var(--line);background:var(--pearl);color:var(--burgundy);border-radius:999px;padding:7px 12px;font:700 11px system-ui,sans-serif}
+.utility-button:hover{background:var(--platinum)}.utility-button.active{background:var(--umber);color:var(--pearl);border-color:var(--umber)}
+.utility-button.icon-only{width:32px;height:32px;padding:0;display:grid;place-items:center;font-size:14px}
+.find-bar{display:flex;flex-direction:column;gap:6px;margin:12px clamp(14px,3vw,28px) 0;padding:10px;border:1px solid var(--tuscany);border-radius:14px;background:var(--pearl);box-shadow:0 8px 24px rgba(23,20,17,.08)}
+.find-bar[hidden]{display:none}
+.find-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.find-input{flex:1 1 180px;min-width:0;border:1px solid var(--line);border-radius:9px;background:#fffdfb;color:var(--ink);padding:7px 9px;font:13px system-ui,sans-serif;outline:none}.find-input:focus{border-color:var(--umber);box-shadow:0 0 0 3px rgba(123,92,75,.1)}
+.find-count{min-width:72px;font:11px system-ui,sans-serif;color:var(--umber);text-align:center}
+.find-button{min-width:30px;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--platinum);color:var(--burgundy);font:700 12px system-ui,sans-serif}.find-button.wide{padding:0 12px}.find-button:hover{background:var(--tuscany)}
+.find-option{display:flex;align-items:center;gap:4px;font:11px system-ui,sans-serif;color:var(--umber);cursor:pointer;user-select:none}
+::highlight(mm-find){background:rgba(192,171,154,.45);color:inherit}
+.undo-toast{position:fixed;left:50%;bottom:22px;z-index:130;display:flex;align-items:center;gap:12px;padding:10px 12px 10px 16px;border-radius:14px;background:var(--burgundy);color:var(--pearl);font:12px system-ui,sans-serif;box-shadow:0 18px 45px rgba(23,20,17,.25);opacity:0;transform:translate(-50%,10px);pointer-events:none;transition:.2s}
+.undo-toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.undo-button{border:1px solid rgba(247,245,242,.4);background:transparent;color:var(--pearl);border-radius:999px;padding:5px 12px;font:700 11px system-ui,sans-serif}.undo-button:hover{background:rgba(247,245,242,.15)}
+.tool-modal{width:min(720px,100%);max-height:calc(100vh - 40px);display:flex;flex-direction:column;background:var(--pearl);border:1px solid var(--tuscany);border-radius:22px;box-shadow:0 25px 80px rgba(23,20,17,.25);overflow:hidden}
+.tool-modal-head{display:flex;justify-content:space-between;gap:14px;padding:22px 24px 12px;border-bottom:1px solid var(--line)}
+.tool-modal-head h2{margin:0;color:var(--burgundy);font:600 1.5rem "Playfair Display",Georgia,serif}.tool-modal-head p{margin:6px 0 0;color:var(--umber);font-size:13px;line-height:1.55}
+.tool-modal-close{flex:none;width:34px;height:34px;border:1px solid var(--line);border-radius:50%;background:transparent;color:var(--burgundy);font-size:20px;line-height:1}.tool-modal-close:hover{background:var(--platinum)}
+.tool-modal-body{padding:16px 24px 22px;overflow:auto}
+.tool-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.tool-field{display:flex;flex-direction:column;gap:5px;font:700 10px system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--umber)}.tool-field[hidden]{display:none}
+.tool-select{border:1px solid var(--line);border-radius:10px;background:#fffdfb;color:var(--burgundy);padding:9px 10px;font:13px system-ui,sans-serif;text-transform:none;letter-spacing:0}
+.tool-note{color:var(--umber);font:12px/1.55 system-ui,sans-serif;margin:12px 0}
+.tool-actions{display:flex;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:wrap}.tool-actions.left{justify-content:flex-start}.tool-actions .settings-field{flex:1 1 220px;margin:0}
+.ghost.small{padding:7px 12px;font-size:12px}
+.primary:disabled{opacity:.45;cursor:default}
+.rewrite-summary{margin:14px 0 8px;font:700 12px system-ui,sans-serif;color:var(--burgundy)}
+.rewrite-list{display:flex;flex-direction:column;gap:8px}
+.rewrite-item{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:12px;background:rgba(239,232,226,.55);cursor:pointer}
+.rewrite-item input{margin-top:4px}
+.rewrite-body{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:1;min-width:0}
+.rewrite-text{font:13px/1.55 Georgia,serif;color:#4b3f37;overflow-wrap:anywhere}.rewrite-text.before{opacity:.75}
+mark.diff-del{background:rgba(161,74,58,.16);color:#7b2f22;text-decoration:line-through;border-radius:3px;padding:0 2px}
+mark.diff-add{background:rgba(103,140,90,.2);color:#2f5a25;border-radius:3px;padding:0 2px}
+.insight-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.insight-stat{padding:14px;border-radius:14px;background:var(--platinum);border:1px solid var(--line)}
+.insight-value{font:600 1.5rem "Playfair Display",Georgia,serif;color:var(--burgundy)}.insight-label{margin-top:2px;font:700 10px system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--umber)}.insight-note{margin-top:4px;font:11px system-ui,sans-serif;color:#7d6e64}
+.insight-longest{grid-column:1/-1;border:1px dashed var(--tuscany);background:transparent;color:var(--burgundy);border-radius:12px;padding:10px;font:12px system-ui,sans-serif;text-align:left}.insight-longest:hover{background:var(--platinum)}
+.tool-subhead{margin:20px 0 8px;font:600 1.05rem "Playfair Display",Georgia,serif;color:var(--burgundy)}
+.rhythm-row,.chapter-row{display:grid;grid-template-columns:120px 1fr 54px;gap:10px;align-items:center;padding:4px 0;font:11px system-ui,sans-serif;color:var(--umber)}
+.chapter-row{width:100%;border:0;background:transparent;text-align:left;border-radius:8px;padding:6px 4px}.chapter-row:hover{background:var(--platinum)}
+.chapter-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--burgundy);font-weight:700}
+.rhythm-track{height:9px;border-radius:999px;background:var(--platinum);overflow:hidden}.rhythm-bar{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--tuscany),var(--umber))}
+.rhythm-count{text-align:right}
+.snapshot-list{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.snapshot-row{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(239,232,226,.55)}
+.snapshot-meta{display:flex;flex-direction:column;gap:2px;font:12px system-ui,sans-serif;color:var(--burgundy)}.snapshot-meta span{color:var(--umber);font-size:11px}
+.snapshot-actions{display:flex;gap:6px;flex:none}
+.shortcut-list{display:grid;grid-template-columns:auto 1fr;gap:9px 18px;margin:0;font:13px system-ui,sans-serif;color:var(--burgundy)}.shortcut-list dd{margin:0;color:var(--umber)}
+kbd{display:inline-block;padding:2px 7px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:var(--platinum);font:600 11px system-ui,sans-serif;color:var(--burgundy)}
+.goal-chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;background:var(--platinum);color:var(--burgundy);padding:6px 11px;font:700 11px system-ui,sans-serif}.goal-chip:hover{background:var(--tuscany)}
+.goal-track{width:46px;height:6px;border-radius:999px;background:rgba(63,48,39,.12);overflow:hidden}.goal-fill{display:block;width:0;height:100%;background:var(--umber);transition:width .3s}.goal-chip.done .goal-fill{background:#6f8f5f}
+.exit-focus{display:none;position:fixed;top:16px;right:18px;z-index:90;border:1px solid var(--line);background:var(--pearl);color:var(--burgundy);border-radius:999px;padding:8px 14px;font:700 11px system-ui,sans-serif;box-shadow:0 8px 22px rgba(23,20,17,.12)}
+body.focus-mode .exit-focus{display:block}
+body.focus-mode .topbar,body.focus-mode .project-bar,body.focus-mode .editor-pane-tabs,body.focus-mode .outline-panel,body.focus-mode .issues-screen,body.focus-mode .project-footer,body.focus-mode .editor-fixed-jumps,body.focus-mode .editor-top-actions .left-actions{display:none!important}
+body.focus-mode .layout,body.focus-mode .layout.issues-mode{grid-template-columns:minmax(0,860px);justify-content:center}
+body.focus-mode .layout.issues-mode .manuscript-panel{display:block}
+body.focus-mode .manuscript-panel{box-shadow:none;background:transparent;border-color:transparent}
+body.focus-mode .editor{max-height:calc(100vh - 190px);font-size:18px}
+body.theme-night{--pearl:#1f1a17;--platinum:#2a231f;--tuscany:#6f5b4d;--umber:#c7a68f;--burgundy:#f0e3d5;--ink:#efe4d8;--line:rgba(240,227,213,.13);--shadow:0 18px 55px rgba(0,0,0,.35);background:radial-gradient(circle at top left,rgba(111,91,77,.22),transparent 35%),#1a1613;color-scheme:dark}
+body.theme-night .topbar{background:rgba(26,22,19,.92)}
+body.theme-night .editor{background:#25201c;color:#eadccd;border-color:rgba(240,227,213,.1)}
+body.theme-night .editor:empty:before{color:#8e7b6c}
+body.theme-night .outline-panel,body.theme-night .manuscript-panel,body.theme-night .issues-screen{background:rgba(42,35,31,.7)}
+body.theme-night .issue-card{background:rgba(31,26,23,.8)}
+body.theme-night .issue-copy,body.theme-night .rewrite-text{color:#cdbcae}
+body.theme-night .paper-wrap{background:transparent}
+body.theme-night .words-tools{background:rgba(42,35,31,.96)}
+body.theme-night .find-input,body.theme-night .words-filter,body.theme-night .tool-select,body.theme-night .settings-field{background:#25201c;color:var(--ink)}
+body.theme-night .primary{background:#a8826a;color:#1a1613}body.theme-night .primary:hover{background:#c7a68f}
+body.theme-night .toast,body.theme-night .undo-toast{background:#f0e3d5;color:#1f1a17}body.theme-night .undo-button{color:#1f1a17;border-color:rgba(31,26,23,.35)}
+body.theme-night .editor mark.issue-focus-highlight{background:rgba(199,166,143,.35)}
+body.theme-night ::highlight(mm-editor-issue){background:rgba(199,120,140,.45)}
+body.theme-night mark.diff-del{color:#f0a594}body.theme-night mark.diff-add{color:#b5d6a6}
+body.theme-night .project-select{background:rgba(42,35,31,.8);color:var(--ink)}
+body.theme-night .editor-fixed-jump{background:rgba(42,35,31,.95);color:var(--burgundy)}
+body.theme-night .danger,body.theme-night .small-button{background:transparent;color:#e8a898}body.theme-night .small-button{color:var(--burgundy)}
+body.theme-night .issue-card:hover{background:var(--platinum)}
+body.theme-night .word-search-context,body.theme-night .issue-suggestion{background:rgba(31,26,23,.75);color:#d9c8b9}
+@media(max-width:700px){.rewrite-body{grid-template-columns:1fr}.rhythm-row,.chapter-row{grid-template-columns:90px 1fr 44px}.utility-actions{width:100%}.find-count{min-width:56px}}
+.synonym-row{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:7px}.synonym-chip{border:1px solid rgba(116,82,72,.25);background:var(--pearl,#fff);color:var(--burgundy);border-radius:999px;padding:3px 9px;font:600 11px system-ui,sans-serif;cursor:pointer}.synonym-chip:hover,.synonym-chip:focus-visible{border-color:var(--umber);background:#fff}
+.style-filters{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0 10px}.style-filter{border:1px solid rgba(116,82,72,.22);background:transparent;color:var(--umber);border-radius:999px;padding:4px 10px;font:700 10px system-ui,sans-serif;letter-spacing:.03em;cursor:pointer}.style-filter.active{background:var(--burgundy);border-color:var(--burgundy);color:#fff}
+.style-card{border-left:3px solid #c9a27e}.style-card.style-kind-purple,.style-card.style-kind-stacked{border-left-color:#8d5a97}.style-card.style-kind-cliche{border-left-color:#b3563f}.style-card.style-kind-filter{border-left-color:#4f7a8a}.style-card.style-kind-echo,.style-card.style-kind-openings{border-left-color:#7a8a4f}
+body.theme-night .synonym-chip{background:#2b2522;color:#efe3d6;border-color:#5b4a42}body.theme-night .style-filter{color:#d8c6b6;border-color:#5b4a42}body.theme-night .style-filter.active{background:#c9a27e;color:#1f1a17}
+.snapshot-badge{display:inline-block;margin-left:7px;padding:1px 7px;border-radius:999px;font:700 9px system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;background:rgba(116,82,72,.12);color:var(--umber);vertical-align:middle}.snapshot-badge.synced{background:rgba(79,122,138,.16);color:#3d6573}
+.compare-body{max-height:55vh;overflow:auto;padding:4px 2px;font:15px/1.65 Georgia,serif;color:var(--burgundy)}.compare-para{margin:0 0 12px;padding:8px 12px;border-radius:10px;background:rgba(239,232,226,.5)}.compare-para ins{background:rgba(122,160,96,.28);text-decoration:none;border-radius:3px}.compare-para del{background:rgba(179,86,63,.18);color:#8a3f2e;border-radius:3px}.compare-para.added{border-left:3px solid #7aa060}.compare-para.removed{border-left:3px solid #b3563f}.compare-para.changed{border-left:3px solid #c9a27e}
+body.theme-night .compare-body{color:#efe3d6}body.theme-night .compare-para{background:#2b2522}body.theme-night .snapshot-badge{background:#3a302b;color:#d8c6b6}
+/* v2 extras: view menu, lenses, read aloud, synonyms bubble, sprints, insights, palette */
+.view-menu{position:absolute;z-index:120;width:300px;background:var(--pearl);border:1px solid var(--tuscany);border-radius:16px;box-shadow:0 18px 50px rgba(23,20,17,.18);padding:8px}
+.view-option{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-radius:10px;cursor:pointer;color:var(--burgundy)}.view-option:hover{background:var(--platinum)}.view-option input{margin-top:3px;accent-color:var(--umber)}
+.view-option strong{display:block;font:700 12px system-ui,sans-serif}.view-option small{display:block;margin-top:2px;color:var(--umber);font:11px/1.4 system-ui,sans-serif}
+.view-divider{height:1px;background:var(--line);margin:6px 4px}.view-action{width:100%;text-align:left;border:0;background:transparent;color:var(--burgundy);padding:9px 10px;border-radius:10px;font:700 12px system-ui,sans-serif;cursor:pointer}.view-action:hover{background:var(--platinum)}
+.view-rate{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 10px 8px;color:var(--umber);font:11px system-ui,sans-serif}.view-rate input{accent-color:var(--umber);width:130px}
+::highlight(mm-lens-long){background:rgba(232,190,110,.32)}::highlight(mm-lens-verylong){background:rgba(214,120,100,.30)}::highlight(mm-dialogue){background:rgba(120,160,190,.22)}::highlight(mm-reading){background:rgba(150,190,130,.42)}
+body.typewriter-mode .editor{padding-bottom:45vh}
+.reader-bar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:110;display:flex;align-items:center;gap:10px;background:var(--burgundy);color:var(--pearl);padding:9px 10px 9px 16px;border-radius:999px;box-shadow:0 12px 34px rgba(23,20,17,.28);font:600 12px system-ui,sans-serif}.reader-bar[hidden]{display:none}
+.reader-dot{width:8px;height:8px;border-radius:50%;background:#9fd08a;animation:mm-pulse 1.2s ease-in-out infinite}@keyframes mm-pulse{50%{opacity:.35}}
+.reader-button{border:1px solid rgba(255,255,255,.35);background:transparent;color:inherit;border-radius:999px;padding:5px 11px;font:700 11px system-ui,sans-serif;cursor:pointer}.reader-button:hover{background:rgba(255,255,255,.12)}
+.synonym-bubble{position:absolute;z-index:115;display:flex;flex-wrap:wrap;gap:4px;align-items:center;max-width:340px;background:var(--burgundy);color:var(--pearl);padding:6px 8px;border-radius:12px;box-shadow:0 10px 30px rgba(23,20,17,.25)}.synonym-bubble[hidden]{display:none}
+.bubble-label{font:700 9px system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin:0 3px}.bubble-chip{border:0;background:rgba(255,255,255,.12);color:inherit;border-radius:999px;padding:4px 9px;font:600 12px system-ui,sans-serif;cursor:pointer}.bubble-chip:hover,.bubble-chip:focus-visible{background:rgba(255,255,255,.28)}
+.sprint-durations{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px}.sprint-duration{border:1px solid var(--line);background:var(--platinum);color:var(--burgundy);border-radius:12px;padding:14px 6px;font:700 13px system-ui,sans-serif;cursor:pointer}.sprint-duration:hover{background:var(--tuscany)}
+.sprint-history{display:grid;gap:6px}.sprint-row{display:grid;grid-template-columns:1.6fr .6fr 1fr 1fr;gap:8px;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:10px;font:12px system-ui,sans-serif;color:var(--umber)}.sprint-row strong{color:var(--burgundy)}.sprint-row.best{border-color:#c9a27e;background:rgba(201,162,126,.12)}
+.sprint-chip{--sprint-progress:0deg;display:inline-flex;align-items:center;gap:7px;border:1px solid var(--umber);border-radius:999px;background:var(--pearl);color:var(--burgundy);padding:5px 11px 5px 6px;font:700 11px system-ui,sans-serif;font-variant-numeric:tabular-nums;cursor:pointer}.sprint-chip[hidden]{display:none}
+.sprint-ring{width:16px;height:16px;border-radius:50%;background:conic-gradient(var(--umber) var(--sprint-progress),rgba(116,82,72,.15) 0)}.sprint-words{color:#5f7d4f}
+.sprint-result{text-align:center;padding:8px 0 4px}.sprint-big{font:600 3.4rem "Playfair Display",Georgia,serif;color:var(--burgundy);line-height:1}.sprint-sub{margin-top:6px;color:var(--umber);font:13px system-ui,sans-serif}.sprint-badge{display:inline-block;margin-top:12px;padding:5px 12px;border-radius:999px;background:#6f8f5f;color:#fff;font:700 11px system-ui,sans-serif;letter-spacing:.05em;text-transform:uppercase}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:200;overflow:hidden}.confetti i{position:absolute;top:-12px;width:8px;height:14px;border-radius:2px;animation-name:mm-fall;animation-timing-function:cubic-bezier(.2,.6,.4,1);animation-fill-mode:forwards}@keyframes mm-fall{to{top:105vh;transform:rotate(720deg) translateX(40px)}}
+.activity-wrap{display:flex;gap:22px;align-items:center;flex-wrap:wrap}.activity-grid{display:grid;grid-template-rows:repeat(7,12px);grid-auto-flow:column;grid-auto-columns:12px;gap:3px}
+.activity-cell{border-radius:3px;background:rgba(116,82,72,.09)}.activity-cell.level-1{background:#dcc8b0}.activity-cell.level-2{background:#c9a27e}.activity-cell.level-3{background:#a0705a}.activity-cell.level-4{background:#6b4336}
+.activity-stats{display:flex;gap:22px}.activity-stats div{display:flex;flex-direction:column}.activity-stats strong{font:600 1.7rem "Playfair Display",Georgia,serif;color:var(--burgundy);line-height:1.1}.activity-stats span{font:11px system-ui,sans-serif;color:var(--umber)}
+.character-table{display:grid;grid-template-columns:minmax(90px,140px) repeat(var(--chapters),minmax(26px,1fr));gap:3px;align-items:center;overflow-x:auto}
+.character-head{font:700 10px system-ui,sans-serif;color:var(--umber);text-align:center}.character-name{border:0;background:transparent;text-align:left;color:var(--burgundy);font:600 12px system-ui,sans-serif;padding:4px 2px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.character-name:hover{text-decoration:underline}
+.character-cell{--level:0;height:24px;border-radius:5px;display:grid;place-items:center;font:600 10px system-ui,sans-serif;color:var(--burgundy);background:rgba(116,82,72,calc(.06 + var(--level) * .85))}.character-cell.strong{color:#fff}
+body.theme-night .character-cell{color:#efe3d6;background:rgba(201,162,126,calc(.05 + var(--level) * .6))}
+body.theme-night .activity-cell{background:rgba(239,227,214,.07)}body.theme-night .activity-cell.level-1{background:#4a3a30}body.theme-night .activity-cell.level-2{background:#6b4f3e}body.theme-night .activity-cell.level-3{background:#a0705a}body.theme-night .activity-cell.level-4{background:#d9a982}
+.palette-backdrop{position:fixed;inset:0;z-index:150;background:rgba(23,20,17,.32);display:none;align-items:flex-start;justify-content:center;padding:12vh 16px 16px}.palette-backdrop.open{display:flex}
+.palette{width:min(560px,100%);background:var(--pearl);border:1px solid var(--tuscany);border-radius:18px;box-shadow:0 30px 80px rgba(23,20,17,.3);overflow:hidden}
+.palette-input{width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;padding:17px 20px;font:500 16px system-ui,sans-serif;color:var(--burgundy);outline:none}
+.palette-list{max-height:50vh;overflow:auto;padding:6px}.palette-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;border-radius:10px;color:var(--burgundy);font:500 13px system-ui,sans-serif;cursor:pointer}.palette-item.active{background:var(--umber);color:var(--pearl)}
+.palette-item kbd{font:600 10px system-ui,sans-serif;opacity:.75;border:1px solid currentColor;border-radius:5px;padding:1px 5px}.palette-empty{padding:18px;color:var(--umber);font:13px system-ui,sans-serif;text-align:center}.palette-foot{padding:8px 16px;border-top:1px solid var(--line);color:var(--umber);font:10.5px system-ui,sans-serif}
+body.theme-night .view-menu,body.theme-night .palette{background:#241f1c;border-color:#4a3c35}body.theme-night .view-option,body.theme-night .view-action,body.theme-night .palette-item,body.theme-night .palette-input{color:#efe3d6}body.theme-night .view-option:hover,body.theme-night .view-action:hover{background:#2f2824}
+body.theme-night .palette-item.active{background:#c9a27e;color:#1f1a17}body.theme-night .sprint-chip{background:#241f1c;color:#efe3d6}body.theme-night .sprint-duration{background:#2b2522;color:#efe3d6;border-color:#4a3c35}
+body.theme-night ::highlight(mm-lens-long){background:rgba(232,190,110,.25)}body.theme-night ::highlight(mm-lens-verylong){background:rgba(214,120,100,.28)}body.theme-night ::highlight(mm-dialogue){background:rgba(120,160,190,.22)}
+@media(max-width:700px){.sprint-durations{grid-template-columns:repeat(3,1fr)}.sprint-row{grid-template-columns:1fr 1fr}.view-menu{width:calc(100vw - 16px)}}
+@media(prefers-reduced-motion:reduce){.reader-dot{animation:none}}
+.outline-item.movable{cursor:grab;position:relative}.outline-item.movable::after{content:"⋮⋮";position:absolute;right:6px;top:50%;transform:translateY(-50%);font-size:10px;letter-spacing:-2px;opacity:0;color:var(--umber)}.outline-item.movable:hover::after,.outline-item.movable:focus-visible::after{opacity:.6}
+::highlight(mm-comment){background:rgba(240,200,90,.35);text-decoration:underline 2px rgba(200,150,40,.7);text-underline-offset:3px}body.theme-night ::highlight(mm-comment){background:rgba(240,200,90,.22)}
+.bubble-comment{background:rgba(255,255,255,.22)!important;font-weight:700!important}
+.notes-badge{display:inline-block;min-width:16px;margin-left:5px;padding:0 5px;border-radius:999px;background:#c8962a;color:#fff;font:700 9.5px/16px system-ui,sans-serif;text-align:center}.notes-badge[hidden]{display:none}
+.notes-tabs{display:flex;gap:4px;margin-bottom:12px;border-bottom:1px solid var(--line)}.notes-tab{border:0;background:transparent;padding:8px 12px;color:var(--umber);font:700 11px system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;border-bottom:2px solid transparent;cursor:pointer}.notes-tab.active{color:var(--burgundy);border-bottom-color:var(--umber)}
+.notes-pane{display:grid;gap:8px}.notes-pane[hidden]{display:none}.notebook{width:100%;min-height:300px;border:1px solid var(--line);border-radius:12px;padding:14px;background:#fffdfb;color:#261f1a;font:15px/1.6 Georgia,serif;resize:vertical}
+.comment-row{border:1px solid var(--line);border-left:3px solid #c8962a;border-radius:12px;padding:10px 12px;background:rgba(239,232,226,.5)}.comment-row.resolved{opacity:.6;border-left-color:var(--line)}.comment-row.orphaned{border-left-style:dashed}
+.comment-quote{margin:0 0 6px;padding-left:10px;border-left:2px solid var(--tuscany);color:var(--umber);font:italic 13px/1.5 Georgia,serif}.comment-text{margin:0 0 8px;color:var(--burgundy);font:13px/1.55 system-ui,sans-serif;white-space:pre-wrap}
+.comment-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;color:var(--umber);font:11px system-ui,sans-serif}.comment-actions{display:flex;gap:5px}.comment-input{min-height:96px;resize:vertical;font:14px/1.5 system-ui,sans-serif}
+body.theme-night .notebook{background:#1f1a17;color:#efe3d6;border-color:#4a3c35}body.theme-night .comment-row{background:#2b2522}body.theme-night .comment-text{color:#efe3d6}
+.target-row{display:flex;align-items:center;gap:8px}.target-input{max-width:160px;margin-top:0}.target-bar{height:10px;border-radius:999px;background:rgba(116,82,72,.12);overflow:hidden;margin-top:12px}.target-bar span{display:block;height:100%;background:linear-gradient(90deg,#c9a27e,#745248);border-radius:inherit;transition:width .4s}.target-line{margin:8px 0 0;color:var(--burgundy);font:600 13px system-ui,sans-serif}
+body.theme-night .target-line{color:#efe3d6}body.theme-night .target-bar{background:rgba(239,227,214,.1)}
+.outline-item.dragging{opacity:.45}.outline-item.drop-before{box-shadow:inset 0 2px 0 var(--umber)}.outline-item.drop-after{box-shadow:inset 0 -2px 0 var(--umber)}
+.drop-overlay{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:rgba(63,48,39,.42);backdrop-filter:blur(2px);pointer-events:none}.drop-overlay[hidden]{display:none}.drop-card{display:grid;gap:6px;padding:34px 46px;border:2px dashed var(--tuscany,#c0ab9a);border-radius:22px;background:var(--pearl,#f7f5f2);color:var(--burgundy,#3f3027);text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.18)}.drop-card strong{font:600 1.4rem 'Playfair Display',Georgia,serif}.drop-card span{font-size:14px;color:var(--umber,#7b5c4b)}
+.tool-modal.cork-modal{width:min(1080px,calc(100vw - 28px));max-height:calc(100vh - 40px)}.cork-modal .tool-modal-body{background:radial-gradient(circle at 20% 10%,rgba(255,255,255,.18),transparent 40%),#b98e68;background-image:radial-gradient(rgba(90,60,35,.18) 1px,transparent 1.4px),radial-gradient(circle at 20% 10%,rgba(255,255,255,.18),transparent 40%);background-size:7px 7px,auto;background-color:#b98e68;border-radius:16px;padding:18px;overflow:auto;max-height:calc(100vh - 190px)}
+.cork-summary{font:600 12px system-ui,sans-serif;color:#3b2a1e;margin:0 4px 14px;letter-spacing:.02em}
+.cork-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:20px}
+.cork-card{position:relative;display:flex;flex-direction:column;min-height:200px;padding:18px 16px 12px;background:#fffdf7;background-image:repeating-linear-gradient(transparent 0 21px,rgba(108,150,190,.2) 21px 22px);color:#2b211b;border-radius:3px;box-shadow:0 2px 0 rgba(0,0,0,.05),0 10px 22px rgba(46,28,14,.28);transition:transform .18s,box-shadow .18s}
+.cork-card:nth-child(3n+1){transform:rotate(-1.1deg)}.cork-card:nth-child(3n+2){transform:rotate(.8deg)}.cork-card:nth-child(4n){transform:rotate(-.4deg)}
+.cork-card:hover,.cork-card:focus-within{transform:rotate(0) translateY(-3px);box-shadow:0 16px 30px rgba(46,28,14,.32);z-index:1}
+.cork-card.movable{cursor:grab}.cork-card.dragging{opacity:.45}.cork-card.drop-target{outline:3px dashed #3f3027;outline-offset:4px}
+.cork-pin{position:absolute;top:-7px;left:50%;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#f28b82,#a3312a 70%);box-shadow:0 3px 4px rgba(0,0,0,.35)}
+.cork-number{position:relative;background:#fffdf7;font:700 10px system-ui,sans-serif;text-transform:uppercase;letter-spacing:.14em;color:#8a6c57}
+.cork-title{margin:4px -16px 10px;padding:0 16px 8px;border-bottom:1px solid rgba(192,74,74,.55);background:#fffdf7;font:600 1.12rem/1.25 'Playfair Display',Georgia,serif;color:#3f3027;overflow-wrap:anywhere}
+.cork-excerpt{flex:1;margin:0 0 10px;font:14px/22px Alice,Georgia,serif;color:#4c3d33}
+.cork-foot{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font:12px system-ui,sans-serif}.cork-words{color:#7b5c4b;margin-right:auto}
+.cork-status{border:1px solid rgba(63,48,39,.25);border-radius:999px;padding:4px 9px;background:#f3ece5;color:#5a4537;font:600 11px system-ui,sans-serif;cursor:pointer}
+.cork-status-draft{background:#fbe6c4;border-color:#e0b46a;color:#7a4d0c}.cork-status-revising{background:#dbe8f6;border-color:#8fb0d6;color:#264a73}.cork-status-done{background:#d9efd9;border-color:#83bd86;color:#215c25}
+.cork-open{border:0;background:#3f3027;color:#f7f5f2;border-radius:999px;padding:5px 10px;font:600 11px system-ui,sans-serif;cursor:pointer}.cork-open:hover{background:#7b5c4b}
+.cork-status:focus-visible,.cork-open:focus-visible{outline:2px solid #3f3027;outline-offset:2px}
+body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.theme-night .cork-summary{color:#f0e3d5}
+@media (prefers-reduced-motion:reduce){.cork-card,.cork-card:nth-child(n){transform:none;transition:none}}
+.nudge-card{margin:4px 0 18px;padding:26px 28px;border-left:4px solid var(--tuscany);border-radius:4px 16px 16px 4px;background:var(--pearl);font:1.25rem/1.6 'Playfair Display',Georgia,serif;color:var(--burgundy)}.nudge-actions{display:flex;gap:10px;flex-wrap:wrap}
+.outline-item[data-status]::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;vertical-align:middle;background:#e0b46a}.outline-item[data-status="revising"]::before{background:#6f9bd1}.outline-item[data-status="done"]::before{background:#5fae63}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/mammoth@1.13.0/mammoth.browser.min.js"></script>
 </head>
@@ -170,16 +344,19 @@ button,input,select{font:inherit}button{cursor:pointer}a{color:inherit}
     <div class="issues-panel" aria-label="Editorial issues">
       <div class="issues-head">
         <div class="issues-title-row"><h2 class="issues-title">Issues</h2><div class="issue-count" id="issueCount">0</div></div>
+        <div class="stale-banner" id="staleBanner" hidden>The manuscript changed since this analysis. <button type="button" class="link-button" onclick="analyseProject()">Re-analyse</button></div>
         <div class="issue-tabs">
           <button class="issue-tab active" type="button" onclick="openIssueView('words',this)">Words<span id="wordsCount">0</span></button>
           <button class="issue-tab" type="button" onclick="openIssueView('passive',this)">Passive<span id="passiveCount">0</span></button>
           <button class="issue-tab" type="button" onclick="openIssueView('pacing',this)">Pacing<span id="pacingCount">0</span></button>
+          <button class="issue-tab" type="button" id="styleTab" onclick="openIssueView('style',this)">Style<span id="styleCount">0</span></button>
         </div>
       </div>
       <div class="issue-list">
         <div class="issue-view active" id="wordsView"></div>
         <div class="issue-view" id="passiveView"></div>
         <div class="issue-view" id="pacingView"></div>
+        <div class="issue-view" id="styleView"></div>
       </div>
     </div>
   </section>
@@ -222,10 +399,14 @@ button,input,select{font:inherit}button{cursor:pointer}a{color:inherit}
     <h2 id="exportTitle">Export project</h2>
     <p>Choose the file format for your current manuscript.</p>
     <div class="export-options">
-      <button class="export-option" type="button" onclick="exportProjectFile('docx')">DOCX</button>
-      <button class="export-option" type="button" onclick="exportProjectFile('pdf')">PDF</button>
-      <button class="export-option" type="button" onclick="exportProjectFile('txt')">TXT</button>
+      <button class="export-option" type="button" onclick="exportProjectFile('docx')">DOCX<span>Word, Google Docs</span></button>
+      <button class="export-option" type="button" onclick="exportProjectFile('pdf')">PDF<span>Print &amp; share</span></button>
+      <button class="export-option" type="button" onclick="exportProjectFile('epub')">EPUB<span>E-readers, one chapter per heading</span></button>
+      <button class="export-option" type="button" onclick="exportProjectFile('md')">Markdown<span>Plain text with formatting</span></button>
+      <button class="export-option" type="button" onclick="exportProjectFile('txt')">TXT<span>Plain text</span></button>
+      <button class="export-option" type="button" id="exportSubmission" onclick="exportProjectFile('submission')">Submission PDF<span>Standard manuscript format for agents and editors</span></button>
     </div>
+    <label class="export-author">Author name for the submission title page and header<input class="settings-field" id="exportAuthor" type="text" maxlength="120" autocomplete="name" placeholder="e.g. Jane Writer"></label>
     <button class="export-cancel" type="button" onclick="closeExportProject()">Cancel</button>
   </section>
 </div>
@@ -290,6 +471,14 @@ let wordCursors={},activeWord=null,wordSortMode='count-desc';
 let manuscriptChangeVersion=0;
 let analyseTextEngine=null;
 let countWordsEngine=null;
+let writingTools=null;
+let styleChecker=null;
+let thesaurus=null;
+let styleKindFilter='all';
+let analysisStale=false;
+let wordFilter='';
+let dismissedIssues=new Set();
+let showOverusedInText=false;
 
 function showToast(message){toast.textContent=message;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(function(){toast.classList.remove('show')},2600)}
 function escapeHtml(value){return String(value||'').replace(/[&<>"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[ch]})}
@@ -336,6 +525,9 @@ async function loadProject(projectId){
   const savedAnalysis=project.analysis&&project.analysis.content_hash===manuscriptHash?project.analysis:null;
   currentAnalysis=savedAnalysis||{word_count:0,words:[],passive:[],pacing:[],flagged_count:0};
   visibleAnalysis=currentAnalysis;
+  analysisStale=false;
+  wordFilter='';
+  dismissedIssues=loadDismissed();
   updateWordCount();
   wordCursors={};
   activeWord=null;
@@ -346,16 +538,29 @@ async function loadProject(projectId){
   saveStatus.textContent='Saved project';
   manuscriptDirty=false;
   analysisStatus.textContent=Number(currentAnalysis.flagged_count||0)>0?(Number(currentAnalysis.flagged_count).toLocaleString()+' saved issue'+(Number(currentAnalysis.flagged_count)===1?'':'s')):'Ready';
+  document.dispatchEvent(new CustomEvent('mm:project-loaded',{detail:{id:activeProjectId,content:project.content||'',title:project.title||'',updated_at:project.updated_at||''}}));
 }
 
 projectSelect.addEventListener('change',async function(){const target=this.value;const saved=await saveProject();if(!saved){renderProjectSelect();return}await loadProject(target)});
 document.getElementById('projectsLink').addEventListener('click',async function(event){event.preventDefault();const saved=await saveProject();if(saved)location.href=this.href});
 titleInput.addEventListener('input',function(){scheduleSave()});
 document.getElementById('prevSection').addEventListener('click',function(){navigateSection(-1)});
+function issuesPaneOpen(){return document.querySelector('.layout').classList.contains('issues-mode')}
 document.getElementById('writingJumpTop').addEventListener('click',function(){
+  if(issuesPaneOpen()){
+    const list=document.querySelector('.issue-list');
+    if(list)list.scrollTo({top:0,behavior:'smooth'});
+  }
   window.scrollTo({top:0,behavior:'smooth'});
 });
 document.getElementById('writingJumpBottom').addEventListener('click',function(){
+  if(issuesPaneOpen()){
+    // The Issues pane hides the manuscript footer, so scroll the issue list itself.
+    const list=document.querySelector('.issue-list');
+    if(list)list.scrollTo({top:list.scrollHeight,behavior:'smooth'});
+    window.scrollTo({top:document.documentElement.scrollHeight,behavior:'smooth'});
+    return;
+  }
   document.querySelector('.manuscript-footer').scrollIntoView({behavior:'smooth',block:'end'});
 });
 document.getElementById('wordPrev').addEventListener('click',function(){moveWordOccurrence(-1)});
@@ -366,16 +571,17 @@ document.getElementById('nextSection').addEventListener('click',function(){navig
 
 editor.addEventListener('input',function(){
   clearIssueHighlight();
-  currentAnalysis={word_count:0,words:[],passive:[],pacing:[],flagged_count:0};
-  visibleAnalysis=currentAnalysis;
   updateWordCount();
   wordCursors={};
-  renderIssues();
+  if(!analysisStale&&hasIssues(visibleAnalysis)){analysisStale=true;renderIssues()}
   if(sectionStructureNeedsSync())normalizeSections(false);
   refreshOutline();
   scheduleSave();
   analysisStatus.textContent='Needs analysis';
 });
+function hasIssues(analysis){
+  return !!analysis&&((analysis.words||[]).length+(analysis.passive||[]).length+(analysis.pacing||[]).length+(analysis.style||[]).length)>0;
+}
 
 async function hashText(value){
   const bytes=new TextEncoder().encode(String(value||''));
@@ -542,20 +748,32 @@ function sectionStructureSignature(){
   }).join('||');
   return headings.length+'#'+sections.length+'#'+headingSignature;
 }
+function headingLevel(heading){return Number(String(heading.tagName||'').substring(1))||0}
+// Only the highest heading level present starts a new section page; lower
+// headings (H2 inside an H1 chapter, H3 inside an H2…) continue their parent.
+function sectionStarterHeadings(){
+  const topLevel=Array.from(editor.querySelectorAll('h1,h2,h3,h4,h5,h6')).filter(function(heading){
+    const parent=heading.parentElement;
+    return parent===editor||(parent&&parent.classList.contains('mm-section')&&parent.parentElement===editor);
+  });
+  if(!topLevel.length)return [];
+  const top=Math.min.apply(null,topLevel.map(headingLevel));
+  return topLevel.filter(function(heading){return headingLevel(heading)<=top});
+}
 function sectionStructureNeedsSync(){
-  const headings=Array.from(editor.querySelectorAll('h1,h2,h3,h4,h5,h6'));
+  const headings=sectionStarterHeadings();
   const sections=Array.from(editor.querySelectorAll(':scope > .mm-section'));
   if(!headings.length)return sections.length>0;
   if(sections.length<1)return true;
   if(sections.length!==headings.length && !(
     sections.length===headings.length+1 &&
-    sections[0].querySelector('h1,h2,h3,h4,h5,h6')===null
+    headings.indexOf(sections[0].firstElementChild)<0
   ))return true;
   if(sectionStructureSignature()!==lastSectionStructureSignature)return true;
   if(Array.from(editor.children).some(function(child){return !child.classList.contains('mm-section')}))return true;
   for(const heading of headings){
     const section=heading.closest('.mm-section');
-    if(!section||section.parentElement!==editor)return true;
+    if(!section||section.parentElement!==editor||section.firstElementChild!==heading)return true;
   }
   return false;
 }
@@ -571,6 +789,7 @@ function rebuildSections(){
 
   const children=Array.from(editor.childNodes);
   const headings=children.filter(function(node){return node.nodeType===1&&/^H[1-6]$/.test(node.tagName)});
+  const topLevel=headings.length?Math.min.apply(null,headings.map(headingLevel)):0;
   if(!headings.length){
     editor.classList.remove('has-sections');
     lastSectionStructureSignature=sectionStructureSignature();
@@ -582,7 +801,7 @@ function rebuildSections(){
   const fragment=document.createDocumentFragment();
   let section=null,index=0;
   children.forEach(function(node){
-    const isHeading=node.nodeType===1&&/^H[1-6]$/.test(node.tagName);
+    const isHeading=node.nodeType===1&&/^H[1-6]$/.test(node.tagName)&&headingLevel(node)<=topLevel;
     if(isHeading||!section){
       section=document.createElement('div');
       section.className='mm-section';
@@ -597,9 +816,9 @@ function rebuildSections(){
   const sections=Array.from(editor.querySelectorAll(':scope > .mm-section'));
   sections.forEach(function(item,i){item.dataset.sectionIndex=String(i)});
 
+  const headingsAfter=Array.from(editor.querySelectorAll('h1,h2,h3,h4,h5,h6'));
   let preferred=activeHeadingIndex>=0?sections.findIndex(function(item){
-    const heading=item.querySelector('h1,h2,h3,h4,h5,h6');
-    return heading&&Array.from(editor.querySelectorAll('h1,h2,h3,h4,h5,h6')).indexOf(heading)===activeHeadingIndex;
+    return item.contains(headingsAfter[activeHeadingIndex]);
   }):0;
   if(preferred<0)preferred=0;
   setActiveSection(preferred,false);
@@ -760,6 +979,7 @@ async function saveProject(keepalive){
     }while(savedVersion!==manuscriptChangeVersion);
     saveStatus.textContent='Saved just now';
     manuscriptDirty=false;
+    document.dispatchEvent(new CustomEvent('mm:saved',{detail:{id:activeProjectId}}));
     return true;
   }catch(error){saveStatus.textContent='Save failed — changes were not saved';return false}
   finally{saveInFlight=null}
@@ -809,9 +1029,10 @@ function refreshOutline(){
 }
 
 function issueCard(title,meta,copy,action){
-  const button=document.createElement('button');
-  button.type='button';
-  button.className='issue-card';
+  const card=document.createElement('div');
+  card.className='issue-card';
+  card.tabIndex=0;
+  card.setAttribute('role','button');
   const main=document.createElement('div');
   main.className='issue-main';
   const word=document.createElement('span');
@@ -827,24 +1048,101 @@ function issueCard(title,meta,copy,action){
   const progress=document.createElement('div');
   progress.className='issue-progress';
   progress.textContent='Click to jump to this location';
-  button.append(main,copyEl,progress);
-  button.addEventListener('click',function(){action(progress)});
-  return button;
+  card.append(main,copyEl,progress);
+  card.addEventListener('click',function(event){
+    if(event.target.closest('.issue-action'))return;
+    action(progress);
+  });
+  card.addEventListener('keydown',function(event){
+    if(event.target!==card)return;
+    if(event.key==='Enter'||event.key===' '){event.preventDefault();action(progress)}
+  });
+  return card;
+}
+function issueActions(card,buttons){
+  const row=document.createElement('div');
+  row.className='issue-actions';
+  buttons.forEach(function(spec){
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='issue-action'+(spec.primary?' primary-action':'');
+    button.textContent=spec.label;
+    if(spec.title)button.title=spec.title;
+    button.addEventListener('click',function(event){event.stopPropagation();spec.onClick(button)});
+    row.appendChild(button);
+  });
+  card.appendChild(row);
+  return row;
+}
+function dismissedStorageKey(){return 'mm.dismissed.'+String(activeProjectId||'')}
+function loadDismissed(){
+  try{return new Set(JSON.parse(localStorage.getItem(dismissedStorageKey())||'[]'))}catch(error){return new Set()}
+}
+function saveDismissed(){
+  try{localStorage.setItem(dismissedStorageKey(),JSON.stringify(Array.from(dismissedIssues).slice(-500)))}catch(error){}
+}
+function issueKey(type,item){
+  if(type==='words')return 'words:'+item.word;
+  if(type==='style')return 'style:'+item.kind+':'+String(item.phrase||'').toLowerCase()+':'+cleanIssueText(item.sentence).slice(0,180);
+  return type+':'+String(item.reason||'')+':'+cleanIssueText(item.sentence).slice(0,180);
+}
+function dismissIssue(type,item,message){
+  dismissedIssues.add(issueKey(type,item));
+  saveDismissed();
+  renderIssues();
+  showToast(message||'Issue dismissed. Restore it from the bottom of the list.');
+}
+function restoreDismissed(type){
+  dismissedIssues=new Set(Array.from(dismissedIssues).filter(function(key){return !key.startsWith(type+':')}));
+  saveDismissed();
+  renderIssues();
+}
+function appendDismissedFooter(view,type,count){
+  if(!count)return;
+  const footer=document.createElement('div');
+  footer.className='issue-dismissed';
+  footer.append(document.createTextNode(count+' dismissed · '));
+  const restore=document.createElement('button');
+  restore.type='button';
+  restore.className='link-button';
+  restore.textContent='Restore';
+  restore.addEventListener('click',function(){restoreDismissed(type)});
+  footer.appendChild(restore);
+  view.appendChild(footer);
+}
+function renderStaleBanner(){
+  const banner=document.getElementById('staleBanner');
+  if(!banner)return;
+  banner.hidden=!(analysisStale&&hasIssues(visibleAnalysis));
 }
 function renderIssues(){
   const analysis=visibleAnalysis||currentAnalysis;
-  const words=analysis.words||[],passive=analysis.passive||[],pacing=analysis.pacing||[];
-  document.getElementById('issueCount').textContent=Number(analysis.flagged_count||0);
+  const isLive=function(type){return function(item){return !dismissedIssues.has(issueKey(type,item))}};
+  const allWords=analysis.words||[],allPassive=analysis.passive||[],allPacing=analysis.pacing||[];
+  const words=allWords.filter(isLive('words')),passive=allPassive.filter(isLive('passive')),pacing=allPacing.filter(isLive('pacing'));
+  const names=analysis.names||[];
+  const allStyle=analysis.style||[];
+  const style=allStyle.filter(isLive('style'));
+  const total=words.length+passive.length+pacing.length+style.length;
+  document.getElementById('styleCount').textContent=style.length;
+  document.getElementById('issueCount').textContent=total;
   document.getElementById('wordsCount').textContent=words.length;
   document.getElementById('passiveCount').textContent=passive.length;
   document.getElementById('pacingCount').textContent=pacing.length;
+  renderStaleBanner();
 
-  const views={words:document.getElementById('wordsView'),passive:document.getElementById('passiveView'),pacing:document.getElementById('pacingView')};
+  const views={words:document.getElementById('wordsView'),passive:document.getElementById('passiveView'),pacing:document.getElementById('pacingView'),style:document.getElementById('styleView')};
   Object.values(views).forEach(function(view){view.replaceChildren()});
 
   if(words.length){
     const tools=document.createElement('div');
     tools.className='words-tools';
+    const filter=document.createElement('input');
+    filter.type='search';
+    filter.className='words-filter';
+    filter.placeholder='Search overused words…';
+    filter.setAttribute('aria-label','Search overused words');
+    filter.value=wordFilter;
     const sort=document.createElement('select');
     sort.className='words-sort';
     sort.setAttribute('aria-label','Sort overused words');
@@ -853,46 +1151,296 @@ function renderIssues(){
     });
     sort.value=wordSortMode;
     sort.addEventListener('change',function(){wordSortMode=this.value;renderIssues()});
+    const showInText=document.createElement('button');
+    showInText.type='button';showInText.className='words-find'+(showOverusedInText?' active':'');showInText.id='showOverusedToggle';
+    showInText.textContent=showOverusedInText?'Hide in text':'Show in text';
+    showInText.title='Underline every overused word in the manuscript';
+    showInText.setAttribute('aria-pressed',String(showOverusedInText));
+    showInText.addEventListener('click',function(){showOverusedInText=!showOverusedInText;renderIssues()});
     const find=document.createElement('button');
     find.type='button';find.className='words-find';find.textContent='Find word';
-    find.addEventListener('click',function(){if(activeWord)openWordSearch(activeWord)});
-    tools.append(sort,find);views.words.appendChild(tools);
+    find.addEventListener('click',function(){if(activeWord)openWordSearch(activeWord);else showToast('Choose a word from the list first.')});
+    tools.append(filter,sort,showInText,find);views.words.appendChild(tools);
+    const list=document.createElement('div');
+    list.className='words-list';
+    views.words.appendChild(list);
 
-    const sorted=words.slice().sort(function(a,b){
-      if(wordSortMode==='alpha')return a.word.localeCompare(b.word);
-      if(wordSortMode==='alpha-desc')return b.word.localeCompare(a.word);
-      return wordSortMode==='count-asc' ? a.count-b.count||a.word.localeCompare(b.word) : b.count-a.count||a.word.localeCompare(b.word);
-    });
-    sorted.forEach(function(item){
-      const card=issueCard(item.word,item.count+' uses',(item.contexts&&item.contexts[0])||'Repeated word detected.',function(progress){
-        activeWord=item.word;
-        wordCursors[item.word]=0;
-        openWordSearch(item.word,card);
-        if(progress)progress.textContent='Find window opened';
+    const renderWordCards=function(){
+      list.replaceChildren();
+      const query=wordFilter.trim().toLowerCase();
+      const sorted=words.filter(function(item){return !query||item.word.indexOf(query)>=0}).sort(function(a,b){
+        if(wordSortMode==='alpha')return a.word.localeCompare(b.word);
+        if(wordSortMode==='alpha-desc')return b.word.localeCompare(a.word);
+        return wordSortMode==='count-asc' ? a.count-b.count||a.word.localeCompare(b.word) : b.count-a.count||a.word.localeCompare(b.word);
       });
-      views.words.appendChild(card);
-    });
+      if(!sorted.length){
+        const empty=document.createElement('div');empty.className='issue-empty';empty.textContent='No overused words match “'+wordFilter.trim()+'”.';list.appendChild(empty);
+      }
+      sorted.forEach(function(item){
+        const card=issueCard(item.word,item.count+' uses',(item.contexts&&item.contexts[0])||'Repeated word detected.',function(progress){
+          activeWord=item.word;
+          wordCursors[item.word]=0;
+          openWordSearch(item.word,card);
+          if(progress)progress.textContent='Find window opened';
+        });
+        const synonyms=thesaurus?thesaurus.synonymsFor(item.word,6):[];
+        if(synonyms.length){
+          const row=document.createElement('div');
+          row.className='synonym-row';
+          const label=document.createElement('span');label.className='suggestion-label';label.textContent='Try';
+          row.appendChild(label);
+          synonyms.forEach(function(option){
+            const chip=document.createElement('button');
+            chip.type='button';chip.className='synonym-chip';chip.textContent=option;
+            chip.title='Replace “'+item.word+'” with “'+option+'” using Find & Replace';
+            chip.addEventListener('click',function(event){event.stopPropagation();if(window.openFindBar)window.openFindBar(item.word,{wholeWord:true,replace:true,replaceWith:option})});
+            row.appendChild(chip);
+          });
+          card.insertBefore(row,card.querySelector('.issue-progress'));
+        }
+        issueActions(card,[
+          {label:'Replace…',title:'Open Find & Replace for this word',onClick:function(){if(window.openFindBar)window.openFindBar(item.word,{wholeWord:true,replace:true})}},
+          {label:'Ignore',title:'Hide this word from the list',onClick:function(){dismissIssue('words',item,'“'+item.word+'” will be ignored for this project.')}}
+        ]);
+        list.appendChild(card);
+      });
+    };
+    filter.addEventListener('input',function(){wordFilter=this.value;renderWordCards()});
+    renderWordCards();
   }else{
     views.words.innerHTML='<div class="issue-empty">No overused words have been flagged. Run an analysis after editing.</div>';
   }
+  if(names.length){
+    const box=document.createElement('details');
+    box.className='names-box';
+    const summary=document.createElement('summary');
+    summary.textContent='Names detected ('+names.length+') — not counted as overused';
+    box.appendChild(summary);
+    const chips=document.createElement('div');
+    chips.className='name-chips';
+    names.forEach(function(item){
+      const chip=document.createElement('button');
+      chip.type='button';chip.className='name-chip';
+      chip.textContent=item.word+' · '+item.count;
+      chip.title='Find “'+item.word+'” in the manuscript';
+      chip.addEventListener('click',function(){if(window.openFindBar)window.openFindBar(item.word,{wholeWord:true,matchCase:true})});
+      chips.appendChild(chip);
+    });
+    box.appendChild(chips);
+    views.words.appendChild(box);
+  }
+  appendDismissedFooter(views.words,'words',allWords.length-words.length);
+  paintOverusedWords(words);
 
   if(passive.length){
     passive.forEach(function(item,index){
-      const card=issueCard('Passive voice','Issue '+(index+1),cleanIssueText(item.sentence),function(){
-        jumpToOffsets(item.start,item.end);
+      const card=issueCard('Passive voice',item.confidence==='high'?'Likely':'Possible',cleanIssueText(item.sentence),function(){
+        jumpToIssue(item);
       });
+      const suggestion=writingTools?writingTools.suggestActive(cleanIssueText(item.sentence)):null;
+      const buttons=[];
+      if(suggestion){
+        const hint=document.createElement('div');
+        hint.className='issue-suggestion';
+        if(suggestion.rewrite){
+          const label=document.createElement('span');label.className='suggestion-label';label.textContent='Try';
+          hint.append(label,document.createTextNode(suggestion.rewrite));
+          buttons.push({label:'Apply rewrite',primary:true,title:'Replace the sentence with this active-voice version',onClick:function(){applyIssueRewrite('passive',item,suggestion.rewrite)}});
+        }else{
+          hint.textContent=suggestion.note;
+        }
+        card.insertBefore(hint,card.querySelector('.issue-progress'));
+      }
+      buttons.push({label:'Dismiss',onClick:function(){dismissIssue('passive',item)}});
+      issueActions(card,buttons);
       views.passive.appendChild(card);
     });
   }else views.passive.innerHTML='<div class="issue-empty">No possible passive constructions have been flagged.</div>';
+  appendDismissedFooter(views.passive,'passive',allPassive.length-passive.length);
 
   if(pacing.length){
     pacing.forEach(function(item,index){
       const card=issueCard(cleanIssueText(item.reason||'Pacing'),Number(item.word_count||0)+' words',cleanIssueText(item.sentence),function(){
-        jumpToOffsets(item.start,item.end);
+        jumpToIssue(item);
       });
+      const tip=writingTools?writingTools.pacingTip(item.reason):'';
+      if(tip){
+        const hint=document.createElement('div');
+        hint.className='issue-suggestion';
+        hint.textContent=tip;
+        card.insertBefore(hint,card.querySelector('.issue-progress'));
+      }
+      issueActions(card,[{label:'Dismiss',onClick:function(){dismissIssue('pacing',item)}}]);
       views.pacing.appendChild(card);
     });
   }else views.pacing.innerHTML='<div class="issue-empty">No pacing issues have been flagged.</div>';
+  appendDismissedFooter(views.pacing,'pacing',allPacing.length-pacing.length);
+  renderStyleView(views.style,style,allStyle.length-style.length,!!analysis.style);
+}
+function renderStyleView(view,style,dismissedCount,checked){
+  if(!style.length){
+    view.innerHTML='<div class="issue-empty">'+(checked?'No style notes. Your prose is clear of clichés, filter words and purple patches.':'Run an analysis to check for purple prose, clichés, filter words and echoes.')+'</div>';
+    appendDismissedFooter(view,'style',dismissedCount);
+    return;
+  }
+  const kinds=(styleChecker&&styleChecker.STYLE_KINDS)||{};
+  const counts={};
+  style.forEach(function(item){counts[item.kind]=(counts[item.kind]||0)+1});
+  if(styleKindFilter!=='all'&&!counts[styleKindFilter])styleKindFilter='all';
+  const filters=document.createElement('div');
+  filters.className='style-filters';
+  filters.setAttribute('role','group');
+  filters.setAttribute('aria-label','Filter style notes');
+  [['all','All',style.length]].concat(Object.keys(counts).map(function(kind){return [kind,(kinds[kind]&&kinds[kind].label)||kind,counts[kind]]})).forEach(function(spec){
+    const chip=document.createElement('button');
+    chip.type='button';chip.className='style-filter'+(styleKindFilter===spec[0]?' active':'');chip.dataset.kind=spec[0];
+    chip.textContent=spec[1]+' '+spec[2];
+    chip.setAttribute('aria-pressed',String(styleKindFilter===spec[0]));
+    chip.addEventListener('click',function(){styleKindFilter=spec[0];renderIssues()});
+    filters.appendChild(chip);
+  });
+  view.appendChild(filters);
+  style.filter(function(item){return styleKindFilter==='all'||item.kind===styleKindFilter}).forEach(function(item){
+    const meta=item.kind==='purple'||item.kind==='adverbs'||item.kind==='openings'?(item.detail||''):'“'+item.phrase+'”';
+    const card=issueCard(item.title,meta.length>48?meta.slice(0,46)+'…':meta,cleanIssueText(item.sentence),function(){jumpToStylePhrase(item)});
+    card.classList.add('style-card','style-kind-'+item.kind);
+    const hint=document.createElement('div');
+    hint.className='issue-suggestion';
+    hint.textContent=item.tip||'';
+    card.insertBefore(hint,card.querySelector('.issue-progress'));
+    const buttons=[];
+    if(item.replacement)buttons.push({label:'Use “'+item.replacement+'”',primary:true,title:'Replace “'+item.phrase+'” with “'+item.replacement+'”',onClick:function(){applyStyleFix(item,item.replacement)}});
+    if(item.kind==='echo'&&thesaurus){
+      thesaurus.synonymsFor(item.phrase,3).forEach(function(option){buttons.push({label:option,title:'Replace this “'+item.phrase+'” with “'+option+'”',onClick:function(){applyStyleFix(item,option)}})});
+    }
+    buttons.push({label:'Dismiss',onClick:function(){dismissIssue('style',item)}});
+    issueActions(card,buttons);
+    view.appendChild(card);
+  });
+  appendDismissedFooter(view,'style',dismissedCount);
+}
+// Style findings point at a phrase inside a sentence; re-find it if the text has shifted.
+function locateStylePhrase(item){
+  const index=buildTextIndex();
+  const start=Number(item.phrase_start),end=Number(item.phrase_end);
+  if(Number.isFinite(start)&&index.text.slice(start,end)===item.phrase)return {start:start,end:end};
+  const sentence=locateIssue(item);
+  if(!sentence)return null;
+  const at=index.text.slice(sentence.start,sentence.end+40).indexOf(item.phrase);
+  return at<0?null:{start:sentence.start+at,end:sentence.start+at+item.phrase.length};
+}
+function jumpToStylePhrase(item){
+  const located=locateStylePhrase(item);
+  if(!located){jumpToIssue(item);return}
+  jumpToOffsets(located.start,located.end);
+}
+function applyStyleFix(item,replacement){
+  const located=locateStylePhrase(item);
+  if(!located){showToast('That passage has changed since the analysis, so nothing was replaced.');return}
+  const original=item.phrase;
+  let text=replacement;
+  if(original[0]&&original[0]!==original[0].toLowerCase()&&text[0])text=text[0].toUpperCase()+text.slice(1);
+  replaceOffsets(located.start,located.end,text);
+  dismissedIssues.add(issueKey('style',item));
+  saveDismissed();
+  renderIssues();
+  showToast('Replaced “'+original+'” with “'+text+'”. Press Ctrl+Z (⌘Z) to undo.');
+}
+// Replace a span of the manuscript text through the browser's editing stack so Ctrl+Z undoes it.
+function replaceOffsets(start,end,text){
+  setMobilePane('writing');
+  const range=rangeForOffsets(buildTextIndex(),start,end);
+  if(!range)return false;
+  const section=range.startContainer.parentElement&&range.startContainer.parentElement.closest('.mm-section');
+  const sections=Array.from(editor.querySelectorAll(':scope > .mm-section'));
+  if(section&&!section.classList.contains('mm-section-active'))setActiveSection(sections.indexOf(section),false);
+  clearIssueHighlight();
+  editor.focus({preventScroll:true});
+  const fresh=rangeForOffsets(buildTextIndex(),start,end);
+  const selection=window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(fresh);
+  const inserted=document.execCommand('insertText',false,text);
+  if(!inserted){fresh.deleteContents();fresh.insertNode(document.createTextNode(text));editor.dispatchEvent(new Event('input',{bubbles:true}))}
+  return true;
+}
+// Underline every occurrence of the live overused words in the manuscript.
+function paintOverusedWords(words){
+  if(!(window.CSS&&CSS.highlights&&typeof Highlight==='function'))return;
+  CSS.highlights.delete('mm-overused');
+  if(!showOverusedInText||!words||!words.length)return;
+  const wanted=new Set(words.map(function(item){return item.word}));
+  const ranges=[];
+  const walker=document.createTreeWalker(editor,NodeFilter.SHOW_TEXT);
+  let node;
+  while((node=walker.nextNode())&&ranges.length<4000){
+    const value=node.nodeValue||'';
+    WORD_COUNT_RE.lastIndex=0;
+    for(const match of value.matchAll(WORD_COUNT_RE)){
+      if(!wanted.has(match[0].toLowerCase().replace(/’/g,"'")))continue;
+      const range=document.createRange();
+      range.setStart(node,match.index);range.setEnd(node,match.index+match[0].length);
+      ranges.push(range);
+    }
+  }
+  CSS.highlights.set('mm-overused',new Highlight(...ranges));
+}
+let overusedRepaintTimer=null;
+editor.addEventListener('input',function(){
+  if(!showOverusedInText)return;
+  clearTimeout(overusedRepaintTimer);
+  overusedRepaintTimer=setTimeout(function(){
+    const analysis=visibleAnalysis||currentAnalysis;
+    paintOverusedWords((analysis.words||[]).filter(function(item){return !dismissedIssues.has(issueKey('words',item))}));
+  },300);
+});
+// Re-find an issue's passage. Offsets are exact right after analysis; after
+// edits the text may have moved, so fall back to searching for it nearby.
+function locateIssue(item){
+  const index=buildTextIndex();
+  const start=Number(item.start),end=Number(item.end);
+  const normalize=function(value){return String(value||'').replace(/\s+/g,' ').trim()};
+  const expected=normalize(item.sentence);
+  const probe=expected.slice(0,Math.min(60,expected.length));
+  if(Number.isFinite(start)&&Number.isFinite(end)&&normalize(index.text.slice(start,end)).startsWith(probe))return {start:start,end:end};
+  if(!probe)return null;
+  const flat=index.text.replace(/\s/g,' ');
+  let best=-1,from=0,found;
+  while((found=flat.indexOf(probe,from))>=0){
+    if(best<0||Math.abs(found-start)<Math.abs(best-start))best=found;
+    from=found+1;
+  }
+  if(best<0)return null;
+  const length=Number.isFinite(end-start)&&end>start?end-start:expected.length;
+  return {start:best,end:Math.min(index.text.length,best+length)};
+}
+function jumpToIssue(item){
+  const located=locateIssue(item);
+  if(!located){showToast('That passage could not be found. It may have been edited — run the analysis again.');return}
+  jumpToOffsets(located.start,located.end);
+}
+function applyIssueRewrite(type,item,rewrite){
+  const located=locateIssue(item);
+  if(!located){showToast('That sentence has changed since the analysis, so the rewrite was not applied.');return}
+  setMobilePane('writing');
+  const range=rangeForOffsets(buildTextIndex(),located.start,located.end);
+  if(!range){showToast('That sentence could not be selected.');return}
+  const section=range.startContainer.parentElement&&range.startContainer.parentElement.closest('.mm-section');
+  const sections=Array.from(editor.querySelectorAll(':scope > .mm-section'));
+  if(section&&!section.classList.contains('mm-section-active'))setActiveSection(sections.indexOf(section),false);
+  clearIssueHighlight();
+  editor.focus({preventScroll:true});
+  const fresh=rangeForOffsets(buildTextIndex(),located.start,located.end);
+  const selection=window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(fresh);
+  // insertText keeps the change on the browser's undo stack (Ctrl+Z).
+  const inserted=document.execCommand('insertText',false,rewrite);
+  if(!inserted){fresh.deleteContents();fresh.insertNode(document.createTextNode(rewrite));editor.dispatchEvent(new Event('input',{bubbles:true}))}
+  dismissedIssues.add(issueKey(type,item));
+  saveDismissed();
+  renderIssues();
+  showToast('Rewrite applied. Press Ctrl+Z (⌘Z) to undo.');
 }
 function cleanIssueText(value){
   return String(value||'').replace(/\\r\\n/g,' ').replace(/\\n/g,' ').replace(/\\r/g,' ').replace(/\r?\n/g,' ').replace(/\s+/g,' ').trim();
@@ -1166,8 +1714,10 @@ async function analyseProject(){
     analyseButton.textContent='Analysing…';
     analysisStatus.textContent='Analysing manuscript locally…';
     currentAnalysis=analyseTextEngine(manuscriptText);
+    currentAnalysis.style=styleChecker?styleChecker.styleIssues(manuscriptText):[];
     currentAnalysis.content_hash=await hashText(manuscriptText);
     visibleAnalysis=currentAnalysis;
+    analysisStale=false;
     wordCursors={};
     renderIssues();
     refreshOutline();
@@ -1207,7 +1757,8 @@ async function analyseChapter(){
     const result=analyseTextEngine(localIndex.text);
     result.passive=(result.passive||[]).map(function(item){return Object.assign({},item,{start:Number(item.start||0)+globalStart,end:Number(item.end||0)+globalStart})});
     result.pacing=(result.pacing||[]).map(function(item){return Object.assign({},item,{start:Number(item.start||0)+globalStart,end:Number(item.end||0)+globalStart})});
-    visibleAnalysis=result;wordCursors={};renderIssues();
+    result.style=(styleChecker?styleChecker.styleIssues(localIndex.text):[]).map(function(item){return Object.assign({},item,{start:item.start+globalStart,end:item.end+globalStart,phrase_start:item.phrase_start+globalStart,phrase_end:item.phrase_end+globalStart})});
+    visibleAnalysis=result;analysisStale=false;wordCursors={};renderIssues();
     const issueCount=Number(result.flagged_count||0);
     analysisStatus.textContent=issueCount===0?'No chapter issues':issueCount.toLocaleString()+' chapter issue'+(issueCount===1?'':'s')+' found';
     setMobilePane('writing');
@@ -1222,6 +1773,7 @@ function updateExportLinks(){
   if(button)button.disabled=!activeProjectId;
 }
 function openExportProject(){
+  try{document.getElementById('exportAuthor').value=localStorage.getItem('mm.author')||''}catch(error){}
   if(!activeProjectId)return;
   document.getElementById('exportBackdrop').classList.add('open');
 }
@@ -1237,19 +1789,25 @@ function safeDownloadName(){
 }
 async function exportProjectFile(format){
   if(!activeProjectId)return;
-  const allowed={docx:'DOCX',pdf:'PDF',txt:'TXT'};
+  const allowed={docx:'DOCX',pdf:'PDF',txt:'TXT',epub:'EPUB',md:'Markdown',submission:'submission PDF'};
   if(!allowed[format])return;
   const saved=await saveProject();
   if(!saved){showToast('Your current manuscript could not be saved. Export was cancelled.');return}
   closeExportProject();
   saveStatus.textContent='Preparing '+allowed[format]+' export…';
   try{
-    const response=await fetch('/api/projects/'+activeProjectId+'/export/'+format);
+    let exportUrl='/api/projects/'+activeProjectId+'/export/'+(format==='submission'?'pdf':format);
+    if(format==='submission'){
+      const author=document.getElementById('exportAuthor').value.trim();
+      try{localStorage.setItem('mm.author',author)}catch(error){}
+      exportUrl+='?style=submission&author='+encodeURIComponent(author);
+    }
+    const response=await fetch(exportUrl);
     if(!response.ok){const data=await response.json().catch(function(){return {}});throw new Error(data.error||'Export failed.');}
     const blob=await response.blob();
     const disposition=response.headers.get('Content-Disposition')||'';
     const match=disposition.match(/filename="?([^";]+)"?/i);
-    downloadBlob(blob,match?match[1]:safeDownloadName()+'.'+format);
+    downloadBlob(blob,match?match[1]:safeDownloadName()+'.'+(format==='submission'?'submission.pdf':format));
     saveStatus.textContent='Export ready';
   }catch(error){
     showToast(error.message||'Export failed.');
@@ -1270,13 +1828,16 @@ async function deleteAccount(){
   if(!response.ok){error.textContent=data.error||'Account deletion failed.';return}
   localStorage.removeItem('mm.activeProjectId');location.href='/';
 }
-async function logout(){const saved=await saveProject();if(!saved){showToast('Your current manuscript could not be saved. Log out was cancelled.');return}await fetch('/logout',{method:'POST'});localStorage.removeItem('mm.activeProjectId');location.href='/'}
+async function logout(){const saved=await saveProject();if(!saved){showToast('Your current manuscript could not be saved. Log out was cancelled.');return}sessionStorage.removeItem('mm_session_token');await fetch('/logout',{method:'POST'}).catch(function(){});localStorage.removeItem('mm.activeProjectId');location.href='/'}
 
 (async function(){
   try{
     const engine=await import('/analysis.js');
     analyseTextEngine=engine.analyseText;
     countWordsEngine=engine.countWords;
+    try{writingTools=await import('/writing-tools.js');window.writingTools=writingTools}catch(error){writingTools=null}
+    try{styleChecker=await import('/style-check.js');window.styleChecker=styleChecker}catch(error){styleChecker=null}
+    try{thesaurus=await import('/thesaurus.js');window.thesaurus=thesaurus}catch(error){thesaurus=null}
     const accountResponse=await fetch('/api/account');
     if(!accountResponse.ok){location.href='/login/';return}
     const account=await accountResponse.json();
@@ -1287,5 +1848,7 @@ async function logout(){const saved=await saveProject();if(!saved){showToast('Yo
   }
 })();
 </script>
+<script src="/editor-tools.js"></script>
+<script src="/editor-extras.js"></script>
 </body>
 </html>

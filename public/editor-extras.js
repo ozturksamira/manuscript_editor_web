@@ -1,0 +1,1310 @@
+// Magnolia Margin editor extras: command palette, synonym bubble, writing
+// sprints, typewriter scrolling, reading lenses (long sentences, dialogue),
+// read aloud, writing streaks, character tracker and dialog focus handling.
+//
+// Loaded after editor-tools.js and uses its helpers (window.mmTools) as well
+// as the editor's globals (editor, buildTextIndex, rangeForOffsets, …).
+(function () {
+  "use strict";
+
+  const T = window.mmTools;
+  if (!T) return;
+  const { el, createModal, openModal, closeModal, openModals } = T;
+  const $ = (id) => document.getElementById(id);
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform || "");
+  const primaryKey = (event) => (isMac ? event.metaKey : event.ctrlKey);
+  const WORD_RE = /[A-Za-z](?:[A-Za-z'’-]*[A-Za-z])?/g;
+  const store = {
+    get(key, fallback) { try { const value = localStorage.getItem(key); return value == null ? fallback : JSON.parse(value); } catch { return fallback; } },
+    set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} },
+  };
+  const highlightsSupported = () => Boolean(window.CSS && CSS.highlights && typeof Highlight === "function");
+  const sectionsList = () => Array.from(editor.querySelectorAll(":scope > .mm-section"));
+
+  // ---------------------------------------------------------- dialog focus
+  // Keep keyboard focus inside whichever dialog is open, and hand it back to
+  // the control that opened the dialog when it closes.
+  const FOCUSABLE = "a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex='-1'])";
+  const returnFocus = new WeakMap();
+  function visibleFocusables(root) {
+    return Array.from(root.querySelectorAll(FOCUSABLE)).filter((node) => node.offsetParent !== null || node === document.activeElement);
+  }
+  function topDialog() {
+    const open = Array.from(document.querySelectorAll(".modal-backdrop.open, .palette-backdrop.open"));
+    return open[open.length - 1] || null;
+  }
+  function watchDialog(backdrop) {
+    if (backdrop.dataset.mmWatched) return;
+    backdrop.dataset.mmWatched = "1";
+    let wasOpen = backdrop.classList.contains("open");
+    new MutationObserver(() => {
+      const isOpen = backdrop.classList.contains("open");
+      if (isOpen === wasOpen) return;
+      wasOpen = isOpen;
+      if (isOpen) {
+        const active = document.activeElement;
+        if (active && !backdrop.contains(active)) returnFocus.set(backdrop, active);
+        setTimeout(() => {
+          if (!backdrop.contains(document.activeElement)) {
+            const first = visibleFocusables(backdrop)[0];
+            if (first) first.focus();
+          }
+        }, 60);
+      } else {
+        const target = returnFocus.get(backdrop);
+        returnFocus.delete(backdrop);
+        if (target && document.contains(target) && !topDialog()) setTimeout(() => target.focus({ preventScroll: true }), 0);
+      }
+    }).observe(backdrop, { attributes: true, attributeFilter: ["class"] });
+  }
+  document.querySelectorAll(".modal-backdrop").forEach(watchDialog);
+  new MutationObserver((records) => {
+    for (const record of records) for (const node of record.addedNodes) {
+      if (node.nodeType === 1 && (node.classList.contains("modal-backdrop") || node.classList.contains("palette-backdrop"))) watchDialog(node);
+    }
+  }).observe(document.body, { childList: true });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const dialog = topDialog();
+    if (!dialog) return;
+    const items = visibleFocusables(dialog);
+    if (!items.length) { event.preventDefault(); return; }
+    const first = items[0], last = items[items.length - 1];
+    if (!dialog.contains(document.activeElement)) { event.preventDefault(); first.focus(); return; }
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  }, true);
+
+  // ------------------------------------------------------------ view menu
+  const viewButton = el("button", { class: "utility-button", type: "button", id: "viewToolButton", title: "Reading lenses, typewriter scrolling and read aloud", "aria-haspopup": "true", "aria-expanded": "false", text: "View" });
+  const sprintButton = el("button", { class: "utility-button", type: "button", id: "sprintToolButton", title: "Start a timed writing sprint", text: "Sprint" });
+  const paletteButton = el("button", { class: "utility-button icon-only", type: "button", id: "paletteToolButton", title: "Command palette (" + T.mod + "+K)", "aria-label": "Command palette", text: isMac ? "⌘" : "⌨" });
+  T.utility.insertBefore(viewButton, T.utilityButtons.focus);
+  T.utility.insertBefore(sprintButton, T.utilityButtons.focus);
+  T.utility.insertBefore(paletteButton, T.utilityButtons.theme);
+
+  const viewMenu = el("div", { class: "view-menu", id: "viewMenu", role: "menu", hidden: true });
+  document.body.appendChild(viewMenu);
+  const viewState = Object.assign({ typewriter: false, lens: false, dialogue: false, smart: false }, store.get("mm.view", {}));
+  function viewToggle(key, label, note) {
+    const input = el("input", { type: "checkbox", id: "view-" + key, role: "menuitemcheckbox" });
+    input.checked = Boolean(viewState[key]);
+    input.addEventListener("change", () => setView(key, input.checked));
+    return el("label", { class: "view-option", for: "view-" + key }, [input, el("span", {}, [el("strong", { text: label }), el("small", { text: note })])]);
+  }
+  viewMenu.append(
+    viewToggle("typewriter", "Typewriter scrolling", "Keep the line you are writing in the middle of the page"),
+    viewToggle("lens", "Readability lens", "Tint long sentences: amber over 25 words, red over 40"),
+    viewToggle("dialogue", "Highlight dialogue", "Shade everything inside quotation marks"),
+    viewToggle("smart", "Smart quotes and dashes", "Turn \" and ' into curly quotes and -- into an em dash as you type"),
+    el("div", { class: "view-divider" }),
+    el("button", { type: "button", class: "view-action", id: "readAloudButton", role: "menuitem", text: "▶ Read aloud", onclick: () => { closeViewMenu(); startReading(); } }),
+    el("label", { class: "view-rate" }, ["Voice speed", el("input", { type: "range", id: "readRate", min: "0.6", max: "1.6", step: "0.1", value: String(store.get("mm.readRate", 1)), oninput: (event) => store.set("mm.readRate", Number(event.target.value)) })]),
+  );
+  function positionMenu(menu, anchor) {
+    const rect = anchor.getBoundingClientRect();
+    menu.style.top = Math.round(rect.bottom + 6 + window.scrollY) + "px";
+    menu.style.left = Math.round(Math.max(8, Math.min(window.innerWidth - menu.offsetWidth - 8, rect.right - menu.offsetWidth)) + window.scrollX) + "px";
+  }
+  function openViewMenu() {
+    viewMenu.hidden = false;
+    viewButton.setAttribute("aria-expanded", "true");
+    positionMenu(viewMenu, viewButton);
+    const first = viewMenu.querySelector("input");
+    if (first) first.focus();
+  }
+  function closeViewMenu() {
+    viewMenu.hidden = true;
+    viewButton.setAttribute("aria-expanded", "false");
+  }
+  viewButton.addEventListener("click", () => (viewMenu.hidden ? openViewMenu() : closeViewMenu()));
+  document.addEventListener("mousedown", (event) => {
+    if (!viewMenu.hidden && !viewMenu.contains(event.target) && event.target !== viewButton) closeViewMenu();
+  });
+  function setView(key, on) {
+    viewState[key] = Boolean(on);
+    store.set("mm.view", viewState);
+    const box = $("view-" + key);
+    if (box) box.checked = viewState[key];
+    viewButton.classList.toggle("active", ["typewriter", "lens", "dialogue"].some((name) => viewState[name]));
+    if (key === "typewriter") { document.body.classList.toggle("typewriter-mode", viewState.typewriter); if (on) centerCaret(); }
+    else if (key !== "smart") paintLenses();
+  }
+
+  // ------------------------------------------------------ typewriter mode
+  function scrollParent(node) {
+    let current = node;
+    while (current && current !== document.body) {
+      const style = getComputedStyle(current);
+      if (/(auto|scroll)/.test(style.overflowY) && current.scrollHeight > current.clientHeight + 2) return current;
+      current = current.parentElement;
+    }
+    return document.scrollingElement || document.documentElement;
+  }
+  function caretRect() {
+    const selection = window.getSelection();
+    if (!selection.rangeCount || !editor.contains(selection.anchorNode)) return null;
+    const range = selection.getRangeAt(0).cloneRange();
+    range.collapse(false);
+    let rect = range.getClientRects()[0];
+    if (!rect) {
+      const node = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+      rect = node && node.getBoundingClientRect();
+    }
+    return rect || null;
+  }
+  let typewriterFrame = 0;
+  function centerCaret() {
+    if (!viewState.typewriter) return;
+    cancelAnimationFrame(typewriterFrame);
+    typewriterFrame = requestAnimationFrame(() => {
+      const rect = caretRect();
+      if (!rect) return;
+      const scroller = scrollParent(editor);
+      const isPage = scroller === document.scrollingElement || scroller === document.documentElement;
+      const viewTop = isPage ? 0 : scroller.getBoundingClientRect().top;
+      const viewHeight = isPage ? window.innerHeight : scroller.clientHeight;
+      const target = viewTop + viewHeight * 0.45;
+      const delta = rect.top - target;
+      if (Math.abs(delta) > 6) scroller.scrollBy({ top: delta, behavior: "smooth" });
+    });
+  }
+  editor.addEventListener("input", centerCaret);
+  editor.addEventListener("keyup", (event) => { if (/^(Arrow|Page|Home|End|Enter)/.test(event.key)) centerCaret(); });
+  editor.addEventListener("click", centerCaret);
+
+  // ------------------------------------------------------ smart typography
+  // Curly quotes chosen from the character before the caret, and "--" → "—".
+  function charBeforeCaret() {
+    const selection = window.getSelection();
+    if (!selection.rangeCount) return "";
+    const range = selection.getRangeAt(0);
+    const probe = document.createRange();
+    probe.selectNodeContents(range.startContainer.nodeType === 3 ? range.startContainer.parentElement.closest("p,h1,h2,h3,h4,h5,h6,blockquote,li") || editor : range.startContainer);
+    probe.setEnd(range.startContainer, range.startOffset);
+    const before = probe.toString();
+    return before.slice(-1);
+  }
+  function smartQuote(kind, previous) {
+    const opening = !previous || /[\s(\[{—–“‘\u00a0]/.test(previous);
+    if (kind === '"') return opening ? "“" : "”";
+    return opening ? "‘" : "’";
+  }
+  editor.addEventListener("beforeinput", (event) => {
+    if (!viewState.smart || event.inputType !== "insertText" || !event.data) return;
+    const selection = window.getSelection();
+    if (event.data === '"' || event.data === "'") {
+      event.preventDefault();
+      document.execCommand("insertText", false, smartQuote(event.data, selection.isCollapsed ? charBeforeCaret() : ""));
+    } else if (event.data === "-" && selection.isCollapsed && charBeforeCaret() === "-" && typeof selection.modify === "function") {
+      event.preventDefault();
+      selection.modify("extend", "backward", "character");
+      document.execCommand("insertText", false, "—");
+    }
+  });
+
+  // --------------------------------------------------------------- lenses
+  function sentenceSpans(text) {
+    const spans = [];
+    const re = /[^.!?\n]+(?:[.!?]+["”’)]*|$)/g;
+    let match;
+    while ((match = re.exec(text))) {
+      if (!match[0].length) { re.lastIndex += 1; continue; }
+      const lead = match[0].length - match[0].trimStart().length;
+      const body = match[0].trim();
+      if (!body) continue;
+      spans.push({ start: match.index + lead, end: match.index + lead + body.length, words: (body.match(WORD_RE) || []).length });
+    }
+    return spans;
+  }
+  function dialogueSpans(text) {
+    const spans = [];
+    const re = /[“"][^”"\n]*[”"]/g;
+    let match;
+    while ((match = re.exec(text))) spans.push({ start: match.index, end: match.index + match[0].length });
+    return spans;
+  }
+  function paintLenses() {
+    if (!highlightsSupported()) return;
+    ["mm-lens-long", "mm-lens-verylong", "mm-dialogue"].forEach((name) => CSS.highlights.delete(name));
+    if (!viewState.lens && !viewState.dialogue) return;
+    const index = buildTextIndex();
+    const toRanges = (spans) => spans.map((span) => rangeForOffsets(index, span.start, span.end)).filter(Boolean);
+    if (viewState.lens) {
+      const spans = sentenceSpans(index.text);
+      CSS.highlights.set("mm-lens-long", new Highlight(...toRanges(spans.filter((s) => s.words > 25 && s.words <= 40))));
+      CSS.highlights.set("mm-lens-verylong", new Highlight(...toRanges(spans.filter((s) => s.words > 40))));
+    }
+    if (viewState.dialogue) CSS.highlights.set("mm-dialogue", new Highlight(...toRanges(dialogueSpans(index.text))));
+  }
+  let lensTimer = 0;
+  editor.addEventListener("input", () => {
+    if (!viewState.lens && !viewState.dialogue) return;
+    clearTimeout(lensTimer);
+    lensTimer = setTimeout(paintLenses, 450);
+  });
+  document.addEventListener("mm:project-loaded", () => setTimeout(paintLenses, 50));
+
+  // ----------------------------------------------------------- read aloud
+  const readerBar = el("div", { class: "reader-bar", id: "readerBar", role: "status", hidden: true }, [
+    el("span", { class: "reader-dot", "aria-hidden": "true" }),
+    el("span", { id: "readerText", text: "Reading aloud…" }),
+    el("button", { type: "button", class: "reader-button", id: "readerPause", text: "Pause", onclick: () => togglePause() }),
+    el("button", { type: "button", class: "reader-button", id: "readerStop", text: "Stop", onclick: () => stopReading() }),
+  ]);
+  document.body.appendChild(readerBar);
+  let reading = null;
+  function readingSource() {
+    const index = buildTextIndex();
+    const selection = window.getSelection();
+    if (selection.rangeCount && !selection.isCollapsed && editor.contains(selection.anchorNode)) {
+      const offsets = getSelectionOffsets();
+      if (offsets && offsets.end > offsets.start) return { index, start: offsets.start, end: offsets.end, label: "selection" };
+    }
+    const active = editor.querySelector(".mm-section-active") || editor;
+    const local = buildTextIndex(active);
+    const firstNode = local.nodes[0] && local.nodes[0].node;
+    const start = firstNode ? ((index.nodes.find((item) => item.node === firstNode) || {}).start || 0) : 0;
+    let from = start;
+    // Start from the caret when it sits inside the chapter.
+    if (selection.rangeCount && editor.contains(selection.anchorNode)) {
+      const offsets = getSelectionOffsets();
+      if (offsets && offsets.start > start && offsets.start < start + local.text.length) from = offsets.start;
+    }
+    return { index, start: from, end: start + local.text.length, label: active === editor ? "manuscript" : "chapter" };
+  }
+  function startReading() {
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance !== "function") {
+      showToast("Read aloud is not supported in this browser.");
+      return;
+    }
+    stopReading(true);
+    const source = readingSource();
+    const text = source.index.text.slice(source.start, source.end);
+    const queue = sentenceSpans(text).map((span) => ({ start: source.start + span.start, end: source.start + span.end }));
+    if (!queue.length) { showToast("There is nothing to read here yet."); return; }
+    reading = { queue, position: 0, paused: false, label: source.label };
+    readerBar.hidden = false;
+    document.body.classList.add("reading-aloud");
+    speakNext();
+  }
+  function speakNext() {
+    if (!reading) return;
+    if (reading.position >= reading.queue.length) { stopReading(); showToast("Finished reading."); return; }
+    const item = reading.queue[reading.position];
+    const index = buildTextIndex();
+    const sentence = index.text.slice(item.start, item.end);
+    const range = rangeForOffsets(index, item.start, item.end);
+    if (range && highlightsSupported()) CSS.highlights.set("mm-reading", new Highlight(range));
+    if (range && typeof scrollRangeIntoEditor === "function") scrollRangeIntoEditor(range);
+    $("readerText").textContent = "Reading the " + reading.label + " · sentence " + (reading.position + 1) + " of " + reading.queue.length;
+    const utterance = new SpeechSynthesisUtterance(sentence);
+    utterance.rate = Number(store.get("mm.readRate", 1)) || 1;
+    utterance.lang = document.documentElement.lang || "en";
+    const current = reading;
+    utterance.onend = () => { if (reading === current && !reading.paused) { reading.position += 1; speakNext(); } };
+    utterance.onerror = (event) => { if (reading === current && event.error !== "interrupted" && event.error !== "canceled") { stopReading(); showToast("Read aloud stopped: " + event.error + "."); } };
+    speechSynthesis.speak(utterance);
+  }
+  function togglePause() {
+    if (!reading) return;
+    if (reading.paused) {
+      reading.paused = false;
+      $("readerPause").textContent = "Pause";
+      speakNext();
+    } else {
+      reading.paused = true;
+      $("readerPause").textContent = "Resume";
+      speechSynthesis.cancel();
+    }
+  }
+  function stopReading(silent) {
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    reading = null;
+    readerBar.hidden = true;
+    $("readerPause").textContent = "Pause";
+    document.body.classList.remove("reading-aloud");
+    if (highlightsSupported()) CSS.highlights.delete("mm-reading");
+    if (!silent) editor.focus({ preventScroll: true });
+  }
+  window.mmReader = { start: startReading, stop: stopReading, state: () => reading };
+
+  // -------------------------------------------------------- synonym bubble
+  const bubble = el("div", { class: "synonym-bubble", id: "synonymBubble", role: "toolbar", "aria-label": "Synonyms", hidden: true });
+  document.body.appendChild(bubble);
+  bubble.addEventListener("mousedown", (event) => event.preventDefault()); // keep the selection
+  let bubbleTimer = 0;
+  let bubbleRange = null;
+  function hideBubble() { bubble.hidden = true; bubbleRange = null; }
+  function showBubbleFor(range, word, options) {
+    options = options || {};
+    const synonyms = word && window.thesaurus ? window.thesaurus.synonymsFor(word, 6) : [];
+    if (!synonyms.length && !options.comment) { hideBubble(); return; }
+    bubble.replaceChildren();
+    if (options.comment) bubble.append(el("button", { type: "button", class: "bubble-chip bubble-comment", id: "bubbleComment", title: "Comment on this passage (" + T.mod + "+Alt+M)", text: "＋ Comment", onclick: () => { hideBubble(); addCommentFromSelection(); } }));
+    if (synonyms.length) bubble.append(el("span", { class: "bubble-label", text: "Try" }));
+    synonyms.forEach((option) => bubble.append(el("button", { type: "button", class: "bubble-chip", text: option, onclick: () => replaceSelectionWith(option) })));
+    bubbleRange = range.cloneRange();
+    bubble.hidden = false;
+    const rect = range.getBoundingClientRect();
+    bubble.style.top = Math.round(rect.bottom + 8 + window.scrollY) + "px";
+    bubble.style.left = Math.round(Math.max(8, Math.min(window.innerWidth - bubble.offsetWidth - 8, rect.left + rect.width / 2 - bubble.offsetWidth / 2)) + window.scrollX) + "px";
+  }
+  function replaceSelectionWith(text) {
+    if (!bubbleRange) return;
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(bubbleRange);
+    editor.focus({ preventScroll: true });
+    if (!document.execCommand("insertText", false, text)) {
+      bubbleRange.deleteContents();
+      bubbleRange.insertNode(document.createTextNode(text));
+      editor.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    hideBubble();
+  }
+  function selectedWord() {
+    const selection = window.getSelection();
+    if (!selection.rangeCount || selection.isCollapsed || !editor.contains(selection.anchorNode) || !editor.contains(selection.focusNode)) return null;
+    const text = selection.toString().trim();
+    if (!/^[A-Za-z][A-Za-z'’-]{1,30}$/.test(text)) return null;
+    return { range: selection.getRangeAt(0), word: text };
+  }
+  document.addEventListener("selectionchange", () => {
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(() => {
+      const found = selectedWord();
+      if (found) { showBubbleFor(found.range, found.word, { comment: true }); return; }
+      const passage = selectedPassage();
+      if (passage) showBubbleFor(passage, null, { comment: true });
+      else if (!bubble.matches(":hover")) hideBubble();
+    }, 280);
+  });
+  editor.addEventListener("scroll", hideBubble, { passive: true });
+  window.addEventListener("resize", hideBubble);
+  function selectedPassage() {
+    const selection = window.getSelection();
+    if (!selection.rangeCount || selection.isCollapsed || !editor.contains(selection.anchorNode) || !editor.contains(selection.focusNode)) return null;
+    const text = selection.toString().trim();
+    return text.length >= 2 && text.length <= 500 ? selection.getRangeAt(0) : null;
+  }
+  function synonymsForSelection() {
+    const found = selectedWord();
+    if (!found) { showToast("Select a single word in the manuscript first."); return; }
+    showBubbleFor(found.range, found.word);
+    if (bubble.hidden) showToast("No suggestions for “" + found.word + "” yet.");
+  }
+
+  // ------------------------------------------------------------- sprints
+  const sprintModal = createModal("sprint", "Writing sprint", "Pick a length, write without stopping, and see how far you got.");
+  const sprintTarget = el("input", { class: "settings-field", id: "sprintTarget", type: "number", min: "0", step: "50", placeholder: "Word target (optional)" });
+  const sprintHistory = el("div", { class: "sprint-history", id: "sprintHistory" });
+  const durations = [5, 10, 15, 25, 45];
+  sprintModal.body.append(
+    el("div", { class: "sprint-durations", role: "group", "aria-label": "Sprint length" }, durations.map((minutes) => el("button", { type: "button", class: "sprint-duration", "data-minutes": String(minutes), text: minutes + " min", onclick: () => startSprint(minutes) }))),
+    sprintTarget,
+    el("h3", { class: "tool-subhead", text: "Recent sprints" }),
+    sprintHistory,
+  );
+  const sprintChip = el("button", { type: "button", class: "sprint-chip", id: "sprintChip", hidden: true, title: "Click to end the sprint early" }, [
+    el("span", { class: "sprint-ring", "aria-hidden": "true" }),
+    el("span", { id: "sprintClock", text: "" }),
+    el("span", { id: "sprintWords", class: "sprint-words", text: "" }),
+  ]);
+  $("wordCount").before(sprintChip);
+  let sprint = store.get("mm.sprint", null);
+  let sprintTick = 0;
+  function sprintKey() { return "mm.sprints"; }
+  function renderSprintHistory() {
+    const list = store.get(sprintKey(), []);
+    sprintHistory.replaceChildren();
+    if (!list.length) { sprintHistory.append(el("p", { class: "tool-note", text: "No sprints yet. Your best runs will show up here." })); return; }
+    const best = Math.max(...list.map((item) => item.words));
+    list.slice(0, 8).forEach((item) => {
+      sprintHistory.append(el("div", { class: "sprint-row" + (item.words === best && best > 0 ? " best" : "") }, [
+        el("span", { text: new Date(item.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) }),
+        el("span", { text: item.minutes + " min" }),
+        el("strong", { text: item.words.toLocaleString() + " words" }),
+        el("span", { text: Math.round(item.words / Math.max(1, item.minutes)) + " wpm" + (item.words === best && best > 0 ? " · best" : "") }),
+      ]));
+    });
+  }
+  function startSprint(minutes) {
+    const target = Math.max(0, Number(sprintTarget.value) || 0);
+    sprint = { minutes, target, startedAt: Date.now(), endsAt: Date.now() + minutes * 60000, baseline: T.currentWords(), projectId: activeProjectId };
+    store.set("mm.sprint", sprint);
+    closeModal(sprintModal.backdrop);
+    runSprintClock();
+    editor.focus({ preventScroll: true });
+    showToast(minutes + "-minute sprint started. Go!");
+  }
+  function sprintWords() {
+    if (!sprint || String(sprint.projectId) !== String(activeProjectId)) return 0;
+    return Math.max(0, T.currentWords() - sprint.baseline);
+  }
+  function formatClock(ms) {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
+  }
+  function runSprintClock() {
+    clearInterval(sprintTick);
+    if (!sprint) { sprintChip.hidden = true; sprintButton.classList.remove("active"); return; }
+    sprintChip.hidden = false;
+    sprintButton.classList.add("active");
+    const update = () => {
+      if (!sprint) return;
+      const left = sprint.endsAt - Date.now();
+      const words = sprintWords();
+      $("sprintClock").textContent = formatClock(left);
+      $("sprintWords").textContent = "+" + words.toLocaleString() + (sprint.target ? " / " + sprint.target.toLocaleString() : "");
+      const done = 1 - Math.max(0, left) / (sprint.minutes * 60000);
+      sprintChip.style.setProperty("--sprint-progress", String(Math.round(done * 360)) + "deg");
+      if (left <= 0) finishSprint();
+    };
+    update();
+    sprintTick = setInterval(update, 1000);
+  }
+  function finishSprint(early) {
+    if (!sprint) return;
+    clearInterval(sprintTick);
+    const words = sprintWords();
+    const minutes = early ? Math.max(1, Math.round((Date.now() - sprint.startedAt) / 60000)) : sprint.minutes;
+    const target = sprint.target;
+    const list = store.get(sprintKey(), []);
+    const best = list.reduce((max, item) => Math.max(max, item.words), 0);
+    list.unshift({ at: new Date().toISOString(), minutes, words, target });
+    store.set(sprintKey(), list.slice(0, 30));
+    sprint = null;
+    store.set("mm.sprint", null);
+    runSprintClock();
+    const hitTarget = target && words >= target;
+    const personalBest = words > best && words > 0;
+    showSprintResult(words, minutes, target, hitTarget, personalBest);
+  }
+  const resultModal = createModal("sprintResult", "Sprint complete", "");
+  function showSprintResult(words, minutes, target, hitTarget, personalBest) {
+    resultModal.body.replaceChildren(
+      el("div", { class: "sprint-result" }, [
+        el("div", { class: "sprint-big", text: words.toLocaleString() }),
+        el("div", { class: "sprint-sub", text: "words in " + minutes + " minute" + (minutes === 1 ? "" : "s") + " · " + Math.round(words / Math.max(1, minutes)) + " per minute" }),
+        target ? el("p", { class: "tool-note", text: hitTarget ? "You hit your target of " + target.toLocaleString() + " words." : (target - words).toLocaleString() + " words short of your " + target.toLocaleString() + "-word target. Still: words on the page." }) : null,
+        personalBest ? el("p", { class: "sprint-badge", text: "New personal best" }) : null,
+      ]),
+      el("div", { class: "tool-actions" }, [
+        el("button", { type: "button", class: "issue-action", text: "Another sprint", onclick: () => { closeModal(resultModal.backdrop); openSprint(); } }),
+        el("button", { type: "button", class: "primary", id: "sprintDone", text: "Back to writing", onclick: () => { closeModal(resultModal.backdrop); editor.focus({ preventScroll: true }); } }),
+      ]),
+    );
+    if (hitTarget || personalBest) celebrate();
+    openModal(resultModal.backdrop);
+  }
+  function celebrate() {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const layer = el("div", { class: "confetti", "aria-hidden": "true" });
+    const colours = ["#745248", "#c9a27e", "#8d5a97", "#6f8f5f", "#b3563f", "#4f7a8a"];
+    for (let i = 0; i < 70; i += 1) {
+      layer.append(el("i", { style: `left:${Math.random() * 100}%;background:${colours[i % colours.length]};animation-delay:${Math.random() * 0.6}s;animation-duration:${1.6 + Math.random() * 1.4}s;transform:rotate(${Math.random() * 360}deg)` }));
+    }
+    document.body.appendChild(layer);
+    setTimeout(() => layer.remove(), 3600);
+  }
+  function openSprint() {
+    if (sprint) {
+      if (window.confirm("End the current sprint now?")) finishSprint(true);
+      return;
+    }
+    renderSprintHistory();
+    openModal(sprintModal.backdrop);
+  }
+  sprintButton.addEventListener("click", openSprint);
+  sprintChip.addEventListener("click", openSprint);
+  if (sprint && sprint.endsAt > Date.now()) runSprintClock();
+  else if (sprint) { sprint = null; store.set("mm.sprint", null); }
+  window.mmSprint = { start: startSprint, finish: finishSprint, state: () => sprint };
+
+  // ------------------------------------------------ activity & streaks
+  // Record each day's net words per project, from the first and latest
+  // word count seen that day.
+  function dayKey(date) {
+    const d = date || new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function activityKey() { return "mm.activity." + String(activeProjectId || ""); }
+  function recordActivity() {
+    if (!activeProjectId) return;
+    const log = store.get(activityKey(), {});
+    const today = dayKey();
+    const words = T.currentWords();
+    if (!log[today]) {
+      const previous = Object.keys(log).sort().pop();
+      log[today] = { start: previous ? log[previous].last : words, last: words };
+    } else log[today].last = words;
+    const keys = Object.keys(log).sort();
+    while (keys.length > 400) delete log[keys.shift()];
+    store.set(activityKey(), log);
+  }
+  document.addEventListener("mm:project-loaded", () => setTimeout(recordActivity, 0));
+  document.addEventListener("mm:saved", recordActivity);
+  function activitySummary() {
+    const log = store.get(activityKey(), {});
+    const net = (key) => (log[key] ? log[key].last - log[key].start : 0);
+    const days = [];
+    const today = new Date();
+    for (let i = 83; i >= 0; i -= 1) {
+      const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+      days.push({ key: dayKey(date), date, words: net(dayKey(date)) });
+    }
+    let streak = 0;
+    for (let i = days.length - 1; i >= 0; i -= 1) {
+      if (days[i].words > 0) streak += 1;
+      else if (i === days.length - 1) continue; // today may not have started yet
+      else break;
+    }
+    const week = days.slice(-7).reduce((sum, day) => sum + Math.max(0, day.words), 0);
+    return { days, streak, week };
+  }
+
+  // Character tracker: how often each detected name appears in each chapter.
+  function characterRows() {
+    const analysis = (typeof currentAnalysis !== "undefined" && currentAnalysis) || {};
+    const names = (analysis.names || []).slice(0, 8).map((item) => item.word);
+    if (!names.length) return null;
+    const chapters = sectionsList().map((section, index) => ({
+      title: section.firstElementChild && /^H[1-6]$/.test(section.firstElementChild.tagName) ? sectionTitle(section, index) : "Opening",
+      text: buildTextIndex(section).text,
+    }));
+    if (!chapters.length) chapters.push({ title: "Manuscript", text: buildTextIndex().text });
+    return {
+      chapters,
+      rows: names.map((name) => {
+        const re = new RegExp("\\b" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "g");
+        return { name, counts: chapters.map((chapter) => (chapter.text.match(re) || []).length) };
+      }),
+    };
+  }
+
+  (window.mmInsightsHooks = window.mmInsightsHooks || []).push((container) => {
+    const summary = activitySummary();
+    container.append(el("h3", { class: "tool-subhead", text: "Writing streak" }));
+    const most = Math.max(1, ...summary.days.map((day) => day.words));
+    const grid = el("div", { class: "activity-grid", id: "activityGrid", role: "img", "aria-label": "Words written each day for the last 12 weeks" });
+    // Rows are weekdays (Monday first), so pad the first column.
+    const offset = (summary.days[0].date.getDay() + 6) % 7;
+    for (let i = 0; i < offset; i += 1) grid.append(el("span", { class: "activity-pad", "aria-hidden": "true" }));
+    summary.days.forEach((day) => {
+      const level = day.words <= 0 ? 0 : Math.min(4, Math.ceil((day.words / most) * 4));
+      grid.append(el("span", { class: "activity-cell level-" + level, title: day.date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + ": " + (day.words > 0 ? "+" + day.words.toLocaleString() + " words" : "no new words") }));
+    });
+    container.append(el("div", { class: "activity-wrap" }, [
+      grid,
+      el("div", { class: "activity-stats" }, [
+        el("div", {}, [el("strong", { id: "streakDays", text: String(summary.streak) }), el("span", { text: summary.streak === 1 ? "day streak" : "day streak" })]),
+        el("div", {}, [el("strong", { text: summary.week.toLocaleString() }), el("span", { text: "words this week" })]),
+      ]),
+    ]));
+    // Whole-manuscript target with a projected finish date at the recent pace.
+    const targetKey = "mm.target." + String(activeProjectId || "");
+    const target = Number(store.get(targetKey, 0)) || 0;
+    const wordsNow = T.currentWords();
+    const recent = summary.days.slice(-14);
+    const pace = recent.reduce((sum, day) => sum + Math.max(0, day.words), 0) / 14;
+    const targetInput = el("input", { type: "number", min: "0", step: "1000", class: "settings-field target-input", id: "targetInput", placeholder: "e.g. 80000", value: target ? String(target) : "", "aria-label": "Manuscript word target" });
+    const targetOut = el("div", { class: "target-out", id: "targetOut" });
+    const renderTarget = (value) => {
+      targetOut.replaceChildren();
+      if (!value) { targetOut.append(el("p", { class: "tool-note", text: "Set a target length to track progress and see when you'll reach it at your current pace." })); return; }
+      const share = Math.min(100, Math.round((wordsNow / value) * 100));
+      const left = Math.max(0, value - wordsNow);
+      let forecast = left === 0 ? "Target reached — congratulations!" : "Write a little each day and a finish date will appear here.";
+      if (left > 0 && pace >= 1) {
+        const days = Math.ceil(left / pace);
+        const when = new Date(Date.now() + days * 86400000);
+        forecast = "At your recent pace of " + Math.round(pace).toLocaleString() + " words a day, you'll reach it around " + when.toLocaleDateString(undefined, { dateStyle: "long" }) + ".";
+      }
+      targetOut.append(
+        el("div", { class: "target-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(share) }, [el("span", { style: "width:" + share + "%" })]),
+        el("p", { class: "target-line", id: "targetLine", text: wordsNow.toLocaleString() + " of " + value.toLocaleString() + " words (" + share + "%) · " + left.toLocaleString() + " to go" }),
+        el("p", { class: "tool-note", id: "targetForecast", text: forecast }),
+      );
+    };
+    targetInput.addEventListener("change", () => {
+      const value = Math.max(0, Math.round(Number(targetInput.value) || 0));
+      store.set(targetKey, value);
+      renderTarget(value);
+    });
+    container.append(el("h3", { class: "tool-subhead", text: "Manuscript target" }), el("div", { class: "target-row" }, [targetInput, el("span", { class: "tool-note", text: "words" })]), targetOut);
+    renderTarget(target);
+
+    const characters = characterRows();
+    if (characters && characters.chapters.length) {
+      container.append(el("h3", { class: "tool-subhead", text: "Characters by chapter" }));
+      const peak = Math.max(1, ...characters.rows.flatMap((row) => row.counts));
+      const table = el("div", { class: "character-table", style: "--chapters:" + characters.chapters.length });
+      table.append(el("span", { class: "character-head" }), ...characters.chapters.map((chapter, index) => el("span", { class: "character-head", title: chapter.title, text: String(index + 1) })));
+      characters.rows.forEach((row) => {
+        table.append(el("button", { type: "button", class: "character-name", text: row.name, title: "Find “" + row.name + "”", onclick: () => { closeModal($("insightsBackdrop")); T.openFindBar(row.name, { wholeWord: true, matchCase: true }); } }));
+        row.counts.forEach((count, index) => {
+          const level = count ? 0.18 + 0.82 * (count / peak) : 0;
+          table.append(el("span", { class: "character-cell" + (level > 0.5 ? " strong" : ""), title: row.name + " · " + characters.chapters[index].title + ": " + count, style: "--level:" + level.toFixed(2) }, count ? String(count) : ""));
+        });
+      });
+      container.append(table);
+    }
+  });
+
+  // ------------------------------------------------- comments & notebook
+  // Comments are anchored by the quoted text plus a little context on each
+  // side, so they survive edits elsewhere in the manuscript. They and the
+  // notebook are saved to the account, with a browser copy as a fallback.
+  let notes = { comments: [], notebook: "" };
+  let notesProject = null;
+  let notesTimer = 0;
+  const notesKey = (id) => "mm.notes." + String(id || "");
+  const notesUrl = (id) => "/api/projects/" + encodeURIComponent(id) + "/notes";
+  function notesCount() { return notes.comments.filter((item) => !item.resolved).length; }
+  async function loadNotes() {
+    const projectId = activeProjectId;
+    notesProject = projectId;
+    notes = store.get(notesKey(projectId), { comments: [], notebook: "" });
+    renderNotesBadge();
+    try {
+      const response = await fetch(notesUrl(projectId));
+      if (!response.ok || String(projectId) !== String(activeProjectId)) return;
+      const data = await response.json();
+      const local = store.get(notesKey(projectId), null);
+      const server = data.notes || { comments: [], notebook: "" };
+      // Keep a newer unsynced browser copy (e.g. written offline) and push it up.
+      if (local && local.pending) { notes = local; scheduleNotesSave(); }
+      else { notes = server; store.set(notesKey(projectId), notes); }
+    } catch {}
+    renderNotesBadge();
+    paintComments();
+    if (!notesModal.backdrop.classList.contains("open")) return;
+    renderNotes();
+  }
+  function scheduleNotesSave() {
+    const projectId = notesProject;
+    notes.pending = true;
+    store.set(notesKey(projectId), notes);
+    renderNotesBadge();
+    clearTimeout(notesTimer);
+    notesTimer = setTimeout(async () => {
+      const payload = { comments: notes.comments, notebook: notes.notebook };
+      try {
+        const response = await fetch(notesUrl(projectId), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: payload }) });
+        if (!response.ok) throw new Error("save failed");
+        if (String(projectId) === String(notesProject)) {
+          delete notes.pending;
+          store.set(notesKey(projectId), notes);
+          notesStatus.textContent = "Saved to your account.";
+        }
+      } catch {
+        notesStatus.textContent = "Saved in this browser. It will sync when the server is reachable.";
+      }
+    }, 600);
+  }
+  document.addEventListener("mm:project-loaded", () => { loadNotes(); });
+
+  function locateComment(comment, index) {
+    const text = (index || buildTextIndex()).text;
+    let best = null, from = 0, found;
+    while ((found = text.indexOf(comment.quote, from)) >= 0) {
+      const before = text.slice(Math.max(0, found - comment.prefix.length), found);
+      const after = text.slice(found + comment.quote.length, found + comment.quote.length + comment.suffix.length);
+      let score = 0;
+      for (let i = 1; i <= Math.min(before.length, comment.prefix.length) && before[before.length - i] === comment.prefix[comment.prefix.length - i]; i += 1) score += 1;
+      for (let i = 0; i < Math.min(after.length, comment.suffix.length) && after[i] === comment.suffix[i]; i += 1) score += 1;
+      if (!best || score > best.score) best = { start: found, end: found + comment.quote.length, score };
+      from = found + 1;
+    }
+    return best;
+  }
+  function paintComments() {
+    if (!highlightsSupported()) return;
+    CSS.highlights.delete("mm-comment");
+    const open = notes.comments.filter((item) => !item.resolved);
+    if (!open.length) return;
+    const index = buildTextIndex();
+    const ranges = open.map((item) => locateComment(item, index)).filter(Boolean).map((spot) => rangeForOffsets(index, spot.start, spot.end)).filter(Boolean);
+    if (ranges.length) CSS.highlights.set("mm-comment", new Highlight(...ranges));
+  }
+  let commentPaintTimer = 0;
+  editor.addEventListener("input", () => { clearTimeout(commentPaintTimer); commentPaintTimer = setTimeout(paintComments, 500); });
+
+  const composer = createModal("comment", "Add a comment", "");
+  const composerQuote = el("blockquote", { class: "comment-quote", id: "commentQuote" });
+  const composerText = el("textarea", { class: "settings-field comment-input", id: "commentText", rows: "4", maxlength: "2000", placeholder: "Your note on this passage…" });
+  let pendingAnchor = null;
+  composer.body.append(composerQuote, composerText, el("div", { class: "tool-actions" }, [
+    el("button", { type: "button", class: "issue-action", text: "Cancel", onclick: () => closeModal(composer.backdrop) }),
+    el("button", { type: "button", class: "primary", id: "commentSave", text: "Add comment", onclick: () => saveComment() }),
+  ]));
+  composerText.addEventListener("keydown", (event) => { if (event.key === "Enter" && primaryKey(event)) { event.preventDefault(); saveComment(); } });
+  function addCommentFromSelection() {
+    const offsets = getSelectionOffsets();
+    const index = buildTextIndex();
+    if (!offsets || offsets.end <= offsets.start) { showToast("Select the passage you want to comment on first."); return; }
+    let { start, end } = offsets;
+    while (start < end && /\s/.test(index.text[start])) start += 1;
+    while (end > start && /\s/.test(index.text[end - 1])) end -= 1;
+    const quote = index.text.slice(start, end).slice(0, 500);
+    if (!quote) return;
+    pendingAnchor = { quote, prefix: index.text.slice(Math.max(0, start - 32), start), suffix: index.text.slice(start + quote.length, start + quote.length + 32) };
+    composerQuote.textContent = quote.length > 220 ? quote.slice(0, 217) + "…" : quote;
+    composerText.value = "";
+    openModal(composer.backdrop);
+    setTimeout(() => composerText.focus(), 30);
+  }
+  function saveComment() {
+    const body = composerText.value.trim();
+    if (!pendingAnchor) return;
+    if (!body) { composerText.focus(); return; }
+    notes.comments.push(Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: body, created_at: new Date().toISOString(), resolved: false }, pendingAnchor));
+    pendingAnchor = null;
+    closeModal(composer.backdrop);
+    scheduleNotesSave();
+    paintComments();
+    showToast("Comment added.");
+  }
+
+  const notesButton = el("button", { class: "utility-button", type: "button", id: "notesToolButton", title: "Comments and project notebook" }, ["Notes", el("span", { class: "notes-badge", id: "notesBadge", hidden: true })]);
+  T.utility.insertBefore(notesButton, viewButton);
+  const notesModal = createModal("notes", "Notes", "Comments on passages, and a notebook for everything else: characters, places, plot threads.");
+  const notesTabs = el("div", { class: "notes-tabs", role: "tablist" });
+  const commentsPane = el("div", { class: "notes-pane", id: "commentsPane", role: "tabpanel" });
+  const notebookArea = el("textarea", { class: "notebook", id: "notebookText", rows: "14", maxlength: "100000", placeholder: "Character names and ages, timelines, research links, ideas for later…", "aria-label": "Project notebook" });
+  const notebookPane = el("div", { class: "notes-pane", id: "notebookPane", role: "tabpanel", hidden: true }, [notebookArea]);
+  const notesStatus = el("p", { class: "tool-note", id: "notesStatus", "aria-live": "polite" });
+  let showResolved = false;
+  const tab = (id, label, pane) => el("button", { type: "button", class: "notes-tab", id, role: "tab", text: label, onclick: () => {
+    notesTabs.querySelectorAll(".notes-tab").forEach((node) => { node.classList.toggle("active", node.id === id); node.setAttribute("aria-selected", String(node.id === id)); });
+    commentsPane.hidden = pane !== commentsPane;
+    notebookPane.hidden = pane !== notebookPane;
+    if (pane === notebookPane) notebookArea.focus();
+  } });
+  notesTabs.append(tab("commentsTab", "Comments", commentsPane), tab("notebookTab", "Notebook", notebookPane));
+  notesModal.body.append(notesTabs, commentsPane, notebookPane, notesStatus);
+  notebookArea.addEventListener("input", () => { notes.notebook = notebookArea.value; scheduleNotesSave(); });
+  function renderNotesBadge() {
+    const count = notesCount();
+    const badge = $("notesBadge");
+    badge.hidden = !count;
+    badge.textContent = String(count);
+  }
+  function renderNotes() {
+    notebookArea.value = notes.notebook || "";
+    commentsPane.replaceChildren();
+    const index = buildTextIndex();
+    const list = notes.comments
+      .map((item) => ({ item, spot: locateComment(item, index) }))
+      .filter(({ item }) => showResolved || !item.resolved)
+      .sort((a, b) => (a.spot ? a.spot.start : Infinity) - (b.spot ? b.spot.start : Infinity));
+    const resolvedCount = notes.comments.filter((item) => item.resolved).length;
+    if (!list.length) commentsPane.append(el("p", { class: "tool-note", text: notes.comments.length ? "All comments are resolved." : "No comments yet. Select a passage in the manuscript and choose “＋ Comment”." }));
+    list.forEach(({ item, spot }) => {
+      commentsPane.append(el("div", { class: "comment-row" + (item.resolved ? " resolved" : "") + (spot ? "" : " orphaned") }, [
+        el("blockquote", { class: "comment-quote", text: item.quote.length > 160 ? item.quote.slice(0, 157) + "…" : item.quote }),
+        el("p", { class: "comment-text", text: item.text }),
+        el("div", { class: "comment-meta" }, [
+          el("span", { text: (spot ? "" : "Passage no longer found · ") + new Date(item.created_at || Date.now()).toLocaleDateString(undefined, { dateStyle: "medium" }) }),
+          el("span", { class: "comment-actions" }, [
+            spot ? el("button", { type: "button", class: "issue-action", text: "Show", onclick: () => { closeModal(notesModal.backdrop); jumpToOffsets(spot.start, spot.end); } }) : null,
+            el("button", { type: "button", class: "issue-action", text: item.resolved ? "Reopen" : "Resolve", onclick: () => { item.resolved = !item.resolved; scheduleNotesSave(); paintComments(); renderNotes(); } }),
+            el("button", { type: "button", class: "issue-action", text: "Delete", onclick: () => { notes.comments = notes.comments.filter((other) => other !== item); scheduleNotesSave(); paintComments(); renderNotes(); } }),
+          ]),
+        ]),
+      ]));
+    });
+    if (resolvedCount) commentsPane.append(el("button", { type: "button", class: "link-button", id: "toggleResolved", text: showResolved ? "Hide resolved" : "Show " + resolvedCount + " resolved", onclick: () => { showResolved = !showResolved; renderNotes(); } }));
+  }
+  function openNotes(which) {
+    renderNotes();
+    notesStatus.textContent = notes.pending ? "Saving…" : "";
+    openModal(notesModal.backdrop);
+    $(which === "notebook" ? "notebookTab" : "commentsTab").click();
+  }
+  notesButton.addEventListener("click", () => openNotes());
+  window.mmNotes = { open: openNotes, addFromSelection: addCommentFromSelection, state: () => notes, locate: locateComment };
+  T.addShortcut(T.mod + " + Alt + M", "Comment on the selected passage");
+
+  // --------------------------------------------------- chapter reordering
+  // Top-level chapters in Contents can be dragged into a new order, or moved
+  // with Alt+Shift+↑/↓ while focused. One undo restores the old order.
+  const outlineList = $("outlineList");
+  function headingSections() {
+    return sectionsList().map((section, index) => ({ section, index, titled: Boolean(section.firstElementChild && /^H[1-6]$/.test(section.firstElementChild.tagName)) }));
+  }
+  function firstMovableIndex() {
+    const list = headingSections();
+    return list.length && !list[0].titled ? 1 : 0;
+  }
+  function moveChapter(from, to) {
+    const list = headingSections();
+    const min = firstMovableIndex();
+    if (from === to || from < min || to < min || from >= list.length || to >= list.length || !list[from].titled) return false;
+    const title = sectionTitle(list[from].section, from);
+    T.runBulkChange("Moved “" + title + "”", () => {
+      const node = list[from].section;
+      const anchor = list[to].section;
+      if (to > from) anchor.after(node); else anchor.before(node);
+      normalizeSections(true);
+      refreshOutline();
+      setActiveSection(to, false);
+      return 1;
+    });
+    requestAnimationFrame(() => {
+      const target = outlineList.querySelector('.outline-item[data-chapter-index="' + to + '"]');
+      if (target) target.focus({ preventScroll: true });
+    });
+    return true;
+  }
+  function decorateOutline() {
+    const outlineStatuses = store.get("mm.cork." + String((typeof activeProjectId !== "undefined" && activeProjectId) || ""), {});
+    const list = headingSections();
+    const min = firstMovableIndex();
+    const starters = new Map(list.filter((item) => item.titled).map((item) => [item.section.firstElementChild, item.index]));
+    const headings = Array.from(editor.querySelectorAll("h1,h2,h3,h4,h5,h6"));
+    outlineList.querySelectorAll(".outline-item").forEach((button) => {
+      const heading = headings[Number(button.dataset.headingIndex)];
+      const chapter = starters.get(heading);
+      if (chapter !== undefined) {
+        const status = outlineStatuses[sectionTitle(list[chapter].section, chapter)] || "";
+        if (status) button.dataset.status = status; else delete button.dataset.status;
+      }
+      if (chapter === undefined || chapter < min || list.length - min < 2) return;
+      button.dataset.chapterIndex = String(chapter);
+      button.draggable = true;
+      button.classList.add("movable");
+      button.setAttribute("aria-description", "Drag, or press Alt+Shift+Up or Down, to move this chapter");
+    });
+  }
+  new MutationObserver(() => {
+    if (!outlineList.querySelector(".outline-item.movable, .outline-item[data-chapter-index]")) decorateOutline();
+  }).observe(outlineList, { childList: true });
+  decorateOutline();
+  let dragFrom = -1;
+  outlineList.addEventListener("dragstart", (event) => {
+    const item = event.target.closest(".outline-item.movable");
+    if (!item) return;
+    dragFrom = Number(item.dataset.chapterIndex);
+    item.classList.add("dragging");
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", item.textContent);
+  });
+  outlineList.addEventListener("dragover", (event) => {
+    const item = event.target.closest(".outline-item.movable");
+    if (dragFrom < 0 || !item) return;
+    event.preventDefault();
+    outlineList.querySelectorAll(".drop-before,.drop-after").forEach((node) => node.classList.remove("drop-before", "drop-after"));
+    const to = Number(item.dataset.chapterIndex);
+    if (to !== dragFrom) item.classList.add(to > dragFrom ? "drop-after" : "drop-before");
+  });
+  outlineList.addEventListener("dragleave", (event) => {
+    const item = event.target.closest(".outline-item");
+    if (item) item.classList.remove("drop-before", "drop-after");
+  });
+  outlineList.addEventListener("drop", (event) => {
+    const item = event.target.closest(".outline-item.movable");
+    if (dragFrom < 0 || !item) return;
+    event.preventDefault();
+    const to = Number(item.dataset.chapterIndex);
+    const from = dragFrom;
+    dragFrom = -1;
+    moveChapter(from, to);
+  });
+  outlineList.addEventListener("dragend", () => {
+    dragFrom = -1;
+    outlineList.querySelectorAll(".dragging,.drop-before,.drop-after").forEach((node) => node.classList.remove("dragging", "drop-before", "drop-after"));
+  });
+  outlineList.addEventListener("keydown", (event) => {
+    const item = event.target.closest(".outline-item.movable");
+    if (!item || !event.altKey || !event.shiftKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const from = Number(item.dataset.chapterIndex);
+    moveChapter(from, from + (event.key === "ArrowUp" ? -1 : 1));
+  });
+  window.mmChapters = { move: moveChapter };
+  T.addShortcut("Alt + Shift + ↑ / Alt + Shift + ↓", "Move the focused chapter in Contents");
+
+  // ------------------------------------------------------ command palette
+  const paletteInput = el("input", { id: "paletteInput", class: "palette-input", type: "text", placeholder: "Type a command or chapter…", autocomplete: "off", "aria-label": "Command", role: "combobox", "aria-controls": "paletteList", "aria-expanded": "true" });
+  const paletteList = el("div", { id: "paletteList", class: "palette-list", role: "listbox" });
+  const palette = el("div", { class: "palette-backdrop", id: "paletteBackdrop" }, [
+    el("section", { class: "palette", role: "dialog", "aria-modal": "true", "aria-label": "Command palette" }, [paletteInput, paletteList, el("div", { class: "palette-foot", text: "↑↓ to move · Enter to run · Esc to close" })]),
+  ]);
+  document.body.appendChild(palette);
+  watchDialog(palette);
+  palette.addEventListener("mousedown", (event) => { if (event.target === palette) closePalette(); });
+  const click = (id) => () => { const node = $(id); if (node) node.click(); };
+  function commands() {
+    const list = [
+      { label: "Analyse manuscript", hint: T.mod + "+Enter", run: () => analyseProject() },
+      { label: "Analyse current chapter", hint: T.mod + "+Shift+Enter", run: () => analyseChapter() },
+      { label: "Find in manuscript", hint: T.mod + "+F", run: () => T.openFindBar("") },
+      { label: "Find and replace", hint: T.mod + "+H", run: () => T.openFindBar("", { replace: true }) },
+      { label: "Synonyms for the selected word", hint: "", run: synonymsForSelection, keepSelection: true },
+      { label: "Comment on the selected passage", hint: T.mod + "+Alt+M", run: addCommentFromSelection, keepSelection: true },
+      { label: "Open comments", run: () => openNotes("comments") },
+      { label: "Open project notebook", run: () => openNotes("notebook") },
+      { label: "Rewrite: change tense or point of view", run: click("rewriteToolButton") },
+      { label: "Manuscript insights", run: () => T.showInsights() },
+      { label: "Snapshots and history", run: () => T.openHistory() },
+      { label: "Save a snapshot now", run: () => { window.mmSnapshots.add("Snapshot from command palette", undefined, { force: true }); showToast("Snapshot saved."); } },
+      { label: "Start a writing sprint", run: openSprint },
+      { label: "Corkboard: chapters as index cards", hint: T.mod + "+Alt+B", run: () => openCork() },
+      { label: "Stuck? Get a writing prompt", run: () => openNudge() },
+      { label: "Read aloud from here", run: startReading },
+      { label: "Stop reading aloud", run: () => stopReading() },
+      { label: (viewState.typewriter ? "Turn off" : "Turn on") + " typewriter scrolling", run: () => setView("typewriter", !viewState.typewriter) },
+      { label: (viewState.lens ? "Hide" : "Show") + " readability lens", run: () => setView("lens", !viewState.lens) },
+      { label: (viewState.dialogue ? "Hide" : "Highlight") + " dialogue", run: () => setView("dialogue", !viewState.dialogue) },
+      { label: "Toggle focus mode", hint: T.mod + "+.", run: () => T.setFocusMode(!document.body.classList.contains("focus-mode")) },
+      { label: "Toggle night theme", run: () => T.setTheme(!document.body.classList.contains("theme-night")) },
+      { label: "Save now", hint: T.mod + "+S", run: () => saveProject().then((ok) => { if (ok) showToast("Saved."); }) },
+      { label: "Export as DOCX", run: () => exportProjectFile("docx") },
+      { label: "Export as PDF", run: () => exportProjectFile("pdf") },
+      { label: "Export as EPUB e-book", run: () => exportProjectFile("epub") },
+      { label: "Export as Markdown", run: () => exportProjectFile("md") },
+      { label: "Export as plain text", run: () => exportProjectFile("txt") },
+      { label: "New project", run: () => createProject() },
+      { label: "Keyboard shortcuts", hint: "?", run: () => T.openShortcuts() },
+      { label: "All projects", run: () => { location.href = "/projects/"; } },
+    ];
+    const activeIndex = T.activeSectionIndex();
+    if (activeIndex >= firstMovableIndex() && headingSections().length - firstMovableIndex() > 1) {
+      list.push({ label: "Move this chapter earlier", run: () => { if (!moveChapter(activeIndex, activeIndex - 1)) showToast("This chapter is already first."); } });
+      list.push({ label: "Move this chapter later", run: () => { if (!moveChapter(activeIndex, activeIndex + 1)) showToast("This chapter is already last."); } });
+    }
+    sectionsList().forEach((section, index) => {
+      const heading = section.firstElementChild && /^H[1-6]$/.test(section.firstElementChild.tagName);
+      list.push({ label: "Go to " + (heading ? sectionTitle(section, index) : "Opening"), hint: "Chapter " + (index + 1), run: () => { setMobilePane("writing"); setActiveSection(index, true); } });
+    });
+    return list;
+  }
+  function fuzzyScore(query, text) {
+    if (!query) return 1;
+    const q = query.toLowerCase(), t = text.toLowerCase();
+    const direct = t.indexOf(q);
+    if (direct >= 0) return 1000 - direct * 2 - (t.length - q.length) * 0.1 + (direct === 0 || t[direct - 1] === " " ? 50 : 0);
+    let score = 0, position = 0, streak = 0;
+    for (const ch of q) {
+      const found = t.indexOf(ch, position);
+      if (found < 0) return 0;
+      streak = found === position ? streak + 1 : 0;
+      score += 10 + streak * 5 - (found - position);
+      position = found + 1;
+    }
+    return Math.max(1, score);
+  }
+  let paletteItems = [];
+  let paletteCursor = 0;
+  let savedSelection = null;
+  function renderPalette() {
+    const query = paletteInput.value.trim();
+    paletteItems = commands().map((command) => ({ command, score: fuzzyScore(query, command.label + " " + (command.hint || "")) })).filter((item) => item.score > 0).sort((a, b) => b.score - a.score).slice(0, 12).map((item) => item.command);
+    paletteCursor = Math.min(paletteCursor, Math.max(0, paletteItems.length - 1));
+    paletteList.replaceChildren();
+    if (!paletteItems.length) { paletteList.append(el("div", { class: "palette-empty", text: "No matching commands." })); return; }
+    paletteItems.forEach((command, index) => {
+      const option = el("div", { class: "palette-item" + (index === paletteCursor ? " active" : ""), role: "option", id: "palette-option-" + index, "aria-selected": String(index === paletteCursor) }, [el("span", { text: command.label }), command.hint ? el("kbd", { text: command.hint }) : null]);
+      option.addEventListener("mousemove", () => { if (paletteCursor !== index) { paletteCursor = index; renderPalette(); } });
+      option.addEventListener("click", () => runPaletteItem(index));
+      paletteList.append(option);
+    });
+    paletteInput.setAttribute("aria-activedescendant", "palette-option-" + paletteCursor);
+    const active = paletteList.querySelector(".active");
+    if (active && active.scrollIntoView) active.scrollIntoView({ block: "nearest" });
+  }
+  function openPalette() {
+    const selection = window.getSelection();
+    savedSelection = selection.rangeCount && editor.contains(selection.anchorNode) ? selection.getRangeAt(0).cloneRange() : null;
+    openModals().forEach(closeModal);
+    closeViewMenu();
+    paletteInput.value = "";
+    paletteCursor = 0;
+    palette.classList.add("open");
+    renderPalette();
+    paletteInput.focus();
+  }
+  function closePalette() { palette.classList.remove("open"); }
+  function runPaletteItem(index) {
+    const command = paletteItems[index];
+    if (!command) return;
+    closePalette();
+    if (command.keepSelection && savedSelection) {
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(savedSelection);
+    }
+    setTimeout(() => command.run(), 10);
+  }
+  paletteInput.addEventListener("input", () => { paletteCursor = 0; renderPalette(); });
+  paletteInput.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown") { event.preventDefault(); paletteCursor = (paletteCursor + 1) % Math.max(1, paletteItems.length); renderPalette(); }
+    else if (event.key === "ArrowUp") { event.preventDefault(); paletteCursor = (paletteCursor - 1 + paletteItems.length) % Math.max(1, paletteItems.length); renderPalette(); }
+    else if (event.key === "Enter") { event.preventDefault(); runPaletteItem(paletteCursor); }
+    else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closePalette(); }
+  });
+  paletteButton.addEventListener("click", openPalette);
+  window.mmPalette = { open: openPalette, close: closePalette, commands };
+
+  document.addEventListener("keydown", (event) => {
+    if (primaryKey(event) && event.altKey && (event.key.toLowerCase() === "m" || event.code === "KeyM")) {
+      event.preventDefault();
+      addCommentFromSelection();
+      return;
+    }
+    if (primaryKey(event) && !event.altKey && (event.key.toLowerCase() === "k" || (event.shiftKey && event.key.toLowerCase() === "p"))) {
+      event.preventDefault();
+      if (palette.classList.contains("open")) closePalette(); else openPalette();
+      return;
+    }
+    if (event.key === "Escape") {
+      if (palette.classList.contains("open")) { closePalette(); event.preventDefault(); event.stopImmediatePropagation(); return; }
+      if (!viewMenu.hidden) { closeViewMenu(); viewButton.focus(); event.stopImmediatePropagation(); return; }
+      if (!bubble.hidden) { hideBubble(); event.stopImmediatePropagation(); return; }
+      if (reading) { stopReading(); event.stopImmediatePropagation(); }
+    }
+  }, true);
+  T.addShortcut(T.mod + " + K", "Command palette");
+  T.addShortcut("Select a word", "Show synonyms");
+
+  // ------------------------------------------------------------ corkboard
+  // Every chapter as an index card: drag cards to reorder chapters, mark each
+  // one Draft / Revising / Done, and jump straight to it.
+  const STATUSES = [
+    { key: "", label: "No status" },
+    { key: "draft", label: "Draft" },
+    { key: "revising", label: "Revising" },
+    { key: "done", label: "Done" },
+  ];
+  const corkKey = () => "mm.cork." + String(activeProjectId || "");
+  const cork = createModal("cork", "Corkboard", "Each chapter as an index card. Drag cards to reorder the manuscript, or tap a status to track your revision.");
+  cork.modal.classList.add("cork-modal");
+  const corkSummary = el("div", { class: "cork-summary", id: "corkSummary", "aria-live": "polite" });
+  const corkGrid = el("ol", { class: "cork-grid", id: "corkGrid" });
+  cork.body.append(corkSummary, corkGrid);
+  function chapterText(section) {
+    const first = section.firstElementChild;
+    const heading = first && /^H[1-6]$/.test(first.tagName);
+    const body = Array.from(section.children).filter((child, i) => !(heading && i === 0)).map((child) => child.textContent).join(" ");
+    return body.replace(/\s+/g, " ").trim();
+  }
+  function renderCork() {
+    const statuses = store.get(corkKey(), {});
+    const list = headingSections();
+    const min = firstMovableIndex();
+    const counts = { draft: 0, revising: 0, done: 0 };
+    corkGrid.replaceChildren();
+    list.forEach(({ section, index, titled }) => {
+      const title = titled ? sectionTitle(section, index) : "Opening";
+      const text = chapterText(section);
+      const words = (text.match(WORD_RE) || []).length;
+      const status = statuses[title] || "";
+      if (counts[status] != null) counts[status] += 1;
+      const movable = titled && index >= min;
+      const statusButton = el("button", { type: "button", class: "cork-status cork-status-" + (status || "none"), "data-status": status, title: "Change status", text: (STATUSES.find((item) => item.key === status) || STATUSES[0]).label });
+      statusButton.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const next = STATUSES[(STATUSES.findIndex((item) => item.key === status) + 1) % STATUSES.length].key;
+        const all = store.get(corkKey(), {});
+        if (next) all[title] = next; else delete all[title];
+        store.set(corkKey(), all);
+        renderCork();
+        decorateOutline();
+        const again = corkGrid.querySelector('.cork-card[data-chapter-index="' + index + '"] .cork-status');
+        if (again) again.focus();
+      });
+      const open = el("button", { type: "button", class: "cork-open", text: "Open →" });
+      open.addEventListener("click", () => {
+        closeModal(cork.backdrop);
+        setMobilePane("writing");
+        setActiveSection(index, true);
+      });
+      const card = el("li", { class: "cork-card" + (movable ? " movable" : ""), "data-chapter-index": String(index), draggable: movable ? "true" : "false" }, [
+        el("div", { class: "cork-pin", "aria-hidden": "true" }),
+        el("div", { class: "cork-number", text: titled ? "Chapter " + (index + 1 - min) : "Before chapter one" }),
+        el("h3", { class: "cork-title", text: title }),
+        el("p", { class: "cork-excerpt", text: text ? (text.length > 170 ? text.slice(0, 170).replace(/\s+\S*$/, "") + "…" : text) : "Nothing written yet." }),
+        el("div", { class: "cork-foot" }, [el("span", { class: "cork-words", text: words.toLocaleString() + (words === 1 ? " word" : " words") }), statusButton, open]),
+      ]);
+      corkGrid.appendChild(card);
+    });
+    const total = list.length;
+    corkSummary.textContent = total + (total === 1 ? " card" : " cards") + " · " + counts.done + " done · " + counts.revising + " revising · " + counts.draft + " in draft";
+  }
+  let corkDrag = null;
+  corkGrid.addEventListener("dragstart", (event) => {
+    const card = event.target.closest(".cork-card.movable");
+    if (!card) return;
+    corkDrag = Number(card.dataset.chapterIndex);
+    card.classList.add("dragging");
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", String(corkDrag));
+  });
+  corkGrid.addEventListener("dragover", (event) => {
+    if (corkDrag == null) return;
+    const card = event.target.closest(".cork-card.movable");
+    if (!card) return;
+    event.preventDefault();
+    corkGrid.querySelectorAll(".drop-target").forEach((node) => node.classList.remove("drop-target"));
+    if (Number(card.dataset.chapterIndex) !== corkDrag) card.classList.add("drop-target");
+  });
+  corkGrid.addEventListener("drop", (event) => {
+    const card = event.target.closest(".cork-card.movable");
+    if (corkDrag == null || !card) return;
+    event.preventDefault();
+    const to = Number(card.dataset.chapterIndex);
+    const from = corkDrag;
+    corkDrag = null;
+    if (moveChapter(from, to)) renderCork();
+  });
+  corkGrid.addEventListener("dragend", () => {
+    corkDrag = null;
+    corkGrid.querySelectorAll(".dragging,.drop-target").forEach((node) => node.classList.remove("dragging", "drop-target"));
+  });
+  corkGrid.addEventListener("keydown", (event) => {
+    const card = event.target.closest(".cork-card.movable");
+    if (!card || !event.altKey || !event.shiftKey || !/^Arrow(Left|Right|Up|Down)$/.test(event.key)) return;
+    event.preventDefault();
+    const from = Number(card.dataset.chapterIndex);
+    const to = from + (event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1);
+    if (moveChapter(from, to)) {
+      renderCork();
+      const moved = corkGrid.querySelector('.cork-card[data-chapter-index="' + to + '"] .cork-open');
+      if (moved) moved.focus();
+    }
+  });
+  function openCork() {
+    if (!editor.textContent.trim()) { showToast("Write or import something first, then the corkboard fills itself."); return; }
+    renderCork();
+    openModal(cork.backdrop);
+  }
+  window.mmCorkboard = { open: openCork, render: renderCork };
+  viewMenu.insertBefore(el("button", { type: "button", class: "view-action", id: "corkboardButton", role: "menuitem", text: "▦ Corkboard", onclick: () => { closeViewMenu(); openCork(); } }), $("readAloudButton"));
+  document.addEventListener("keydown", (event) => {
+    if (primaryKey(event) && event.altKey && !event.shiftKey && event.code === "KeyB") { event.preventDefault(); openCork(); }
+  });
+  T.addShortcut(T.mod + " + Alt + B", "Corkboard of chapters");
+
+  // ---------------------------------------------------------------- nudge
+  // "Stuck?" prompts: a craft nudge to get the next paragraph moving, using
+  // the manuscript's own character names when the analysis has found some.
+  const NUDGES = [
+    "Have {name} want something small and concrete in this scene, then put one obstacle in the way.",
+    "Write the next paragraph using only what {name} can hear and smell.",
+    "Cut to the moment ten minutes later. What changed?",
+    "Let {name} lie about something, and let the reader notice.",
+    "Describe the room through an object {name} would never notice.",
+    "Give {name} a line of dialogue that answers a question nobody asked.",
+    "End the scene one beat earlier than feels comfortable.",
+    "Write the paragraph you are avoiding in the plainest words you have. Polish later.",
+    "What does {name} do with their hands right now?",
+    "Interrupt the scene: a knock, a call, the weather, a stranger.",
+    "Give {name} a memory this place drags up, in two sentences at most.",
+    "Raise the stakes by one notch: what does {name} lose if this goes wrong?",
+    "Swap a summary for a moment: show one exchange in real time.",
+    "Write the line {name} would say if they were braver.",
+    "Change the light. Dusk, a power cut, a lamp knocked over.",
+    "Let the scene's quietest character speak next.",
+  ];
+  const nudge = createModal("nudge", "Stuck?", "A small prompt to get the next paragraph moving. Take it, bend it or ignore it.");
+  const nudgeText = el("blockquote", { class: "nudge-card", id: "nudgeText", "aria-live": "polite" });
+  const nudgeAnother = el("button", { type: "button", class: "small-button", id: "nudgeAnother", text: "Another prompt" });
+  const nudgeKeep = el("button", { type: "button", class: "small-button", id: "nudgeKeep", text: "Save to notebook" });
+  nudge.body.append(nudgeText, el("div", { class: "nudge-actions" }, [nudgeAnother, nudgeKeep]));
+  let lastNudge = -1;
+  function nudgeNames() {
+    const analysis = (typeof currentAnalysis !== "undefined" && currentAnalysis) || {};
+    return (analysis.names || []).slice(0, 6).map((item) => item.word).filter(Boolean);
+  }
+  function nextNudge() {
+    let index = Math.floor(Math.random() * NUDGES.length);
+    if (index === lastNudge) index = (index + 1) % NUDGES.length;
+    lastNudge = index;
+    const names = nudgeNames();
+    const name = names.length ? names[Math.floor(Math.random() * names.length)] : "your main character";
+    nudgeText.textContent = NUDGES[index].replace(/\{name\}/g, name).replace(/^your/, "Your");
+    nudgeKeep.disabled = false;
+    nudgeKeep.textContent = "Save to notebook";
+  }
+  nudgeAnother.addEventListener("click", nextNudge);
+  nudgeKeep.addEventListener("click", () => {
+    const state = notes;
+    const line = "Prompt: " + nudgeText.textContent;
+    state.notebook = (state.notebook ? state.notebook.replace(/\s*$/, "") + "\n" : "") + line;
+    notebookArea.value = state.notebook;
+    scheduleNotesSave();
+    nudgeKeep.disabled = true;
+    nudgeKeep.textContent = "Saved ✓";
+  });
+  function openNudge() {
+    nextNudge();
+    openModal(nudge.backdrop);
+  }
+  window.mmNudge = { open: openNudge, next: nextNudge };
+  viewMenu.insertBefore(el("button", { type: "button", class: "view-action", id: "nudgeButton", role: "menuitem", text: "✦ Stuck? Get a prompt", onclick: () => { closeViewMenu(); openNudge(); } }), $("readAloudButton"));
+
+  // Heading shortcuts: Ctrl/Cmd+Alt+1/2/3 make a heading, Ctrl/Cmd+Alt+0 a paragraph.
+  const blockForDigit = { "1": "h1", "2": "h2", "3": "h3", "0": "p" };
+  document.addEventListener("keydown", (event) => {
+    if (!primaryKey(event) || !event.altKey || event.shiftKey) return;
+    const digit = (event.code || "").replace(/^(Digit|Numpad)/, "");
+    const tag = blockForDigit[digit] || blockForDigit[event.key];
+    if (!tag) return;
+    const selection = window.getSelection();
+    if (!selection.rangeCount || !editor.contains(selection.anchorNode)) return;
+    event.preventDefault();
+    document.execCommand("formatBlock", false, "<" + tag + ">");
+    if (typeof normalizeSections === "function") normalizeSections();
+    if (typeof refreshOutline === "function") refreshOutline();
+    T.notifyEdited();
+    showToast(tag === "p" ? "Normal paragraph" : "Heading " + tag.slice(1));
+  });
+  T.addShortcut(T.mod + " + Alt + 1 / 2 / 3", "Make a heading");
+  T.addShortcut(T.mod + " + Alt + 0", "Back to a normal paragraph");
+
+  // Drop a manuscript file anywhere on the editor to import it.
+  const dropZone = T.el("div", { class: "drop-overlay", id: "dropOverlay", hidden: true });
+  dropZone.innerHTML = '<div class="drop-card"><strong>Drop to import</strong><span>.docx, .pdf or .txt</span></div>';
+  document.body.appendChild(dropZone);
+  const fileField = document.getElementById("fileInput");
+  let dragDepth = 0;
+  const carriesFiles = (event) => Array.from((event.dataTransfer && event.dataTransfer.types) || []).includes("Files");
+  window.addEventListener("dragenter", (event) => {
+    if (!carriesFiles(event) || !fileField) return;
+    dragDepth += 1;
+    dropZone.hidden = false;
+  });
+  window.addEventListener("dragover", (event) => {
+    if (!carriesFiles(event) || !fileField) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  });
+  window.addEventListener("dragleave", (event) => {
+    if (!carriesFiles(event)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) dropZone.hidden = true;
+  });
+  window.addEventListener("drop", (event) => {
+    if (!carriesFiles(event) || !fileField) return;
+    event.preventDefault();
+    dragDepth = 0;
+    dropZone.hidden = true;
+    const file = event.dataTransfer.files[0];
+    if (!file) return;
+    if (!/\.(docx|pdf|txt)$/i.test(file.name)) { showToast("Drop a .docx, .pdf or .txt file to import it."); return; }
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    fileField.files = transfer.files;
+    fileField.dispatchEvent(new Event("change"));
+  });
+
+  if (typeof activeProjectId !== "undefined" && activeProjectId) loadNotes();
+
+  // Apply saved view preferences.
+  document.body.classList.toggle("typewriter-mode", Boolean(viewState.typewriter));
+  viewButton.classList.toggle("active", ["typewriter", "lens", "dialogue"].some((name) => viewState[name]));
+  if (viewState.lens || viewState.dialogue) setTimeout(paintLenses, 300);
+})();

@@ -12,6 +12,10 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
       - run: python -m pip install --upgrade pip
       - run: pip install -r requirements.txt
       - run: python -m unittest discover -s tests -p "test_*.py"
@@ -44,18 +48,30 @@ jobs:
           PY
           node --check /tmp/editor.js
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: 24
       - name: Install Node.js dependencies
         run: npm install
       - name: Browser smoke test
         run: |
           npx playwright install --with-deps chromium
           node tests/editor_browser.spec.mjs
+          node tests/editor_features_browser.spec.mjs
+          node tests/projects_browser.spec.mjs
+          node tests/editor_style_browser.spec.mjs
+          node tests/login_browser.spec.mjs
 
-      - name: Check Cloudflare Worker JavaScript
-        run: node --check src/index.js
+      - name: Check Cloudflare Worker and editor tools JavaScript
+        run: |
+          node --check src/index.js
+          node --check src/exporters.js
+          python -m py_compile export_formats.py
+          node --check public/editor-tools.js
+          node --check public/editor-extras.js
+          node --check public/theme.js
       - name: Run Cloudflare analysis tests
         run: node tests/test_analysis.js 2>&1
+      - name: Run writing tools tests
+        run: |
+          node tests/test_writing_tools.js
+          node tests/test_style_check.js
+      - name: Run Cloudflare Worker API tests
+        run: node --no-warnings tests/worker_api.mjs

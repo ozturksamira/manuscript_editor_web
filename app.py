@@ -3,7 +3,7 @@ import json
 import os
 import re
 import zipfile
-from datetime import datetime
+from datetime import datetime, timezone
 from functools import wraps
 from html import escape
 from html.parser import HTMLParser
@@ -40,6 +40,8 @@ from reportlab.lib.pagesizes import LETTER
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+
+from export_formats import html_to_epub, html_to_markdown, html_to_submission_pdf
 
 
 app = Flask(__name__)
@@ -136,6 +138,60 @@ class Project(Base):
     )
 
     user = relationship("User", back_populates="projects")
+    snapshots = relationship("Snapshot", cascade="all, delete-orphan", passive_deletes=True)
+    notes = relationship("ProjectNotes", cascade="all, delete-orphan", passive_deletes=True)
+
+
+class Snapshot(Base):
+    """A named version of a project, kept on the account."""
+
+    __tablename__ = "snapshots"
+
+    id = Column(Integer, primary_key=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    label = Column(String(120), nullable=False, default="")
+    content = Column(Text, nullable=False, default="")
+    word_count = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, nullable=False, default=lambda: datetime.utcnow())
+
+
+MAX_SNAPSHOTS_PER_PROJECT = 30
+
+
+class ProjectNotes(Base):
+    """Comments anchored to passages, plus a free-form notebook, per project."""
+
+    __tablename__ = "project_notes"
+
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    data = Column(Text, nullable=False, default="{}")
+    updated_at = Column(DateTime, nullable=False, default=lambda: datetime.utcnow())
+
+
+def clean_notes(source):
+    """Mirror of cleanNotes in src/index.js: keep only known, bounded fields."""
+    source = source if isinstance(source, dict) else {}
+
+    def text(value, limit):
+        return ("" if value is None else str(value))[:limit]
+
+    comments = []
+    for item in (source.get("comments") if isinstance(source.get("comments"), list) else [])[:500]:
+        item = item if isinstance(item, dict) else {}
+        comment = {
+            "id": text(item.get("id"), 40),
+            "quote": text(item.get("quote"), 500),
+            "prefix": text(item.get("prefix"), 64),
+            "suffix": text(item.get("suffix"), 64),
+            "text": text(item.get("text"), 2000),
+            "created_at": text(item.get("created_at"), 40),
+            "resolved": bool(item.get("resolved")),
+        }
+        if comment["id"] and comment["quote"]:
+            comments.append(comment)
+    return {"comments": comments, "notebook": text(source.get("notebook"), 100000)}
 
 
 ALLOWED_HTML_TAGS = {
@@ -340,9 +396,13 @@ class Sanitizer(HTMLParser):
         "font-family", "letter-spacing", "margin-left", "margin-right",
     }
 
+    # Elements whose text is code or markup, never manuscript prose.
+    DROP_CONTENT_TAGS = {"script", "style", "template", "noscript", "iframe", "object", "svg", "math"}
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.parts = []
+        self.skip_depth = 0
 
     def safe_style(self, style):
         safe = []
@@ -360,7 +420,10 @@ class Sanitizer(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         tag = tag.lower()
-        if tag not in ALLOWED_HTML_TAGS:
+        if tag in self.DROP_CONTENT_TAGS:
+            self.skip_depth += 1
+            return
+        if self.skip_depth or tag not in ALLOWED_HTML_TAGS:
             return
 
         if tag == "a":
@@ -398,6 +461,8 @@ class Sanitizer(HTMLParser):
         self.parts.append(f"<{tag}>")
 
     def handle_startendtag(self, tag, attrs):
+        if self.skip_depth:
+            return
         if tag.lower() == "br":
             self.parts.append("<br>")
         elif tag.lower() == "hr":
@@ -405,11 +470,17 @@ class Sanitizer(HTMLParser):
 
     def handle_endtag(self, tag):
         tag = tag.lower()
+        if tag in self.DROP_CONTENT_TAGS:
+            self.skip_depth = max(0, self.skip_depth - 1)
+            return
+        if self.skip_depth:
+            return
         if tag in ALLOWED_HTML_TAGS and tag not in {"br", "hr"}:
             self.parts.append(f"</{tag}>")
 
     def handle_data(self, data):
-        self.parts.append(escape(data))
+        if not self.skip_depth:
+            self.parts.append(escape(data))
 
 
 class TextExtractor(HTMLParser):
@@ -781,12 +852,16 @@ def _passive_findings(snippet, start):
     return findings
 
 
+OVERLONG_SENTENCE_WORDS = 40
+
+
 def analyse_text(value):
     value = value or ""
     if not value.strip():
         return {
             "word_count": 0,
             "words": [],
+            "names": [],
             "passive": [],
             "pacing": [],
             "flagged_count": 0,
@@ -796,12 +871,28 @@ def analyse_text(value):
     proper_nouns = _proper_noun_candidates(value)
     word_count = sum(1 for _ in WORD_COUNT_RE.finditer(value))
     counts = {}
+    name_counts = {}
+    name_display = {}
 
     for match in WORD_RE.finditer(value):
-        word = match.group(0).lower().replace("’", "'").strip("'")
-        if len(word) < 2 or word in STOP_WORDS or word in proper_nouns:
+        raw = match.group(0)
+        word = raw.lower().replace("’", "'").strip("'")
+        if len(word) < 2 or word in STOP_WORDS:
+            continue
+        if word in proper_nouns:
+            name_counts[word] = name_counts.get(word, 0) + 1
+            if word not in name_display and raw[0].isupper():
+                name_display[word] = raw.replace("’", "'")
             continue
         counts[word] = counts.get(word, 0) + 1
+
+    names = [
+        {"word": name_display.get(word, word), "count": count}
+        for word, count in sorted(
+            ((word, count) for word, count in name_counts.items() if count > 3),
+            key=lambda pair: (-pair[1], pair[0]),
+        )[:50]
+    ]
 
     frequent = sorted(
         ((word, count) for word, count in counts.items() if count > 3),
@@ -941,6 +1032,20 @@ def analyse_text(value):
             if len(pacing) >= 100:
                 break
 
+    # Overlong sentences: a single sentence long enough to lose the reader.
+    for item in profiles:
+        if len(pacing) >= 100:
+            break
+        if item["word_count"] > OVERLONG_SENTENCE_WORDS:
+            pacing.append({
+                "sentence": item["sentence"][:650],
+                "start": item["start"],
+                "end": item["end"],
+                "reason": "Overlong sentence — consider splitting",
+                "word_count": item["word_count"],
+                "confidence": "medium",
+            })
+
     # Deduplicate overlapping findings of the same type so one slow or flat
     # stretch produces one useful finding rather than a card for every shift.
     deduped = []
@@ -953,12 +1058,13 @@ def analyse_text(value):
         deduped.append(item)
         last_end_by_reason[reason] = item["end"]
 
-    pacing = deduped[:100]
+    pacing = sorted(deduped[:100], key=lambda item: (item["start"], item["end"]))
     passive = passive[:120]
 
     return {
         "word_count": word_count,
         "words": words,
+        "names": names,
         "passive": passive,
         "pacing": pacing,
         "flagged_count": len(words) + len(passive) + len(pacing),
@@ -1065,6 +1171,12 @@ def project_for_slug(db, slug, user_id):
             Project.user_id == user_id,
         )
     ).scalar_one_or_none()
+
+
+def approximate_word_count(content):
+    """Same estimate the Worker computes in SQL: spaces plus block starts."""
+    content = content or ""
+    return content.count(" ") + content.count("<p") + content.count("<h") + content.count("<li")
 
 
 def project_payload(project, include_content=False):
@@ -1250,7 +1362,12 @@ def list_projects():
             .where(Project.user_id == user.id)
             .order_by(Project.updated_at.desc(), Project.id.desc())
         ).scalars().all()
-        return jsonify({"projects": [project_payload(project) for project in projects]})
+        payloads = []
+        for project in projects:
+            payload = project_payload(project)
+            payload["word_count"] = approximate_word_count(project.content)
+            payloads.append(payload)
+        return jsonify({"projects": payloads})
     finally:
         db.close()
 
@@ -1274,6 +1391,131 @@ def create_project():
         db.commit()
         db.refresh(project)
         return jsonify({"project": project_payload(project, include_content=True)}), 201
+    finally:
+        db.close()
+
+
+@app.route("/api/projects/<int:project_id>/duplicate", methods=["POST"])
+@api_login_required
+def duplicate_project(project_id):
+    user = current_user()
+    db = get_db()
+    try:
+        source = project_for_user(db, project_id, user.id)
+        if not source:
+            return jsonify({"error": "Project not found."}), 404
+        title = ((source.title or "Untitled manuscript")[:153] + " (copy)").strip()
+        project = Project(
+            user_id=user.id,
+            title=title,
+            slug=unique_slug(db, user.id, title),
+            source_filename=source.source_filename or "",
+            content=source.content or "",
+            analysis_json=source.analysis_json or "{}",
+        )
+        db.add(project)
+        db.commit()
+        db.refresh(project)
+        return jsonify({"project": project_payload(project, include_content=True)}), 201
+    finally:
+        db.close()
+
+
+def snapshot_payload(snapshot, include_content=False):
+    created = snapshot.created_at
+    payload = {
+        "id": snapshot.id,
+        "label": snapshot.label,
+        "word_count": int(snapshot.word_count or 0),
+        "created_at": created.isoformat() + "Z" if created else None,
+    }
+    if include_content:
+        payload["content"] = snapshot.content or ""
+    return payload
+
+
+@app.route("/api/projects/<int:project_id>/snapshots", methods=["GET", "POST"])
+@api_login_required
+def project_snapshots(project_id):
+    user = current_user()
+    db = get_db()
+    try:
+        project = project_for_user(db, project_id, user.id)
+        if not project:
+            return jsonify({"error": "Project not found."}), 404
+        ordered = (
+            select(Snapshot)
+            .where(Snapshot.project_id == project.id, Snapshot.user_id == user.id)
+            .order_by(Snapshot.created_at.desc(), Snapshot.id.desc())
+        )
+        if request.method == "GET":
+            rows = db.execute(ordered).scalars().all()
+            return jsonify({"snapshots": [snapshot_payload(row) for row in rows]})
+        data = request.get_json(silent=True) or {}
+        content = sanitize_html(str(data.get("content") or ""))
+        label = (str(data.get("label") or "Snapshot").strip()[:120]) or "Snapshot"
+        words = len(re.findall(r"[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?", html_to_text(content)))
+        snapshot = Snapshot(project_id=project.id, user_id=user.id, label=label, content=content, word_count=words)
+        db.add(snapshot)
+        db.commit()
+        db.refresh(snapshot)
+        for extra in db.execute(ordered.offset(MAX_SNAPSHOTS_PER_PROJECT)).scalars().all():
+            db.delete(extra)
+        db.commit()
+        return jsonify({"snapshot": snapshot_payload(snapshot)}), 201
+    finally:
+        db.close()
+
+
+@app.route("/api/projects/<int:project_id>/notes", methods=["GET", "POST", "PUT"])
+@api_login_required
+def project_notes(project_id):
+    user = current_user()
+    db = get_db()
+    try:
+        project = project_for_user(db, project_id, user.id)
+        if not project:
+            return jsonify({"error": "Project not found."}), 404
+        row = db.get(ProjectNotes, project.id)
+        if request.method == "GET":
+            try:
+                data = json.loads(row.data) if row else {}
+            except ValueError:
+                data = {}
+            updated = row.updated_at.isoformat() + "Z" if row and row.updated_at else None
+            return jsonify({"notes": clean_notes(data), "updated_at": updated})
+        notes = clean_notes((request.get_json(silent=True) or {}).get("notes"))
+        if row is None:
+            row = ProjectNotes(project_id=project.id, user_id=user.id)
+            db.add(row)
+        row.data = json.dumps(notes, ensure_ascii=False)
+        row.updated_at = datetime.utcnow()
+        db.commit()
+        return jsonify({"status": "saved", "updated_at": row.updated_at.isoformat() + "Z", "notes": notes})
+    finally:
+        db.close()
+
+
+@app.route("/api/projects/<int:project_id>/snapshots/<int:snapshot_id>", methods=["GET", "DELETE"])
+@api_login_required
+def project_snapshot(project_id, snapshot_id):
+    user = current_user()
+    db = get_db()
+    try:
+        snapshot = db.execute(
+            select(Snapshot).where(
+                Snapshot.id == snapshot_id,
+                Snapshot.project_id == project_id,
+                Snapshot.user_id == user.id,
+            )
+        ).scalar_one_or_none()
+        if not snapshot:
+            return jsonify({"error": "Snapshot not found."}), 404
+        if request.method == "DELETE":
+            db.delete(snapshot)
+            db.commit()
+            return jsonify({"status": "deleted"})
+        return jsonify({"snapshot": snapshot_payload(snapshot, include_content=True)})
     finally:
         db.close()
 
@@ -1652,6 +1894,13 @@ def export_project(project_id, fmt):
                 as_attachment=True,
                 download_name=f"{safe_title}.docx",
             )
+        if fmt == "pdf" and request.args.get("style") == "submission":
+            return send_file(
+                html_to_submission_pdf(project.content, project.title, (request.args.get("author") or "")[:120]),
+                mimetype="application/pdf",
+                as_attachment=True,
+                download_name=f"{safe_title}.submission.pdf",
+            )
         if fmt == "pdf":
             return send_file(
                 html_to_pdf(project.content, project.title),
@@ -1659,7 +1908,22 @@ def export_project(project_id, fmt):
                 as_attachment=True,
                 download_name=f"{safe_title}.pdf",
             )
-        return jsonify({"error": "Unknown export format. Please use docx, pdf, or txt."}), 400
+        if fmt == "md":
+            return send_file(
+                io.BytesIO(html_to_markdown(project.content, project.title).encode("utf-8")),
+                mimetype="text/markdown; charset=utf-8",
+                as_attachment=True,
+                download_name=f"{safe_title}.md",
+            )
+        if fmt == "epub":
+            modified = project.updated_at.replace(tzinfo=timezone.utc) if project.updated_at else None
+            return send_file(
+                html_to_epub(project.content, project.title, seed=f"project-{project.id}", modified=modified),
+                mimetype="application/epub+zip",
+                as_attachment=True,
+                download_name=f"{safe_title}.epub",
+            )
+        return jsonify({"error": "Unknown export format. Please use docx, epub, md, pdf, or txt."}), 400
     finally:
         db.close()
 

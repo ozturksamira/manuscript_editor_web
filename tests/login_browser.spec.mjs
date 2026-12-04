@@ -1,0 +1,57 @@
+// Browser test for the sign-in page: show-password, Caps Lock hint and the sign-up toggle.
+// Usage: node tests/login_browser.spec.mjs
+import { chromium } from "playwright";
+import { spawn } from "node:child_process";
+
+const port = 4177;
+const server = spawn("python", ["-m", "http.server", String(port), "--directory", "public"], { stdio: "ignore" });
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const fail = (message) => { throw new Error(message); };
+
+try {
+  await sleep(800);
+  const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
+  const page = await browser.newPage({ viewport: { width: 420, height: 860 } });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  let authBody = null;
+  await page.route("**/auth", async (route) => {
+    authBody = JSON.parse(route.request().postData());
+    await route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "Wrong email or password." }) });
+  });
+  await page.goto(`http://127.0.0.1:${port}/login.html`, { waitUntil: "domcontentloaded" });
+
+  await page.locator("#passwordInput").fill("secret-words");
+  await page.locator("#passwordReveal").click();
+  if ((await page.locator("#passwordInput").getAttribute("type")) !== "text") fail("Show should reveal the password");
+  if ((await page.locator("#passwordReveal").getAttribute("aria-pressed")) !== "true") fail("Show button should report its state");
+  await page.locator("#passwordReveal").click();
+  if ((await page.locator("#passwordInput").getAttribute("type")) !== "password") fail("Hide should mask the password again");
+
+  await page.locator("#passwordInput").focus();
+  await page.keyboard.press("CapsLock");
+  await page.keyboard.press("a");
+  const capsShown = await page.locator("#capsNote").isVisible();
+  await page.keyboard.press("CapsLock");
+  await page.keyboard.press("Backspace");
+  if (capsShown && await page.locator("#capsNote").isVisible()) fail("Caps Lock hint should hide when Caps Lock is off");
+
+  await page.locator("#authToggle").focus();
+  await page.keyboard.press("Enter");
+  if ((await page.locator("#authSubmit").innerText()) !== "Create Account") fail("Sign-up toggle should work from the keyboard");
+  if (authBody) fail("Toggling should not submit the form");
+  await page.locator("#emailInput").fill("writer@example.test");
+  await page.locator("#authSubmit").click();
+  await page.locator("#message", { hasText: "Wrong email" }).waitFor();
+  if (!authBody || authBody.action !== "register" || authBody.password !== "secret-words") fail("Form should submit the register action");
+  await page.locator("[data-theme-toggle]").click();
+  if (!(await page.evaluate(() => document.body.classList.contains("theme-night")))) fail("Theme toggle should switch to night");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  if (!(await page.evaluate(() => document.body.classList.contains("theme-night")))) fail("Night theme should persist across pages");
+  if ((await page.locator("[data-theme-toggle]").getAttribute("aria-pressed")) !== "true") fail("Theme toggle should report its state");
+  if (errors.length) fail("Page errors: " + errors.join(" | "));
+  await browser.close();
+  console.log("Login page browser tests passed.");
+} finally {
+  server.kill("SIGTERM");
+}

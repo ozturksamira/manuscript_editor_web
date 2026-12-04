@@ -1,3 +1,5 @@
+import { buildDocx, buildPdf, buildMarkdown, buildEpub } from "./exporters.js";
+
 const COOKIE = "mm_session";
 const SESSION_DAYS = 30;
 const MAX_CONTENT_BYTES = 1_500_000;
@@ -81,7 +83,7 @@ function cookieHeader(value, maxAge) {
     "Path=/",
     "HttpOnly",
     "Secure",
-    "SameSite=None",
+    "SameSite=Lax",
   ];
   if (maxAge !== undefined) parts.push(`Max-Age=${maxAge}`);
   return parts.join("; ");
@@ -153,7 +155,7 @@ async function run(env, sql, ...values) {
 
 async function currentUser(request, env) {
   const authorization = request.headers.get("Authorization") || "";
-  const bearer = authorization.match(/^Bearer\\s+(.+)$/i);
+  const bearer = authorization.match(/^Bearer\s+(.+)$/i);
   const cookies = parseCookies(request.headers.get("Cookie"));
   const token = bearer ? bearer[1].trim() : cookies[COOKIE];
   const session = await verifySession(token, env.SESSION_SECRET || "");
@@ -281,8 +283,47 @@ async function requireUser(request, env) {
   return user;
 }
 
+const MAX_SNAPSHOTS_PER_PROJECT = 30;
+let snapshotTableReady = false;
+async function ensureSnapshotTable(env) {
+  if (snapshotTableReady) return;
+  await run(env, "CREATE TABLE IF NOT EXISTS snapshots (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, label TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', word_count INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
+  await run(env, "CREATE INDEX IF NOT EXISTS idx_snapshots_project_created ON snapshots(project_id, created_at DESC)");
+  snapshotTableReady = true;
+}
+function countWords(text) {
+  return (String(text || "").match(/[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?/g) || []).length;
+}
+let notesTableReady = false;
+async function ensureNotesTable(env) {
+  if (notesTableReady) return;
+  await run(env, "CREATE TABLE IF NOT EXISTS project_notes (project_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, data TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
+  notesTableReady = true;
+}
+// Comments anchored to passages, plus a free-form notebook, per project.
+function cleanNotes(input) {
+  const source = input && typeof input === "object" ? input : {};
+  const text = (value, max) => String(value == null ? "" : value).slice(0, max);
+  const comments = (Array.isArray(source.comments) ? source.comments : []).slice(0, 500).map((item) => ({
+    id: text(item && item.id, 40),
+    quote: text(item && item.quote, 500),
+    prefix: text(item && item.prefix, 64),
+    suffix: text(item && item.suffix, 64),
+    text: text(item && item.text, 2000),
+    created_at: text(item && item.created_at, 40),
+    resolved: Boolean(item && item.resolved),
+  })).filter((item) => item.id && item.quote);
+  return { comments, notebook: text(source.notebook, 100000) };
+}
+
+function snapshotPayload(row, includeContent = false) {
+  const payload = { id: row.id, label: row.label, word_count: Number(row.word_count || 0), created_at: row.created_at };
+  if (includeContent) payload.content = row.content || "";
+  return payload;
+}
+
 function badMethod(message = "Method not allowed.") {
-  return json({ error: message }, 405, { Allow: "GET, POST, DELETE" });
+  return json({ error: message }, 405, { Allow: "GET, POST, PUT, DELETE" });
 }
 
 async function handleApi(request, env) {
@@ -310,6 +351,10 @@ async function handleApi(request, env) {
       console.error("Database health check failed:", error);
       return json({ status: "error", database: "unavailable" }, 503);
     }
+  }
+
+  if (path === "/logout" && request.method === "POST") {
+    return json({ status: "logged_out" }, 200, { "Set-Cookie": cookieHeader("", 0) });
   }
 
   if (path === "/api/account" && request.method === "GET") {
@@ -377,7 +422,12 @@ async function handleApi(request, env) {
   if (path === "/api/projects" && request.method === "GET") {
     const rows = await all(
       env,
-      "SELECT id, title, slug, source_filename, created_at, updated_at FROM projects WHERE user_id = ? ORDER BY updated_at DESC, id DESC",
+      // Word counts are estimated inside the database (spaces plus block
+      // starts) so listing never has to load every manuscript into the Worker.
+      "SELECT id, title, slug, source_filename, created_at, updated_at, " +
+        "(length(content) - length(replace(content, ' ', ''))) + (length(content) - length(replace(content, '<p', ''))) / 2 + " +
+        "(length(content) - length(replace(content, '<h', ''))) / 2 + (length(content) - length(replace(content, '<li', ''))) / 3 AS approx_words " +
+        "FROM projects WHERE user_id = ? ORDER BY updated_at DESC, id DESC",
       user.id,
     );
     return json({
@@ -389,6 +439,7 @@ async function handleApi(request, env) {
         created_at: row.created_at,
         updated_at: row.updated_at,
         url: projectUrl(row.slug),
+        word_count: Number(row.approx_words || 0),
       })),
     });
   }
@@ -442,6 +493,78 @@ async function handleApi(request, env) {
     return json({ status: "success" });
   }
 
+  const notesMatch = path.match(/^\/api\/projects\/(\d+)\/notes$/);
+  if (notesMatch) {
+    const projectId = Number(notesMatch[1]);
+    const project = await first(env, "SELECT id FROM projects WHERE id = ? AND user_id = ? LIMIT 1", projectId, user.id);
+    if (!project) return json({ error: "Project not found." }, 404);
+    await ensureNotesTable(env);
+    if (request.method === "GET") {
+      const row = await first(env, "SELECT data, updated_at FROM project_notes WHERE project_id = ? AND user_id = ? LIMIT 1", projectId, user.id);
+      let data = {};
+      try { data = JSON.parse((row && row.data) || "{}"); } catch {}
+      return json({ notes: cleanNotes(data), updated_at: row ? row.updated_at : null });
+    }
+    if (request.method === "POST" || request.method === "PUT") {
+      const body = await request.json().catch(() => ({}));
+      const notes = cleanNotes(body.notes);
+      const now = new Date().toISOString();
+      await run(env, "INSERT INTO project_notes (project_id, user_id, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(project_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at", projectId, user.id, JSON.stringify(notes), now);
+      return json({ status: "saved", updated_at: now, notes });
+    }
+    return badMethod();
+  }
+
+  const snapshotMatch = path.match(/^\/api\/projects\/(\d+)\/snapshots(?:\/(\d+))?$/);
+  if (snapshotMatch) {
+    const projectId = Number(snapshotMatch[1]);
+    const snapshotId = snapshotMatch[2] ? Number(snapshotMatch[2]) : null;
+    const project = await first(env, "SELECT id FROM projects WHERE id = ? AND user_id = ? LIMIT 1", projectId, user.id);
+    if (!project) return json({ error: "Project not found." }, 404);
+    await ensureSnapshotTable(env);
+    if (!snapshotId && request.method === "GET") {
+      const rows = await all(env, "SELECT id, label, word_count, created_at FROM snapshots WHERE project_id = ? AND user_id = ? ORDER BY created_at DESC, id DESC", projectId, user.id);
+      return json({ snapshots: rows.map((row) => snapshotPayload(row)) });
+    }
+    if (!snapshotId && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const content = sanitizeHtml(String(body.content || ""));
+      if (contentTooLarge(content)) return json({ error: "This snapshot is too large to keep on the server." }, 413);
+      const label = String(body.label || "Snapshot").trim().slice(0, 120) || "Snapshot";
+      const now = new Date().toISOString();
+      const result = await run(env, "INSERT INTO snapshots (project_id, user_id, label, content, word_count, created_at) VALUES (?, ?, ?, ?, ?, ?)", projectId, user.id, label, content, countWords(htmlToText(content)), now);
+      const id = result && result.meta ? result.meta.last_row_id : null;
+      const extra = await all(env, "SELECT id FROM snapshots WHERE project_id = ? AND user_id = ? ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?", projectId, user.id, MAX_SNAPSHOTS_PER_PROJECT);
+      for (const row of extra) await run(env, "DELETE FROM snapshots WHERE id = ?", row.id);
+      const row = await first(env, "SELECT id, label, word_count, created_at FROM snapshots WHERE id = ? AND user_id = ? LIMIT 1", id, user.id);
+      return json({ snapshot: snapshotPayload(row) }, 201);
+    }
+    if (snapshotId && request.method === "GET") {
+      const row = await first(env, "SELECT id, label, content, word_count, created_at FROM snapshots WHERE id = ? AND project_id = ? AND user_id = ? LIMIT 1", snapshotId, projectId, user.id);
+      if (!row) return json({ error: "Snapshot not found." }, 404);
+      return json({ snapshot: snapshotPayload(row, true) });
+    }
+    if (snapshotId && request.method === "DELETE") {
+      const row = await first(env, "SELECT id FROM snapshots WHERE id = ? AND project_id = ? AND user_id = ? LIMIT 1", snapshotId, projectId, user.id);
+      if (!row) return json({ error: "Snapshot not found." }, 404);
+      await run(env, "DELETE FROM snapshots WHERE id = ?", snapshotId);
+      return json({ status: "deleted" });
+    }
+    return badMethod();
+  }
+
+  const duplicateMatch = path.match(/^\/api\/projects\/(\d+)\/duplicate$/);
+  if (duplicateMatch && request.method === "POST") {
+    const source = await first(env, "SELECT id, title, source_filename, content, analysis_json FROM projects WHERE id = ? AND user_id = ? LIMIT 1", Number(duplicateMatch[1]), user.id);
+    if (!source) return json({ error: "Project not found." }, 404);
+    const title = (String(source.title || "Untitled manuscript").slice(0, 153) + " (copy)").trim();
+    const slug = await uniqueSlug(env, user.id, title);
+    const now = new Date().toISOString();
+    await run(env, "INSERT INTO projects (user_id, title, slug, source_filename, content, analysis_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", user.id, title, slug, source.source_filename || "", source.content || "", source.analysis_json || "{}", now, now);
+    const project = await first(env, "SELECT id, title, slug, source_filename, content, analysis_json, created_at, updated_at FROM projects WHERE user_id = ? AND slug = ? LIMIT 1", user.id, slug);
+    return json({ project: projectPayload(project, true) }, 201);
+  }
+
   if (path === "/api/projects/import" && request.method === "POST") {
     const body = await request.json().catch(() => ({}));
     const filename = String(body.filename || "").trim().slice(0, 255);
@@ -463,6 +586,8 @@ async function handleApi(request, env) {
     if (Number(projectCount?.count || 0) <= 1) return json({ error: "Keep at least one project in your writing room." }, 400);
     const project = await first(env, "SELECT id FROM projects WHERE id = ? AND user_id = ? LIMIT 1", projectId, user.id);
     if (!project) return json({ error: "Project not found." }, 404);
+    await run(env, "DELETE FROM snapshots WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
+    await run(env, "DELETE FROM project_notes WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
     await run(env, "DELETE FROM projects WHERE id = ? AND user_id = ?", projectId, user.id);
     return json({ status: "success" });
   }
@@ -474,25 +599,43 @@ async function handleApi(request, env) {
     return json({ project: projectPayload(project, true) });
   }
 
-  const exportMatch = path.match(/^\/api\/projects\/(\d+)\/export\/(txt|html)$/);
+  const exportMatch = path.match(/^\/api\/projects\/(\d+)\/export\/([a-z0-9]+)$/);
   if (exportMatch && request.method === "GET") {
-    const project = await first(env, "SELECT id, title, content FROM projects WHERE id = ? AND user_id = ? LIMIT 1", Number(exportMatch[1]), user.id);
+    const format = exportMatch[2];
+    if (!["txt", "docx", "pdf", "md", "epub"].includes(format)) {
+      return json({ error: "Unsupported export format. Please choose docx, epub, md, pdf, or txt." }, 400);
+    }
+    const project = await first(env, "SELECT id, title, content, updated_at FROM projects WHERE id = ? AND user_id = ? LIMIT 1", Number(exportMatch[1]), user.id);
     if (!project) return json({ error: "Project not found." }, 404);
     const safeTitle = String(project.title || "manuscript").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") || "manuscript";
-    if (exportMatch[2] === "txt") {
+    const disposition = (ext) => `attachment; filename="${safeTitle}.${ext}"`;
+    if (format === "txt") {
       return new Response(htmlToText(project.content || ""), {
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Content-Disposition": disposition("txt") },
+      });
+    }
+    if (format === "md") {
+      return new Response(buildMarkdown(project.content || "", project.title), {
+        headers: { "Content-Type": "text/markdown; charset=utf-8", "Content-Disposition": disposition("md") },
+      });
+    }
+    if (format === "epub") {
+      const modified = new Date(project.updated_at || Date.now());
+      return new Response(buildEpub(project.content || "", project.title, { seed: "project-" + project.id, modified: isNaN(modified) ? new Date() : modified }), {
+        headers: { "Content-Type": "application/epub+zip", "Content-Disposition": disposition("epub") },
+      });
+    }
+    if (format === "docx") {
+      return new Response(buildDocx(project.content || "", project.title), {
         headers: {
-          "Content-Type": "text/plain; charset=utf-8",
-          "Content-Disposition": `attachment; filename="${safeTitle}.txt"`,
+          "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "Content-Disposition": disposition("docx"),
         },
       });
     }
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeAttr(project.title)}</title><style>body{max-width:860px;margin:50px auto;padding:0 30px;background:#f7f5f2;color:#171411;font:17px/1.8 Georgia,serif}h1,h2,h3{color:#3f3027}hr{border:0;border-top:1px solid #c0ab9a;margin:2em 0}</style></head><body>${project.content || ""}</body></html>`;
-    return new Response(html, {
-      headers: {
-        "Content-Type": "text/html; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${safeTitle}.html"`,
-      },
+    const submission = url.searchParams.get("style") === "submission";
+    return new Response(buildPdf(project.content || "", project.title, { submission, author: String(url.searchParams.get("author") || "").slice(0, 120) }), {
+      headers: { "Content-Type": "application/pdf", "Content-Disposition": disposition(submission ? "submission.pdf" : "pdf") },
     });
   }
 
@@ -503,6 +646,8 @@ async function handleApi(request, env) {
     if (confirmation !== "DELETE") return json({ error: "Type DELETE to confirm permanent account removal." }, 400);
     const record = await first(env, "SELECT password_hash FROM users WHERE id = ? LIMIT 1", user.id);
     if (!record || !(await verifyPassword(password, record.password_hash))) return json({ error: "Your password is incorrect." }, 401);
+    await run(env, "DELETE FROM snapshots WHERE user_id = ?", user.id).catch(() => {});
+    await run(env, "DELETE FROM project_notes WHERE user_id = ?", user.id).catch(() => {});
     await run(env, "DELETE FROM projects WHERE user_id = ?", user.id);
     await run(env, "DELETE FROM users WHERE id = ?", user.id);
     return json({ status: "deleted" }, 200, { "Set-Cookie": cookieHeader("", 0) });

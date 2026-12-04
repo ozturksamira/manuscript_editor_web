@@ -15,6 +15,8 @@ class FrontendRegressionTest(unittest.TestCase):
         self.assertIn("exportProjectFile('docx')", html)
         self.assertIn("exportProjectFile('pdf')", html)
         self.assertIn("exportProjectFile('txt')", html)
+        self.assertIn("exportProjectFile('epub')", html)
+        self.assertIn("exportProjectFile('md')", html)
         self.assertNotIn("Export HTML", html)
         self.assertNotIn("exportHtml", html)
         self.assertNotIn("onclick=" + '"exportDocx()"', html)

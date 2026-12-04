@@ -19,14 +19,74 @@ The application features a modern, full-screen **snap-scrolling slideshow layout
 * **Passive Voice Tab:** Dynamically flags and isolates sentences containing passive constructions.
 * **Pacing Issues Tab:** Spots overly long sentences and consecutive dragging segments.
 
+## What's new in v2
+
+**Editorial issues**
+- **Overused Words** has a search box, ignores character names (words capitalised mid-sentence that never appear in lowercase, plus common first names), lists the detected names separately, and can underline every overused word in the text ("Show in text").
+- **Passive Voice** suggests an active rewrite when the sentence names who acts ("The ball was thrown by John." → "John threw the ball.") and applies it in one click. Ctrl+Z undoes it.
+- **Pacing** also flags sentences over 40 words, lists findings in reading order, and explains each one with something to try.
+- Any issue can be dismissed and restored. Editing no longer clears the list: it is marked as out of date until you re-analyse.
+- **Style** (new tab) flags purple prose, stacked adjectives, clichés, filter words ("she felt", "he noticed"), weak intensifiers ("very tired" → "exhausted"), adverbs in dialogue tags, showy dialogue tags ("he hissed"), adverb-heavy sentences, repetitive sentence openings, echoed words, doubled words, stray spaces, unclosed quotations and names spelled two ways. Notes can be filtered by kind; many have a one-click fix.
+- **Synonyms**: overused words show alternatives from a built-in thesaurus (verbs keep their tense: "looked" → "glanced"). Selecting any single word in the text pops up suggestions too.
+
+**Writing tools**
+- **Find & replace** (Ctrl/⌘+F, Ctrl/⌘+H) across every chapter, with match case, whole word, replace and replace all (undoable).
+- **Rewrite** changes past ↔ present tense or first ↔ third person for a selection, a chapter or the whole manuscript. You see a before/after preview per paragraph and choose what to apply; dialogue in quotation marks is left alone.
+- **Insights** shows reading time, Flesch reading ease, average sentence length, dialogue share, word variety, a sentence-length chart and per-chapter word counts.
+- **Insights** also has a 12-week writing streak, a manuscript word target with a projected finish date at your recent pace, and a characters-by-chapter table.
+- **History** saves snapshots to your account (and the browser): automatically before bulk changes and once a day, or manually with a label. **Compare** shows what changed since a snapshot, word by word, before you restore it.
+- **Draft recovery**: if a save fails, the text is kept locally and offered back next time.
+- **Comments and notebook**: select any passage and choose "＋ Comment" (or Ctrl/⌘+Alt+M). Commented text is highlighted; Notes lists comments in reading order with Show, Resolve and Delete, and has a per-project notebook for characters, timelines and research. Both are saved to your account, with a browser copy if offline.
+- **Command palette** (Ctrl/⌘+K): every action, export and chapter, searchable.
+- **Corkboard** (View menu or Ctrl/⌘+Alt+B): every chapter as a pinned index card with its opening lines and word count. Drag cards (or Alt+Shift+Arrow) to reorder chapters and mark each one Draft, Revising or Done.
+- **Stuck? prompts** (View menu or the command palette): a craft nudge for the next paragraph, using your own character names, which you can save to the notebook.
+- **Heading shortcuts**: Ctrl/⌘+Alt+1/2/3 turn a paragraph into a heading, Ctrl/⌘+Alt+0 back into a paragraph.
+- **Drag-and-drop import**: drop a .docx, .pdf or .txt file anywhere on the editor.
+- **Writing sprints**: 5–45 minute timed sessions with an optional word target, live countdown, results and personal bests.
+- **View** menu: typewriter scrolling, a readability lens (long sentences tinted), dialogue highlighting, smart quotes and dashes, and **read aloud** with the current sentence highlighted.
+- **Reorder chapters** by dragging them in Contents (or Alt+Shift+↑/↓); one Undo puts them back.
+- **Export** to DOCX, PDF, **EPUB** (one chapter per heading, with contents), **Markdown** and TXT, plus a **Submission PDF** in standard manuscript format (12 pt, double spaced, title page with your name and rounded word count, "Surname / TITLE / page" header, chapters on new pages, `#` scene breaks).
+- **Focus mode**, **night theme**, a **daily word goal**, undo/redo buttons and keyboard shortcuts (press **?** in the editor). Keyboard focus stays inside open dialogs.
+- The night theme follows you to the sign-in and projects pages. The sign-in page has a show-password button and a Caps Lock warning.
+
+**Projects page**: search (press **/**), sort (including longest first), approximate word counts, "edited 2 hours ago", Duplicate, and a 14-day sparkline of words written on this device.
+
+**Fixes**
+- The Cloudflare Worker now exports DOCX and PDF (previously only the Flask app could), and rejects HTML like Flask.
+- `POST /logout` is handled by the Worker, and Bearer-token sign-in works.
+- Nested headings continue their chapter instead of becoming separate pages.
+- The jump arrows work on the mobile Issues tab.
+- The Flask sanitizer drops the contents of `<script>` and `<style>` instead of keeping them as text.
+
 ## Extended Vision
-- Add a general search feature and search in Overused Words.
-- Extend Passive Voice feature to show users replacement/fixing options.
-- Develop Pacing feature flag better issues.
-- Find a way for Overused Words feature not to flag names, possibly by not flagging capitalised words unless at start of sentence(?). -> When regular overused words are flagged, change code to ignore case lettering.
-- Add feature which allows users to modify their scripts' tense (e.g. first to third, past to present).
-- Fix jumping arrows to work on Ediorial Issues tab mobile UI.
-- Nested headings in Editorial should act as continuations, not separate sections.
+- ~~Add a general search feature and search in Overused Words.~~ Done in v2.
+- ~~Extend Passive Voice feature to show users replacement/fixing options.~~ Done in v2.
+- ~~Develop Pacing feature flag better issues.~~ Overlong sentences and guidance added in v2; more signals welcome.
+- ~~Find a way for Overused Words feature not to flag names.~~ Done.
+- ~~Add feature which allows users to modify their scripts' tense (e.g. first to third, past to present).~~ Done in v2 (heuristic, with preview).
+- ~~Fix jumping arrows to work on Editorial Issues tab mobile UI.~~ Done in v2.
+- ~~Nested headings in Editorial should act as continuations, not separate sections.~~ Done in v2.
+- ~~Synonym suggestions for overused words.~~ Done in v2 (built-in thesaurus).
+- ~~Purple-prose detection (adverb and adjective stacking).~~ Done in v2 (Style tab).
+- ~~Sync snapshots to the account rather than only the browser.~~ Done in v2.
+- ~~Margin comments and notes attached to passages.~~ Done in v2 (Notes).
+- A larger thesaurus, or one that understands context.
+
+## Testing
+
+```
+pip install -r requirements.txt && npm install
+python -m unittest discover -s tests -p "test_*.py"
+node tests/test_analysis.js
+node tests/test_writing_tools.js
+node tests/test_style_check.js
+node --no-warnings tests/worker_api.mjs          # Worker against an in-memory D1
+node tests/editor_browser.spec.mjs               # browser tests (Playwright)
+node tests/editor_features_browser.spec.mjs
+node tests/projects_browser.spec.mjs
+node tests/editor_style_browser.spec.mjs
+node tests/login_browser.spec.mjs
+```
 
 ## Production
 
@@ -62,6 +122,8 @@ Cloudflare global network
 
 Nothing depends on the developer's PC being switched on. Manuscript data is stored in D1 rather than on a local disk.
 
+**Database migrations.** `migrations/0002_snapshots_and_notes.sql` adds the `snapshots` table used by History and the `project_notes` table used by comments and the notebook. The Worker also creates them on first use, so existing deployments keep working without a manual step; to apply it explicitly run `npx wrangler d1 migrations apply magnoliamargin-db --remote`.
+
 ## Account security
 
 Passwords are never stored as plaintext. The Cloudflare Worker hashes passwords with PBKDF2-SHA-256 using Web Crypto and stores only the derived hash. Login sessions use a signed, HttpOnly, Secure, SameSite=Lax cookie.
@@ -84,8 +146,7 @@ Document parsing happens in the browser to keep the hosted Worker lightweight:
 - TXT import uses the browser File API.
 - DOCX import uses pinned Mammoth JS.
 - PDF import uses pinned PDF.js.
-- TXT and HTML export are generated by the Worker.
-- DOCX export is generated in the browser.
+- TXT, DOCX and PDF export are generated by the Worker (`src/exporters.js`, no dependencies).
 
 ## About the developer
 
