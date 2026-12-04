@@ -602,6 +602,39 @@
         el("div", {}, [el("strong", { text: summary.week.toLocaleString() }), el("span", { text: "words this week" })]),
       ]),
     ]));
+    // Whole-manuscript target with a projected finish date at the recent pace.
+    const targetKey = "mm.target." + String(activeProjectId || "");
+    const target = Number(store.get(targetKey, 0)) || 0;
+    const wordsNow = T.currentWords();
+    const recent = summary.days.slice(-14);
+    const pace = recent.reduce((sum, day) => sum + Math.max(0, day.words), 0) / 14;
+    const targetInput = el("input", { type: "number", min: "0", step: "1000", class: "settings-field target-input", id: "targetInput", placeholder: "e.g. 80000", value: target ? String(target) : "", "aria-label": "Manuscript word target" });
+    const targetOut = el("div", { class: "target-out", id: "targetOut" });
+    const renderTarget = (value) => {
+      targetOut.replaceChildren();
+      if (!value) { targetOut.append(el("p", { class: "tool-note", text: "Set a target length to track progress and see when you'll reach it at your current pace." })); return; }
+      const share = Math.min(100, Math.round((wordsNow / value) * 100));
+      const left = Math.max(0, value - wordsNow);
+      let forecast = left === 0 ? "Target reached — congratulations!" : "Write a little each day and a finish date will appear here.";
+      if (left > 0 && pace >= 1) {
+        const days = Math.ceil(left / pace);
+        const when = new Date(Date.now() + days * 86400000);
+        forecast = "At your recent pace of " + Math.round(pace).toLocaleString() + " words a day, you'll reach it around " + when.toLocaleDateString(undefined, { dateStyle: "long" }) + ".";
+      }
+      targetOut.append(
+        el("div", { class: "target-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(share) }, [el("span", { style: "width:" + share + "%" })]),
+        el("p", { class: "target-line", id: "targetLine", text: wordsNow.toLocaleString() + " of " + value.toLocaleString() + " words (" + share + "%) · " + left.toLocaleString() + " to go" }),
+        el("p", { class: "tool-note", id: "targetForecast", text: forecast }),
+      );
+    };
+    targetInput.addEventListener("change", () => {
+      const value = Math.max(0, Math.round(Number(targetInput.value) || 0));
+      store.set(targetKey, value);
+      renderTarget(value);
+    });
+    container.append(el("h3", { class: "tool-subhead", text: "Manuscript target" }), el("div", { class: "target-row" }, [targetInput, el("span", { class: "tool-note", text: "words" })]), targetOut);
+    renderTarget(target);
+
     const characters = characterRows();
     if (characters && characters.chapters.length) {
       container.append(el("h3", { class: "tool-subhead", text: "Characters by chapter" }));

@@ -132,6 +132,11 @@ try {
   await page.keyboard.press("Enter");
   await page.locator("#insightsBackdrop.open").waitFor();
   if (await page.locator("#activityGrid .activity-cell").count() !== 84) fail("Streak grid should show 12 weeks");
+  await page.locator("#targetInput").fill("1000");
+  await page.locator("#targetInput").press("Enter");
+  await page.locator("#targetInput").blur();
+  await page.waitForFunction(() => document.getElementById("targetLine") && /of 1,000 words \(\d+%\)/.test(document.getElementById("targetLine").textContent));
+  if (await page.evaluate(() => localStorage.getItem("mm.target.1")) !== "1000") fail("Manuscript target should be saved");
   for (let i = 0; i < 25; i += 1) await page.keyboard.press("Tab");
   if (!await page.evaluate(() => document.getElementById("insightsBackdrop").contains(document.activeElement))) fail("Tab should stay inside the open dialog");
   await page.keyboard.press("Shift+Tab");

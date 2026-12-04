@@ -33,7 +33,7 @@ The application features a modern, full-screen **snap-scrolling slideshow layout
 - **Find & replace** (Ctrl/⌘+F, Ctrl/⌘+H) across every chapter, with match case, whole word, replace and replace all (undoable).
 - **Rewrite** changes past ↔ present tense or first ↔ third person for a selection, a chapter or the whole manuscript. You see a before/after preview per paragraph and choose what to apply; dialogue in quotation marks is left alone.
 - **Insights** shows reading time, Flesch reading ease, average sentence length, dialogue share, word variety, a sentence-length chart and per-chapter word counts.
-- **Insights** also has a 12-week writing streak and a characters-by-chapter table.
+- **Insights** also has a 12-week writing streak, a manuscript word target with a projected finish date at your recent pace, and a characters-by-chapter table.
 - **History** saves snapshots to your account (and the browser): automatically before bulk changes and once a day, or manually with a label. **Compare** shows what changed since a snapshot, word by word, before you restore it.
 - **Draft recovery**: if a save fails, the text is kept locally and offered back next time.
 - **Comments and notebook**: select any passage and choose "＋ Comment" (or Ctrl/⌘+Alt+M). Commented text is highlighted; Notes lists comments in reading order with Show, Resolve and Delete, and has a per-project notebook for characters, timelines and research. Both are saved to your account, with a browser copy if offline.
