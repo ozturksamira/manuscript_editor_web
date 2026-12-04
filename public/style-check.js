@@ -43,6 +43,8 @@ const CLICHES = [
   "on cloud nine", "over the moon", "like a moth to a flame", "the elephant in the room", "when all was said and done",
 ];
 
+const CLICHE_RE = new RegExp("\\b(?:" + [...CLICHES].sort((a, b) => b.length - a.length).map((phrase) => phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/'/g, "['’]")).join("|") + ")\\b", "g");
+
 const PURPLE_WORDS = new Set(("ethereal gossamer cerulean resplendent ineffable myriad luminous luminescent iridescent effervescent labyrinthine opalescent " +
   "alabaster azure crimson scarlet vermilion obsidian velvety silken shimmering glistening glittering cascading tumultuous evanescent incandescent " +
   "diaphanous sublime transcendent mellifluous susurrus susurrating sonorous resonant eldritch nebulous effulgent refulgent pellucid limpid " +
@@ -132,7 +134,15 @@ function inSpans(spans, position) {
   return false;
 }
 function sentenceAt(sentences, position) {
-  for (const sentence of sentences) if (position >= sentence.start && position < sentence.end + 1) return sentence;
+  // Sentences are sorted and do not overlap: binary search.
+  let lo = 0, hi = sentences.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const sentence = sentences[mid];
+    if (position < sentence.start) hi = mid - 1;
+    else if (position >= sentence.end + 1) lo = mid + 1;
+    else return sentence;
+  }
   return null;
 }
 function isAdverb(word) {
@@ -173,18 +183,12 @@ export function styleIssues(input, options = {}) {
   };
   const lower = text.toLowerCase();
 
-  // Clichés (outside dialogue). Longer phrases win over their substrings.
-  const clicheHits = [];
-  for (const phrase of [...CLICHES].sort((a, b) => b.length - a.length)) {
-    const re = new RegExp("\\b" + escapeRegExp(phrase).replace(/'/g, "['’]") + "\\b", "g");
-    let match;
-    while ((match = re.exec(lower))) {
-      const start = match.index, end = start + match[0].length;
-      if (inSpans(quotes, start)) continue;
-      if (clicheHits.some(([a, b]) => start < b && end > a)) continue;
-      clicheHits.push([start, end]);
-      add("cliche", start, end);
-    }
+  // Clichés (outside dialogue), in one pass. Longer phrases are listed
+  // first in the alternation, so they win over phrases they contain.
+  CLICHE_RE.lastIndex = 0;
+  let clicheMatch;
+  while ((clicheMatch = CLICHE_RE.exec(lower))) {
+    if (!inSpans(quotes, clicheMatch.index)) add("cliche", clicheMatch.index, clicheMatch.index + clicheMatch[0].length);
   }
 
   // Weak intensifiers with a one-word replacement.
