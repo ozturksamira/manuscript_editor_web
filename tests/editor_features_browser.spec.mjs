@@ -165,6 +165,49 @@ try {
   if (await page.evaluate(() => window.scrollY + document.querySelector(".issue-list").scrollTop) !== 0) fail("Top jump arrow did not return to the top");
   if (shots) await page.screenshot({ path: shots + "/08-mobile-issues.png" });
 
+  // "Show in text" underlines every overused word.
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await page.locator("#mobileWritingTab").click().catch(() => {});
+  await page.locator(".issue-tab", { hasText: "Words" }).click();
+  await page.locator(".words-filter").fill("");
+  await page.locator("#showOverusedToggle").click();
+  const painted = await page.evaluate(() => CSS.highlights.get("mm-overused")?.size || 0);
+  if (painted < 4) fail("Show in text should highlight every overused word, got " + painted);
+  await page.locator("#showOverusedToggle").click();
+  if (await page.evaluate(() => CSS.highlights.has("mm-overused") ? CSS.highlights.get("mm-overused").size : 0)) fail("Hide in text should clear highlights");
+
+  // Draft recovery: a failed save leaves a local draft that is offered back.
+  const draftPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  draftPage.on("pageerror", (error) => errors.push(error.message));
+  const serverCopy = "<h1>Draft Test</h1><p>Server copy.</p>";
+  let failSaves = true;
+  await draftPage.route("**/api/account", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ email: "writer@example.test" }) }));
+  await draftPage.route("**/api/projects", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ projects: [{ id: 2, title: "Draft", slug: "draft", url: "/project/draft/" }] }) }));
+  await draftPage.route("**/api/projects/2", async (route) => {
+    if (route.request().method() === "POST") {
+      if (failSaves) { await route.fulfill({ status: 503, contentType: "application/json", body: "{}" }); return; }
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "success", slug: "draft", url: "/project/draft/" }) });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ project: { id: 2, title: "Draft", slug: "draft", url: "/project/draft/", content: serverCopy, analysis: {} } }) });
+  });
+  await draftPage.goto(`http://127.0.0.1:${port}/editor.html`, { waitUntil: "domcontentloaded" });
+  await draftPage.locator(".mm-section").first().waitFor();
+  await draftPage.waitForFunction(() => document.getElementById("recoveryBanner"));
+  if (await draftPage.locator("#recoveryBanner").isVisible()) fail("Recovery banner should not show without a draft");
+  await draftPage.locator("#richEditor p").first().click();
+  await draftPage.keyboard.press("End");
+  await draftPage.keyboard.type(" Words typed while offline.");
+  await draftPage.waitForFunction(() => document.getElementById("saveStatus").textContent.includes("Save failed"), null, { timeout: 5000 });
+  await draftPage.reload({ waitUntil: "domcontentloaded" });
+  await draftPage.locator("#recoveryBanner").waitFor({ state: "visible", timeout: 5000 });
+  failSaves = false;
+  await draftPage.locator("#recoveryRestore").click();
+  if (!(await draftPage.locator("#richEditor").innerText()).includes("Words typed while offline.")) fail("Draft restore did not bring back the offline words");
+  await draftPage.waitForFunction(() => document.getElementById("saveStatus").textContent === "Saved just now", null, { timeout: 5000 });
+  if (await draftPage.evaluate(() => localStorage.getItem("mm.draft.2"))) fail("Draft should be cleared once the server save succeeds");
+  await draftPage.close();
+
   if (errors.length) fail("Page errors: " + errors.join(" | "));
   await browser.close();
   console.log("Editor feature browser tests passed.");

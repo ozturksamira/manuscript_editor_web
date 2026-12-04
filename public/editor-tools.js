@@ -730,6 +730,71 @@
     if (serializeEditorContent().trim() && (!last || Date.now() - last.getTime() > 86400000)) addSnapshot("Daily snapshot");
   });
 
+  // ------------------------------------------------- local draft recovery
+  // Every edit is mirrored to a local draft until the server confirms the
+  // save. If a save never lands (offline, tab closed), the draft is offered
+  // back the next time the project opens.
+  const recoveryText = el("span", { id: "recoveryText" });
+  const recoveryBanner = el("div", { class: "recovery-banner", id: "recoveryBanner", hidden: true, role: "status" }, [
+    recoveryText,
+    el("div", { class: "recovery-actions" }, [
+      el("button", { type: "button", class: "issue-action primary-action", id: "recoveryRestore", text: "Restore draft", onclick: () => restoreDraft() }),
+      el("button", { type: "button", class: "issue-action", id: "recoveryDiscard", text: "Discard", onclick: () => discardDraft() }),
+    ]),
+  ]);
+  document.querySelector(".manuscript-panel").insertBefore(recoveryBanner, findBar);
+  let pendingDraft = null;
+  let draftTimer = null;
+  function draftKey(id) { return "mm.draft." + String(id || activeProjectId || ""); }
+  function plainText(html) { return htmlToPlain(html).replace(/\s+/g, " ").trim(); }
+  function writeDraft() {
+    if (!activeProjectId) return;
+    try {
+      localStorage.setItem(draftKey(), JSON.stringify({ html: serializeEditorContent(), title: titleInput.value, at: Date.now() }));
+    } catch {}
+  }
+  function scheduleDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(writeDraft, 600);
+  }
+  editor.addEventListener("input", scheduleDraft);
+  titleInput.addEventListener("input", scheduleDraft);
+  document.addEventListener("mm:saved", (event) => {
+    clearTimeout(draftTimer);
+    if (!manuscriptDirty) { try { localStorage.removeItem(draftKey(event.detail && event.detail.id)); } catch {} }
+  });
+  window.addEventListener("beforeunload", () => { if (manuscriptDirty) writeDraft(); });
+  function checkForDraft(detail) {
+    recoveryBanner.hidden = true;
+    pendingDraft = null;
+    let draft = null;
+    try { draft = JSON.parse(localStorage.getItem(draftKey(detail.id)) || "null"); } catch {}
+    if (!draft || typeof draft.html !== "string") return;
+    if (plainText(draft.html) === plainText(detail.content) && (draft.title || "") === (detail.title || "")) {
+      try { localStorage.removeItem(draftKey(detail.id)); } catch {}
+      return;
+    }
+    pendingDraft = draft;
+    const when = new Date(draft.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    recoveryText.textContent = "Unsaved changes from " + when + " were kept in this browser. Restore them?";
+    recoveryBanner.hidden = false;
+  }
+  function restoreDraft() {
+    if (!pendingDraft) return;
+    addSnapshot("Before restoring local draft");
+    if (pendingDraft.title) titleInput.value = pendingDraft.title;
+    setManuscriptHtml(pendingDraft.html);
+    pendingDraft = null;
+    recoveryBanner.hidden = true;
+    showToast("Draft restored and saving to your account.");
+  }
+  function discardDraft() {
+    try { localStorage.removeItem(draftKey()); } catch {}
+    pendingDraft = null;
+    recoveryBanner.hidden = true;
+  }
+  document.addEventListener("mm:project-loaded", (event) => checkForDraft(event.detail || {}));
+
   // ------------------------------------------------------------ shortcuts
   const shortcuts = createModal("shortcuts", "Keyboard shortcuts", "");
   const shortcutRows = [

@@ -81,6 +81,9 @@ button,input,select{font:inherit}button{cursor:pointer}a{color:inherit}
 .names-box{margin:10px 2px;padding:9px 10px;border:1px dashed var(--tuscany);border-radius:12px;font:11px system-ui,sans-serif;color:var(--umber)}.names-box summary{cursor:pointer;font-weight:700}.name-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.name-chip{border:1px solid var(--line);background:var(--pearl);color:var(--burgundy);border-radius:999px;padding:4px 9px;font:11px system-ui,sans-serif}.name-chip:hover{background:var(--tuscany)}
 .issue-dismissed{padding:10px 4px;text-align:center;font:11px system-ui,sans-serif;color:var(--umber)}
 .link-button{border:0;background:transparent;color:var(--burgundy);text-decoration:underline;padding:0;font:inherit;font-weight:700;cursor:pointer}
+::highlight(mm-overused){background:rgba(192,171,154,.28);text-decoration:underline wavy rgba(123,92,75,.75);text-underline-offset:3px}
+.words-find.active{background:var(--umber);color:var(--pearl);border-color:var(--umber)}
+.recovery-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:12px clamp(14px,3vw,28px) 0;padding:10px 12px;border:1px solid var(--tuscany);border-radius:12px;background:rgba(192,171,154,.22);color:var(--burgundy);font:12px/1.5 system-ui,sans-serif}.recovery-banner[hidden]{display:none}.recovery-actions{display:flex;gap:6px}
 .stale-banner{margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(192,171,154,.28);color:var(--burgundy);font:11px/1.45 system-ui,sans-serif}.stale-banner[hidden]{display:none}
 @media(max-width:1180px){.layout{grid-template-columns:180px minmax(0,1fr) 320px}}
 @media(max-width:980px){
@@ -388,6 +391,7 @@ let writingTools=null;
 let analysisStale=false;
 let wordFilter='';
 let dismissedIssues=new Set();
+let showOverusedInText=false;
 
 function showToast(message){toast.textContent=message;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(function(){toast.classList.remove('show')},2600)}
 function escapeHtml(value){return String(value||'').replace(/[&<>"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[ch]})}
@@ -447,7 +451,7 @@ async function loadProject(projectId){
   saveStatus.textContent='Saved project';
   manuscriptDirty=false;
   analysisStatus.textContent=Number(currentAnalysis.flagged_count||0)>0?(Number(currentAnalysis.flagged_count).toLocaleString()+' saved issue'+(Number(currentAnalysis.flagged_count)===1?'':'s')):'Ready';
-  document.dispatchEvent(new CustomEvent('mm:project-loaded',{detail:{id:activeProjectId}}));
+  document.dispatchEvent(new CustomEvent('mm:project-loaded',{detail:{id:activeProjectId,content:project.content||'',title:project.title||'',updated_at:project.updated_at||''}}));
 }
 
 projectSelect.addEventListener('change',async function(){const target=this.value;const saved=await saveProject();if(!saved){renderProjectSelect();return}await loadProject(target)});
@@ -888,6 +892,7 @@ async function saveProject(keepalive){
     }while(savedVersion!==manuscriptChangeVersion);
     saveStatus.textContent='Saved just now';
     manuscriptDirty=false;
+    document.dispatchEvent(new CustomEvent('mm:saved',{detail:{id:activeProjectId}}));
     return true;
   }catch(error){saveStatus.textContent='Save failed — changes were not saved';return false}
   finally{saveInFlight=null}
@@ -1055,10 +1060,16 @@ function renderIssues(){
     });
     sort.value=wordSortMode;
     sort.addEventListener('change',function(){wordSortMode=this.value;renderIssues()});
+    const showInText=document.createElement('button');
+    showInText.type='button';showInText.className='words-find'+(showOverusedInText?' active':'');showInText.id='showOverusedToggle';
+    showInText.textContent=showOverusedInText?'Hide in text':'Show in text';
+    showInText.title='Underline every overused word in the manuscript';
+    showInText.setAttribute('aria-pressed',String(showOverusedInText));
+    showInText.addEventListener('click',function(){showOverusedInText=!showOverusedInText;renderIssues()});
     const find=document.createElement('button');
     find.type='button';find.className='words-find';find.textContent='Find word';
     find.addEventListener('click',function(){if(activeWord)openWordSearch(activeWord);else showToast('Choose a word from the list first.')});
-    tools.append(filter,sort,find);views.words.appendChild(tools);
+    tools.append(filter,sort,showInText,find);views.words.appendChild(tools);
     const list=document.createElement('div');
     list.className='words-list';
     views.words.appendChild(list);
@@ -1113,6 +1124,7 @@ function renderIssues(){
     views.words.appendChild(box);
   }
   appendDismissedFooter(views.words,'words',allWords.length-words.length);
+  paintOverusedWords(words);
 
   if(passive.length){
     passive.forEach(function(item,index){
@@ -1158,6 +1170,36 @@ function renderIssues(){
   }else views.pacing.innerHTML='<div class="issue-empty">No pacing issues have been flagged.</div>';
   appendDismissedFooter(views.pacing,'pacing',allPacing.length-pacing.length);
 }
+// Underline every occurrence of the live overused words in the manuscript.
+function paintOverusedWords(words){
+  if(!(window.CSS&&CSS.highlights&&typeof Highlight==='function'))return;
+  CSS.highlights.delete('mm-overused');
+  if(!showOverusedInText||!words||!words.length)return;
+  const wanted=new Set(words.map(function(item){return item.word}));
+  const ranges=[];
+  const walker=document.createTreeWalker(editor,NodeFilter.SHOW_TEXT);
+  let node;
+  while((node=walker.nextNode())&&ranges.length<4000){
+    const value=node.nodeValue||'';
+    WORD_COUNT_RE.lastIndex=0;
+    for(const match of value.matchAll(WORD_COUNT_RE)){
+      if(!wanted.has(match[0].toLowerCase().replace(/’/g,"'")))continue;
+      const range=document.createRange();
+      range.setStart(node,match.index);range.setEnd(node,match.index+match[0].length);
+      ranges.push(range);
+    }
+  }
+  CSS.highlights.set('mm-overused',new Highlight(...ranges));
+}
+let overusedRepaintTimer=null;
+editor.addEventListener('input',function(){
+  if(!showOverusedInText)return;
+  clearTimeout(overusedRepaintTimer);
+  overusedRepaintTimer=setTimeout(function(){
+    const analysis=visibleAnalysis||currentAnalysis;
+    paintOverusedWords((analysis.words||[]).filter(function(item){return !dismissedIssues.has(issueKey('words',item))}));
+  },300);
+});
 // Re-find an issue's passage. Offsets are exact right after analysis; after
 // edits the text may have moved, so fall back to searching for it nearby.
 function locateIssue(item){
