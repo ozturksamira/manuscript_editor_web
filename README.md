@@ -26,22 +26,31 @@ The application features a modern, full-screen **snap-scrolling slideshow layout
 - **Passive Voice** suggests an active rewrite when the sentence names who acts ("The ball was thrown by John." → "John threw the ball.") and applies it in one click. Ctrl+Z undoes it.
 - **Pacing** also flags sentences over 40 words, lists findings in reading order, and explains each one with something to try.
 - Any issue can be dismissed and restored. Editing no longer clears the list: it is marked as out of date until you re-analyse.
+- **Style** (new tab) flags purple prose, stacked adjectives, clichés, filter words ("she felt", "he noticed"), weak intensifiers ("very tired" → "exhausted"), adverbs in dialogue tags, showy dialogue tags ("he hissed"), adverb-heavy sentences, repetitive sentence openings, echoed words, doubled words, stray spaces, unclosed quotations and names spelled two ways. Notes can be filtered by kind; many have a one-click fix.
+- **Synonyms**: overused words show alternatives from a built-in thesaurus (verbs keep their tense: "looked" → "glanced"). Selecting any single word in the text pops up suggestions too.
 
 **Writing tools**
 - **Find & replace** (Ctrl/⌘+F, Ctrl/⌘+H) across every chapter, with match case, whole word, replace and replace all (undoable).
 - **Rewrite** changes past ↔ present tense or first ↔ third person for a selection, a chapter or the whole manuscript. You see a before/after preview per paragraph and choose what to apply; dialogue in quotation marks is left alone.
 - **Insights** shows reading time, Flesch reading ease, average sentence length, dialogue share, word variety, a sentence-length chart and per-chapter word counts.
-- **History** keeps snapshots in the browser: taken automatically before bulk changes and once a day, or manually with a label.
+- **Insights** also has a 12-week writing streak and a characters-by-chapter table.
+- **History** saves snapshots to your account (and the browser): automatically before bulk changes and once a day, or manually with a label. **Compare** shows what changed since a snapshot, word by word, before you restore it.
 - **Draft recovery**: if a save fails, the text is kept locally and offered back next time.
-- **Focus mode**, **night theme**, a **daily word goal**, undo/redo buttons and keyboard shortcuts (press **?** in the editor).
+- **Command palette** (Ctrl/⌘+K): every action, export and chapter, searchable.
+- **Writing sprints**: 5–45 minute timed sessions with an optional word target, live countdown, results and personal bests.
+- **View** menu: typewriter scrolling, a readability lens (long sentences tinted), dialogue highlighting, smart quotes and dashes, and **read aloud** with the current sentence highlighted.
+- **Reorder chapters** by dragging them in Contents (or Alt+Shift+↑/↓); one Undo puts them back.
+- **Export** to DOCX, PDF, **EPUB** (one chapter per heading, with contents) and **Markdown**, as well as TXT.
+- **Focus mode**, **night theme**, a **daily word goal**, undo/redo buttons and keyboard shortcuts (press **?** in the editor). Keyboard focus stays inside open dialogs.
 
-**Projects page**: search (press **/**), sort, "edited 2 hours ago" and Duplicate.
+**Projects page**: search (press **/**), sort (including longest first), approximate word counts, "edited 2 hours ago" and Duplicate.
 
 **Fixes**
 - The Cloudflare Worker now exports DOCX and PDF (previously only the Flask app could), and rejects HTML like Flask.
 - `POST /logout` is handled by the Worker, and Bearer-token sign-in works.
 - Nested headings continue their chapter instead of becoming separate pages.
 - The jump arrows work on the mobile Issues tab.
+- The Flask sanitizer drops the contents of `<script>` and `<style>` instead of keeping them as text.
 
 ## Extended Vision
 - ~~Add a general search feature and search in Overused Words.~~ Done in v2.
@@ -51,9 +60,11 @@ The application features a modern, full-screen **snap-scrolling slideshow layout
 - ~~Add feature which allows users to modify their scripts' tense (e.g. first to third, past to present).~~ Done in v2 (heuristic, with preview).
 - ~~Fix jumping arrows to work on Editorial Issues tab mobile UI.~~ Done in v2.
 - ~~Nested headings in Editorial should act as continuations, not separate sections.~~ Done in v2.
-- Synonym suggestions for overused words.
-- Purple-prose detection (adverb and adjective stacking).
-- Sync snapshots to the account rather than only the browser.
+- ~~Synonym suggestions for overused words.~~ Done in v2 (built-in thesaurus).
+- ~~Purple-prose detection (adverb and adjective stacking).~~ Done in v2 (Style tab).
+- ~~Sync snapshots to the account rather than only the browser.~~ Done in v2.
+- Margin comments and notes attached to passages.
+- A larger thesaurus, or one that understands context.
 
 ## Testing
 
@@ -62,10 +73,12 @@ pip install -r requirements.txt && npm install
 python -m unittest discover -s tests -p "test_*.py"
 node tests/test_analysis.js
 node tests/test_writing_tools.js
+node tests/test_style_check.js
 node --no-warnings tests/worker_api.mjs          # Worker against an in-memory D1
 node tests/editor_browser.spec.mjs               # browser tests (Playwright)
 node tests/editor_features_browser.spec.mjs
 node tests/projects_browser.spec.mjs
+node tests/editor_style_browser.spec.mjs
 ```
 
 ## Production
@@ -101,6 +114,8 @@ Cloudflare global network
 ```
 
 Nothing depends on the developer's PC being switched on. Manuscript data is stored in D1 rather than on a local disk.
+
+**Database migrations.** `migrations/0002_snapshots.sql` adds the `snapshots` table used by History. The Worker also creates it on first use, so existing deployments keep working without a manual step; to apply it explicitly run `npx wrangler d1 migrations apply magnoliamargin-db --remote`.
 
 ## Account security
 
