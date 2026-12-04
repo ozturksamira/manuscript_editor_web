@@ -545,6 +545,9 @@
     container.append(el("h3", { class: "tool-subhead", text: "Writing streak" }));
     const most = Math.max(1, ...summary.days.map((day) => day.words));
     const grid = el("div", { class: "activity-grid", id: "activityGrid", role: "img", "aria-label": "Words written each day for the last 12 weeks" });
+    // Rows are weekdays (Monday first), so pad the first column.
+    const offset = (summary.days[0].date.getDay() + 6) % 7;
+    for (let i = 0; i < offset; i += 1) grid.append(el("span", { class: "activity-pad", "aria-hidden": "true" }));
     summary.days.forEach((day) => {
       const level = day.words <= 0 ? 0 : Math.min(4, Math.ceil((day.words / most) * 4));
       grid.append(el("span", { class: "activity-cell level-" + level, title: day.date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + ": " + (day.words > 0 ? "+" + day.words.toLocaleString() + " words" : "no new words") }));
@@ -564,7 +567,10 @@
       table.append(el("span", { class: "character-head" }), ...characters.chapters.map((chapter, index) => el("span", { class: "character-head", title: chapter.title, text: String(index + 1) })));
       characters.rows.forEach((row) => {
         table.append(el("button", { type: "button", class: "character-name", text: row.name, title: "Find “" + row.name + "”", onclick: () => { closeModal($("insightsBackdrop")); T.openFindBar(row.name, { wholeWord: true, matchCase: true }); } }));
-        row.counts.forEach((count, index) => table.append(el("span", { class: "character-cell", title: row.name + " · " + characters.chapters[index].title + ": " + count, style: "--level:" + (count ? 0.18 + 0.82 * (count / peak) : 0) }, count ? String(count) : "")));
+        row.counts.forEach((count, index) => {
+          const level = count ? 0.18 + 0.82 * (count / peak) : 0;
+          table.append(el("span", { class: "character-cell" + (level > 0.5 ? " strong" : ""), title: row.name + " · " + characters.chapters[index].title + ": " + count, style: "--level:" + level.toFixed(2) }, count ? String(count) : ""));
+        });
       });
       container.append(table);
     }
