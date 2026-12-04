@@ -30,6 +30,10 @@ try {
     projects = [copy, ...projects];
     await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ project: copy }) });
   });
+  await page.addInitScript(() => {
+    const key = (offset) => { const d = new Date(); d.setDate(d.getDate() - offset); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+    localStorage.setItem("mm.activity.1", JSON.stringify({ [key(3)]: { start: 1000, last: 1600 }, [key(0)]: { start: 1600, last: 2000 }, [key(40)]: { start: 0, last: 900 } }));
+  });
   await page.goto(`http://127.0.0.1:${port}/projects.html`, { waitUntil: "domcontentloaded" });
   await page.locator(".card").first().waitFor();
 
@@ -48,6 +52,10 @@ try {
   await page.locator("#projectSearch").fill("");
   await page.locator("#projectSort").selectOption("longest");
   if ((await titles()).join("|") !== "The Lantern Keeper|Autumn Letters|Night Train") fail("Longest sort failed");
+  const spark = page.locator(".card", { hasText: "The Lantern Keeper" }).locator(".card-spark");
+  if ((await spark.locator(".spark-label").innerText()) !== "1,000 words in the last 14 days") fail("Sparkline total wrong: " + await spark.innerText());
+  if ((await spark.locator(".spark-bars span").count()) !== 14) fail("Sparkline should have 14 days");
+  if ((await page.locator(".card", { hasText: "Autumn Letters" }).locator(".card-spark").count()) !== 0) fail("Projects without activity should have no sparkline");
   if (shots) await page.screenshot({ path: shots + "/09-projects.png" });
 
   await page.locator(".card", { hasText: "Autumn Letters" }).locator(".more-button").click();

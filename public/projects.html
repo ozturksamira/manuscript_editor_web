@@ -38,6 +38,7 @@ footer{padding:55px 20px 30px;display:flex;justify-content:space-between;align-i
 @media(max-width:560px){.topbar{gap:12px}.account span{display:none}.grid{grid-template-columns:1fr}footer{align-items:flex-start;flex-direction:column}}
 body.theme-night{--pearl:#1f1a17;--platinum:#2a231f;--tuscany:#6f5b4d;--umber:#c7a68f;--burgundy:#f0e3d5;--ink:#efe4d8;--line:rgba(240,227,213,.13);background:radial-gradient(circle at top left,rgba(111,91,77,.22),transparent 35%),#1a1613;color-scheme:dark}body.theme-night .topbar{background:rgba(26,22,19,.92)}body.theme-night .intro{color:#cbb9a9}body.theme-night .card-meta{color:#b39e8d}body.theme-night .more-button{background:rgba(42,35,31,.85)}body.theme-night .card:hover{box-shadow:0 18px 42px rgba(0,0,0,.35)}
 .theme-toggle{width:34px;height:34px;border:1px solid var(--line);border-radius:50%;background:transparent;color:var(--burgundy);font:16px/1 system-ui,sans-serif;cursor:pointer;display:inline-grid;place-items:center}.theme-toggle:hover{background:var(--platinum)}.theme-toggle:focus-visible{outline:2px solid var(--umber);outline-offset:2px}
+.card-spark{display:flex;align-items:flex-end;gap:10px;margin-top:12px}.spark-bars{display:flex;align-items:flex-end;gap:2px;height:26px;width:98px;flex:none}.spark-bars span{flex:1;background:var(--umber);border-radius:2px 2px 0 0;opacity:.85}.spark-bars span.zero{opacity:.25}.spark-label{font:11px system-ui,sans-serif;color:var(--umber)}
 </style>
 </head>
 <body>
@@ -114,6 +115,28 @@ function formatWords(count){
   if(count>=1000)return (Math.round(count/10)*10).toLocaleString();
   return count.toLocaleString();
 }
+function dayKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+// Words written per day over the last two weeks, from the editor's local activity log.
+function activitySparkline(id){
+  let log={};
+  try{log=JSON.parse(localStorage.getItem('mm.activity.'+id)||'{}')||{}}catch(e){return null}
+  const today=new Date(),days=[];
+  for(let i=13;i>=0;i--){const d=new Date(today.getFullYear(),today.getMonth(),today.getDate()-i);const entry=log[dayKey(d)];days.push({date:d,words:entry?Math.max(0,Number(entry.last)-Number(entry.start)):0})}
+  const total=days.reduce((sum,day)=>sum+day.words,0);
+  if(!total)return null;
+  const max=Math.max(...days.map(day=>day.words));
+  const wrap=document.createElement('div');
+  wrap.className='card-spark';
+  const bars=document.createElement('div');
+  bars.className='spark-bars';
+  bars.setAttribute('aria-hidden','true');
+  days.forEach(day=>{const bar=document.createElement('span');bar.style.height=(day.words?Math.max(12,Math.round(day.words/max*100)):6)+'%';if(!day.words)bar.className='zero';bar.title=day.date.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})+': '+day.words.toLocaleString()+' words';bars.append(bar)});
+  const label=document.createElement('span');
+  label.className='spark-label';
+  label.textContent=total.toLocaleString()+' words in the last 14 days';
+  wrap.append(bars,label);
+  return wrap;
+}
 function renderProjects(){
   const query=document.getElementById('projectSearch').value.trim().toLowerCase();
   const sort=document.getElementById('projectSort').value;
@@ -176,6 +199,8 @@ function renderProjects(){
     edited.textContent=project.updated_at?'Edited '+relativeTime(project.updated_at):'';
     if(project.updated_at)edited.title=new Date(project.updated_at).toLocaleString();
     body.append(kicker,title,meta,edited);
+    const spark=activitySparkline(project.id);
+    if(spark)body.append(spark);
 
     const arrow=document.createElement('div');
     arrow.className='arrow';

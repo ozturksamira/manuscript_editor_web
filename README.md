@@ -49,7 +49,7 @@ The application features a modern, full-screen **snap-scrolling slideshow layout
 - **Focus mode**, **night theme**, a **daily word goal**, undo/redo buttons and keyboard shortcuts (press **?** in the editor). Keyboard focus stays inside open dialogs.
 - The night theme follows you to the sign-in and projects pages. The sign-in page has a show-password button and a Caps Lock warning.
 
-**Projects page**: search (press **/**), sort (including longest first), approximate word counts, "edited 2 hours ago" and Duplicate.
+**Projects page**: search (press **/**), sort (including longest first), approximate word counts, "edited 2 hours ago", Duplicate, and a 14-day sparkline of words written on this device.
 
 **Fixes**
 - The Cloudflare Worker now exports DOCX and PDF (previously only the Flask app could), and rejects HTML like Flask.
