@@ -7,7 +7,7 @@ const sleep=(ms)=>new Promise((resolve)=>setTimeout(resolve,ms));
 const editorHtml=readFileSync("public/editor.html","utf8");
 try {
   await sleep(800);
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
   const page=await browser.newPage();
   const content="<p>Preface text.</p><h1>Chapter One</h1><p>John ran. John jumped. John screamed. John shouted. The ball was thrown by John.</p><h1>Chapter Two</h1><p>alpha alpha alpha alpha.</p><h1>Chapter Three</h1><p>alpha alpha alpha alpha.</p>";
   let savedContent="";

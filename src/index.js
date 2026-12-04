@@ -1,3 +1,5 @@
+import { buildDocx, buildPdf } from "./exporters.js";
+
 const COOKIE = "mm_session";
 const SESSION_DAYS = 30;
 const MAX_CONTENT_BYTES = 1_500_000;
@@ -81,7 +83,7 @@ function cookieHeader(value, maxAge) {
     "Path=/",
     "HttpOnly",
     "Secure",
-    "SameSite=None",
+    "SameSite=Lax",
   ];
   if (maxAge !== undefined) parts.push(`Max-Age=${maxAge}`);
   return parts.join("; ");
@@ -153,7 +155,7 @@ async function run(env, sql, ...values) {
 
 async function currentUser(request, env) {
   const authorization = request.headers.get("Authorization") || "";
-  const bearer = authorization.match(/^Bearer\\s+(.+)$/i);
+  const bearer = authorization.match(/^Bearer\s+(.+)$/i);
   const cookies = parseCookies(request.headers.get("Cookie"));
   const token = bearer ? bearer[1].trim() : cookies[COOKIE];
   const session = await verifySession(token, env.SESSION_SECRET || "");
@@ -310,6 +312,10 @@ async function handleApi(request, env) {
       console.error("Database health check failed:", error);
       return json({ status: "error", database: "unavailable" }, 503);
     }
+  }
+
+  if (path === "/logout" && request.method === "POST") {
+    return json({ status: "logged_out" }, 200, { "Set-Cookie": cookieHeader("", 0) });
   }
 
   if (path === "/api/account" && request.method === "GET") {
@@ -474,25 +480,31 @@ async function handleApi(request, env) {
     return json({ project: projectPayload(project, true) });
   }
 
-  const exportMatch = path.match(/^\/api\/projects\/(\d+)\/export\/(txt|html)$/);
+  const exportMatch = path.match(/^\/api\/projects\/(\d+)\/export\/([a-z0-9]+)$/);
   if (exportMatch && request.method === "GET") {
+    const format = exportMatch[2];
+    if (!["txt", "docx", "pdf"].includes(format)) {
+      return json({ error: "Unsupported export format. Please choose docx, pdf, or txt." }, 400);
+    }
     const project = await first(env, "SELECT id, title, content FROM projects WHERE id = ? AND user_id = ? LIMIT 1", Number(exportMatch[1]), user.id);
     if (!project) return json({ error: "Project not found." }, 404);
     const safeTitle = String(project.title || "manuscript").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") || "manuscript";
-    if (exportMatch[2] === "txt") {
+    const disposition = (ext) => `attachment; filename="${safeTitle}.${ext}"`;
+    if (format === "txt") {
       return new Response(htmlToText(project.content || ""), {
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Content-Disposition": disposition("txt") },
+      });
+    }
+    if (format === "docx") {
+      return new Response(buildDocx(project.content || "", project.title), {
         headers: {
-          "Content-Type": "text/plain; charset=utf-8",
-          "Content-Disposition": `attachment; filename="${safeTitle}.txt"`,
+          "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "Content-Disposition": disposition("docx"),
         },
       });
     }
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeAttr(project.title)}</title><style>body{max-width:860px;margin:50px auto;padding:0 30px;background:#f7f5f2;color:#171411;font:17px/1.8 Georgia,serif}h1,h2,h3{color:#3f3027}hr{border:0;border-top:1px solid #c0ab9a;margin:2em 0}</style></head><body>${project.content || ""}</body></html>`;
-    return new Response(html, {
-      headers: {
-        "Content-Type": "text/html; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${safeTitle}.html"`,
-      },
+    return new Response(buildPdf(project.content || "", project.title), {
+      headers: { "Content-Type": "application/pdf", "Content-Disposition": disposition("pdf") },
     });
   }
 
