@@ -52,6 +52,13 @@ for fmt, expected_type in [
     assert exported.data, fmt
     assert exported.headers.get("Content-Disposition", "").startswith("attachment;"), exported.headers
 
+duplicate = client.post(f"/api/projects/{project_id}/duplicate")
+assert duplicate.status_code == 201, duplicate.get_data(as_text=True)
+copy = duplicate.get_json()["project"]
+assert copy["title"] == "Chapter One (copy)"
+assert "Imported text." in copy["content"]
+assert copy["id"] != project_id
+
 html_export = client.get(f"/api/projects/{project_id}/export/html")
 assert html_export.status_code == 400, html_export.get_data(as_text=True)
 assert "docx, pdf, or txt" in html_export.get_json()["error"]

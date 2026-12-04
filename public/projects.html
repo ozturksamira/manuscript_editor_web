@@ -23,6 +23,11 @@ h1{font:500 clamp(2.9rem,6vw,5rem) "Playfair Display",Georgia,serif;line-height:
 .card-kicker{text-transform:uppercase;letter-spacing:.15em;font-size:.67rem;color:var(--umber)}
 .card h2{font:600 1.5rem "Playfair Display",Georgia,serif;color:var(--burgundy);margin:18px 0 8px;line-height:1.25}
 .card-meta{font:12px system-ui,sans-serif;color:#7d6e64}.arrow{align-self:flex-end;color:var(--umber);font-size:1.4rem}
+.library-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:-20px 0 24px}.library-tools[hidden]{display:none}
+.library-search{flex:1 1 260px;border:1px solid var(--line);border-radius:999px;background:var(--platinum);color:var(--burgundy);padding:11px 16px;font:14px system-ui,sans-serif;outline:none}.library-search:focus{border-color:var(--umber);box-shadow:0 0 0 3px rgba(123,92,75,.1)}
+.library-sort{border:1px solid var(--line);border-radius:999px;background:var(--platinum);color:var(--burgundy);padding:10px 14px;font:13px system-ui,sans-serif}
+.library-count{font:12px system-ui,sans-serif;color:var(--umber)}
+.card-edited{margin-top:4px;font:11px system-ui,sans-serif;color:var(--umber)}
 .empty{padding:46px 20px;text-align:center;border:1px dashed var(--tuscany);border-radius:24px;color:var(--umber)}
 .actions{display:flex;justify-content:center;margin:0 0 46px}.new{border:0;background:var(--umber);color:var(--pearl);padding:12px 20px;border-radius:999px;font-weight:700;cursor:pointer}.new:hover{background:var(--burgundy)}
 footer{padding:55px 20px 30px;display:flex;justify-content:space-between;align-items:end;gap:20px;border-top:1px solid var(--line);margin-top:65px}
@@ -43,6 +48,16 @@ footer{padding:55px 20px 30px;display:flex;justify-content:space-between;align-i
   <h1>Your Projects</h1>
   <p class="intro">Every manuscript has its own space. Choose a project to continue editing, or create a new one when inspiration takes you elsewhere.</p>
   <div class="actions"><button class="new" onclick="newProject()">+ New project</button></div>
+  <div class="library-tools" id="libraryTools" hidden>
+    <input class="library-search" id="projectSearch" type="search" placeholder="Search projects…  (press /)" aria-label="Search projects">
+    <select class="library-sort" id="projectSort" aria-label="Sort projects">
+      <option value="recent">Recently edited</option>
+      <option value="oldest">Least recently edited</option>
+      <option value="az">Title A–Z</option>
+      <option value="za">Title Z–A</option>
+    </select>
+    <span class="library-count" id="projectCount" aria-live="polite"></span>
+  </div>
   <section class="grid" id="projectGrid" aria-live="polite"></section>
   <footer>
     <div class="foot-links">
@@ -72,13 +87,45 @@ footer{padding:55px 20px 30px;display:flex;justify-content:space-between;align-i
 </script>
 <script>
 function escapeHtml(value){return String(value||'').replace(/[&<>"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[ch]})}
+let allProjects=[];
+function relativeTime(value){
+  const time=new Date(value).getTime();
+  if(!time)return '';
+  const seconds=Math.round((Date.now()-time)/1000);
+  const units=[['year',31536000],['month',2592000],['week',604800],['day',86400],['hour',3600],['minute',60]];
+  const format=new Intl.RelativeTimeFormat(undefined,{numeric:'auto'});
+  for(const [unit,size] of units){if(Math.abs(seconds)>=size)return format.format(-Math.round(seconds/size),unit)}
+  return 'just now';
+}
 async function loadProjects(){
   const response=await fetch('/api/projects');
   if(!response.ok){location.href='/login/';return}
   const data=await response.json();
-  const projects=data.projects||[];
+  allProjects=data.projects||[];
+  document.getElementById('libraryTools').hidden=allProjects.length<2;
+  renderProjects();
+}
+function renderProjects(){
+  const query=document.getElementById('projectSearch').value.trim().toLowerCase();
+  const sort=document.getElementById('projectSort').value;
+  const projects=allProjects.filter(function(project){
+    return !query||String(project.title||'').toLowerCase().includes(query)||String(project.source_filename||'').toLowerCase().includes(query);
+  }).sort(function(a,b){
+    if(sort==='az')return String(a.title).localeCompare(String(b.title));
+    if(sort==='za')return String(b.title).localeCompare(String(a.title));
+    const diff=new Date(b.updated_at||0)-new Date(a.updated_at||0);
+    return sort==='oldest'?-diff:diff;
+  });
+  document.getElementById('projectCount').textContent=query?projects.length+' of '+allProjects.length+' projects':allProjects.length+' projects';
   const grid=document.getElementById('projectGrid');
   grid.replaceChildren();
+  if(!projects.length&&allProjects.length){
+    const empty=document.createElement('div');
+    empty.className='empty';
+    empty.textContent='No projects match “'+query+'”.';
+    grid.appendChild(empty);
+    return;
+  }
   if(!projects.length){
     const empty=document.createElement('div');
     empty.className='empty';
@@ -113,7 +160,11 @@ async function loadProjects(){
     const meta=document.createElement('div');
     meta.className='card-meta';
     meta.textContent=project.source_filename||'Writing project';
-    body.append(kicker,title,meta);
+    const edited=document.createElement('div');
+    edited.className='card-edited';
+    edited.textContent=project.updated_at?'Edited '+relativeTime(project.updated_at):'';
+    if(project.updated_at)edited.title=new Date(project.updated_at).toLocaleString();
+    body.append(kicker,title,meta,edited);
 
     const arrow=document.createElement('div');
     arrow.className='arrow';
@@ -149,7 +200,15 @@ async function loadProjects(){
       removeProject(project.id,project.title||'Untitled manuscript');
     });
 
-    menu.append(rename,remove);
+    const duplicate=document.createElement('button');
+    duplicate.type='button';
+    duplicate.textContent='Duplicate';
+    duplicate.addEventListener('click',function(event){
+      event.stopPropagation();
+      duplicateProject(project.id);
+    });
+
+    menu.append(rename,duplicate,remove);
     more.addEventListener('click',function(event){
       event.stopPropagation();
       toggleProjectMenu(more);
@@ -190,6 +249,22 @@ async function renameProject(projectId,currentTitle){
   closeProjectMenus();
   await loadProjects();
 }
+async function duplicateProject(projectId){
+  const response=await fetch('/api/projects/'+encodeURIComponent(projectId)+'/duplicate',{method:'POST'});
+  const data=await response.json().catch(function(){return {}});
+  if(!response.ok){alert(data.error||'Could not duplicate project.');return}
+  closeProjectMenus();
+  await loadProjects();
+}
+document.getElementById('projectSearch').addEventListener('input',renderProjects);
+document.getElementById('projectSort').addEventListener('change',renderProjects);
+document.addEventListener('keydown',function(event){
+  const target=event.target;
+  if(event.key==='/'&&!/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)&&!target.isContentEditable){
+    event.preventDefault();document.getElementById('projectSearch').focus();
+  }
+  if(event.key==='Escape')closeProjectMenus();
+});
 async function removeProject(projectId,title){
   if(!window.confirm('Delete "'+title+'"? This cannot be undone.'))return;
   const response=await fetch('/api/projects/'+encodeURIComponent(projectId),{method:'DELETE'});

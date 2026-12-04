@@ -1313,6 +1313,32 @@ def create_project():
         db.close()
 
 
+@app.route("/api/projects/<int:project_id>/duplicate", methods=["POST"])
+@api_login_required
+def duplicate_project(project_id):
+    user = current_user()
+    db = get_db()
+    try:
+        source = project_for_user(db, project_id, user.id)
+        if not source:
+            return jsonify({"error": "Project not found."}), 404
+        title = ((source.title or "Untitled manuscript")[:153] + " (copy)").strip()
+        project = Project(
+            user_id=user.id,
+            title=title,
+            slug=unique_slug(db, user.id, title),
+            source_filename=source.source_filename or "",
+            content=source.content or "",
+            analysis_json=source.analysis_json or "{}",
+        )
+        db.add(project)
+        db.commit()
+        db.refresh(project)
+        return jsonify({"project": project_payload(project, include_content=True)}), 201
+    finally:
+        db.close()
+
+
 @app.route("/api/projects/<int:project_id>", methods=["GET"])
 @api_login_required
 def get_project(project_id):

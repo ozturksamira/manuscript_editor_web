@@ -448,6 +448,18 @@ async function handleApi(request, env) {
     return json({ status: "success" });
   }
 
+  const duplicateMatch = path.match(/^\/api\/projects\/(\d+)\/duplicate$/);
+  if (duplicateMatch && request.method === "POST") {
+    const source = await first(env, "SELECT id, title, source_filename, content, analysis_json FROM projects WHERE id = ? AND user_id = ? LIMIT 1", Number(duplicateMatch[1]), user.id);
+    if (!source) return json({ error: "Project not found." }, 404);
+    const title = (String(source.title || "Untitled manuscript").slice(0, 153) + " (copy)").trim();
+    const slug = await uniqueSlug(env, user.id, title);
+    const now = new Date().toISOString();
+    await run(env, "INSERT INTO projects (user_id, title, slug, source_filename, content, analysis_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", user.id, title, slug, source.source_filename || "", source.content || "", source.analysis_json || "{}", now, now);
+    const project = await first(env, "SELECT id, title, slug, source_filename, content, analysis_json, created_at, updated_at FROM projects WHERE user_id = ? AND slug = ? LIMIT 1", user.id, slug);
+    return json({ project: projectPayload(project, true) }, 201);
+  }
+
   if (path === "/api/projects/import" && request.method === "POST") {
     const body = await request.json().catch(() => ({}));
     const filename = String(body.filename || "").trim().slice(0, 255);

@@ -72,6 +72,14 @@ assert.equal(imported.status, 201);
 const project = (await imported.json()).project;
 assert.ok(!project.content.includes("<script"), "scripts are stripped");
 
+const duplicate = await call(`/api/projects/${project.id}/duplicate`, { method: "POST" });
+assert.equal(duplicate.status, 201);
+const copy = (await duplicate.json()).project;
+assert.equal(copy.title, "Chapter One (copy)");
+assert.equal(copy.content, project.content);
+assert.notEqual(copy.id, project.id);
+assert.equal((await call(`/api/projects/99999/duplicate`, { method: "POST" })).status, 404);
+
 const rejected = await call("/api/projects/import", { method: "POST", body: { filename: "x.html", title: "x", content: "<p>x</p>" } });
 assert.equal(rejected.status, 400);
 
