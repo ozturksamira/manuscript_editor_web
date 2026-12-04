@@ -80,6 +80,25 @@ assert.equal(copy.content, project.content);
 assert.notEqual(copy.id, project.id);
 assert.equal((await call(`/api/projects/99999/duplicate`, { method: "POST" })).status, 404);
 
+// Snapshots live on the account: create, list, fetch, delete, and stay private.
+const snapCreate = await call(`/api/projects/${project.id}/snapshots`, { method: "POST", body: { label: "First draft", content: "<p>Hello there world</p><script>x</script>" } });
+assert.equal(snapCreate.status, 201);
+const snap = (await snapCreate.json()).snapshot;
+assert.equal(snap.label, "First draft");
+assert.equal(snap.word_count, 3);
+assert.equal(snap.content, undefined, "listing payloads omit content");
+const listed = (await (await call(`/api/projects/${project.id}/snapshots`)).json()).snapshots;
+assert.deepEqual(listed.map((s) => s.label), ["First draft"]);
+const fetched = (await (await call(`/api/projects/${project.id}/snapshots/${snap.id}`)).json()).snapshot;
+assert.equal(fetched.content, "<p>Hello there world</p>", "snapshot content is sanitized");
+for (let i = 0; i < 32; i += 1) await call(`/api/projects/${project.id}/snapshots`, { method: "POST", body: { label: "Auto " + i, content: "<p>v" + i + "</p>" } });
+const capped = (await (await call(`/api/projects/${project.id}/snapshots`)).json()).snapshots;
+assert.equal(capped.length, 30, "old snapshots are pruned");
+assert.equal(capped[0].label, "Auto 31");
+assert.equal((await call(`/api/projects/${project.id}/snapshots/${capped[0].id}`, { method: "DELETE" })).status, 200);
+assert.equal((await call(`/api/projects/${project.id}/snapshots/${capped[0].id}`)).status, 404);
+assert.equal((await call(`/api/projects/99999/snapshots`)).status, 404);
+
 const rejected = await call("/api/projects/import", { method: "POST", body: { filename: "x.html", title: "x", content: "<p>x</p>" } });
 assert.equal(rejected.status, 400);
 

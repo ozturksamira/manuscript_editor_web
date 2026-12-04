@@ -136,6 +136,24 @@ class Project(Base):
     )
 
     user = relationship("User", back_populates="projects")
+    snapshots = relationship("Snapshot", cascade="all, delete-orphan", passive_deletes=True)
+
+
+class Snapshot(Base):
+    """A named version of a project, kept on the account."""
+
+    __tablename__ = "snapshots"
+
+    id = Column(Integer, primary_key=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    label = Column(String(120), nullable=False, default="")
+    content = Column(Text, nullable=False, default="")
+    word_count = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, nullable=False, default=lambda: datetime.utcnow())
+
+
+MAX_SNAPSHOTS_PER_PROJECT = 30
 
 
 ALLOWED_HTML_TAGS = {
@@ -340,9 +358,13 @@ class Sanitizer(HTMLParser):
         "font-family", "letter-spacing", "margin-left", "margin-right",
     }
 
+    # Elements whose text is code or markup, never manuscript prose.
+    DROP_CONTENT_TAGS = {"script", "style", "template", "noscript", "iframe", "object", "svg", "math"}
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.parts = []
+        self.skip_depth = 0
 
     def safe_style(self, style):
         safe = []
@@ -360,7 +382,10 @@ class Sanitizer(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         tag = tag.lower()
-        if tag not in ALLOWED_HTML_TAGS:
+        if tag in self.DROP_CONTENT_TAGS:
+            self.skip_depth += 1
+            return
+        if self.skip_depth or tag not in ALLOWED_HTML_TAGS:
             return
 
         if tag == "a":
@@ -398,6 +423,8 @@ class Sanitizer(HTMLParser):
         self.parts.append(f"<{tag}>")
 
     def handle_startendtag(self, tag, attrs):
+        if self.skip_depth:
+            return
         if tag.lower() == "br":
             self.parts.append("<br>")
         elif tag.lower() == "hr":
@@ -405,11 +432,17 @@ class Sanitizer(HTMLParser):
 
     def handle_endtag(self, tag):
         tag = tag.lower()
+        if tag in self.DROP_CONTENT_TAGS:
+            self.skip_depth = max(0, self.skip_depth - 1)
+            return
+        if self.skip_depth:
+            return
         if tag in ALLOWED_HTML_TAGS and tag not in {"br", "hr"}:
             self.parts.append(f"</{tag}>")
 
     def handle_data(self, data):
-        self.parts.append(escape(data))
+        if not self.skip_depth:
+            self.parts.append(escape(data))
 
 
 class TextExtractor(HTMLParser):
@@ -1335,6 +1368,76 @@ def duplicate_project(project_id):
         db.commit()
         db.refresh(project)
         return jsonify({"project": project_payload(project, include_content=True)}), 201
+    finally:
+        db.close()
+
+
+def snapshot_payload(snapshot, include_content=False):
+    created = snapshot.created_at
+    payload = {
+        "id": snapshot.id,
+        "label": snapshot.label,
+        "word_count": int(snapshot.word_count or 0),
+        "created_at": created.isoformat() + "Z" if created else None,
+    }
+    if include_content:
+        payload["content"] = snapshot.content or ""
+    return payload
+
+
+@app.route("/api/projects/<int:project_id>/snapshots", methods=["GET", "POST"])
+@api_login_required
+def project_snapshots(project_id):
+    user = current_user()
+    db = get_db()
+    try:
+        project = project_for_user(db, project_id, user.id)
+        if not project:
+            return jsonify({"error": "Project not found."}), 404
+        ordered = (
+            select(Snapshot)
+            .where(Snapshot.project_id == project.id, Snapshot.user_id == user.id)
+            .order_by(Snapshot.created_at.desc(), Snapshot.id.desc())
+        )
+        if request.method == "GET":
+            rows = db.execute(ordered).scalars().all()
+            return jsonify({"snapshots": [snapshot_payload(row) for row in rows]})
+        data = request.get_json(silent=True) or {}
+        content = sanitize_html(str(data.get("content") or ""))
+        label = (str(data.get("label") or "Snapshot").strip()[:120]) or "Snapshot"
+        words = len(re.findall(r"[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?", html_to_text(content)))
+        snapshot = Snapshot(project_id=project.id, user_id=user.id, label=label, content=content, word_count=words)
+        db.add(snapshot)
+        db.commit()
+        db.refresh(snapshot)
+        for extra in db.execute(ordered.offset(MAX_SNAPSHOTS_PER_PROJECT)).scalars().all():
+            db.delete(extra)
+        db.commit()
+        return jsonify({"snapshot": snapshot_payload(snapshot)}), 201
+    finally:
+        db.close()
+
+
+@app.route("/api/projects/<int:project_id>/snapshots/<int:snapshot_id>", methods=["GET", "DELETE"])
+@api_login_required
+def project_snapshot(project_id, snapshot_id):
+    user = current_user()
+    db = get_db()
+    try:
+        snapshot = db.execute(
+            select(Snapshot).where(
+                Snapshot.id == snapshot_id,
+                Snapshot.project_id == project_id,
+                Snapshot.user_id == user.id,
+            )
+        ).scalar_one_or_none()
+        if not snapshot:
+            return jsonify({"error": "Snapshot not found."}), 404
+        if request.method == "DELETE":
+            db.delete(snapshot)
+            db.commit()
+            return jsonify({"status": "deleted"})
+        return jsonify({"snapshot": snapshot_payload(snapshot, include_content=True)})
     finally:
         db.close()
 

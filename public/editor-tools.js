@@ -585,12 +585,17 @@
   utilityButtons.insights.addEventListener("click", () => { renderInsights(); openModal(insights.backdrop); });
 
   // ------------------------------------------------------------- history
+  // Snapshots are kept in this browser straight away and copied to the
+  // account, so they follow the writer to other devices. If the server is
+  // unreachable the local copy still works and is uploaded next time.
   const MAX_SNAPSHOTS = 15;
-  const historyModal = createModal("history", "Snapshots", "Snapshots are saved in this browser. Restore any version — your current text is snapshotted first, so nothing is lost.");
+  const historyModal = createModal("history", "Snapshots", "Saved to your account and kept in this browser. Restore any version — your current text is snapshotted first, so nothing is lost.");
   const snapshotLabel = el("input", { class: "settings-field", id: "snapshotLabel", type: "text", maxlength: "80", placeholder: "Label (optional), e.g. “Before chapter 3 edit”" });
   const snapshotList = el("div", { class: "snapshot-list", id: "snapshotList" });
+  const snapshotStatus = el("p", { class: "tool-note", id: "snapshotStatus", "aria-live": "polite" });
   historyModal.body.append(
-    el("div", { class: "tool-actions left" }, [snapshotLabel, el("button", { type: "button", class: "primary", id: "snapshotSave", text: "Save snapshot", onclick: () => { addSnapshot(snapshotLabel.value.trim() || "Manual snapshot"); snapshotLabel.value = ""; renderSnapshots(); showToast("Snapshot saved."); } })]),
+    el("div", { class: "tool-actions left" }, [snapshotLabel, el("button", { type: "button", class: "primary", id: "snapshotSave", text: "Save snapshot", onclick: async () => { const label = snapshotLabel.value.trim() || "Manual snapshot"; snapshotLabel.value = ""; await addSnapshot(label, undefined, { force: true }); renderSnapshots(); showToast("Snapshot saved."); } })]),
+    snapshotStatus,
     snapshotList,
   );
   function snapshotKey() { return "mm.snapshots." + String(activeProjectId || ""); }
@@ -605,50 +610,194 @@
     try { localStorage.removeItem(snapshotKey()); } catch {}
     return false;
   }
-  function addSnapshot(label, html) {
-    if (!activeProjectId) return;
-    const content = html !== undefined ? html : serializeEditorContent();
-    const words = (htmlToPlain(content).match(/[A-Za-z](?:[A-Za-z'’-]*[A-Za-z])?/g) || []).length;
+  function snapshotUrl(projectId, id) { return "/api/projects/" + encodeURIComponent(projectId) + "/snapshots" + (id ? "/" + encodeURIComponent(id) : ""); }
+  async function uploadSnapshot(projectId, item) {
+    try {
+      const response = await fetch(snapshotUrl(projectId), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label: item.label, content: item.html }) });
+      if (!response.ok) return null;
+      const data = await response.json();
+      return data.snapshot && data.snapshot.id;
+    } catch { return null; }
+  }
+  async function syncPending(projectId) {
     const list = loadSnapshots();
-    if (list[0] && list[0].html === content) return; // nothing new to keep
-    list.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), label, words, html: content });
+    let changed = false;
+    for (const item of list.filter((entry) => !entry.serverId).slice(0, 5)) {
+      const id = await uploadSnapshot(projectId, item);
+      if (!id) break;
+      item.serverId = id;
+      changed = true;
+    }
+    if (changed && String(projectId) === String(activeProjectId)) storeSnapshots(list);
+  }
+  async function addSnapshot(label, html, options) {
+    if (!activeProjectId) return;
+    const projectId = activeProjectId;
+    const content = html !== undefined ? html : serializeEditorContent();
+    const words = (paragraphsOf(content).join(" ").match(/[A-Za-z](?:[A-Za-z'’-]*[A-Za-z])?/g) || []).length;
+    const list = loadSnapshots();
+    if (list[0] && list[0].html === content && !(options && options.force)) return; // nothing new to keep
+    const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), label, words, html: content };
+    list.unshift(item);
     storeSnapshots(list);
+    const serverId = await uploadSnapshot(projectId, item);
+    if (serverId && String(projectId) === String(activeProjectId)) {
+      const fresh = loadSnapshots();
+      const match = fresh.find((entry) => entry.id === item.id);
+      if (match) { match.serverId = serverId; storeSnapshots(fresh); }
+    }
   }
   function htmlToPlain(html) {
     const template = document.createElement("template");
     template.innerHTML = html;
     return template.content.textContent || "";
   }
-  function renderSnapshots() {
+  async function fetchServerSnapshots() {
+    try {
+      const response = await fetch(snapshotUrl(activeProjectId));
+      if (!response.ok) return null;
+      return (await response.json()).snapshots || [];
+    } catch { return null; }
+  }
+  // One list: account snapshots first-class, plus anything only this browser has.
+  function mergedSnapshots(server) {
+    const local = loadSnapshots();
+    const rows = [];
+    const seen = new Set();
+    for (const item of server || []) {
+      const twin = local.find((entry) => entry.serverId === item.id);
+      seen.add(item.id);
+      rows.push({ key: "s" + item.id, serverId: item.id, label: item.label, at: item.created_at, words: item.word_count, html: twin ? twin.html : null, localId: twin ? twin.id : null });
+    }
+    for (const item of local) {
+      // With the account list in hand, synced items are shown from it (or were deleted elsewhere).
+      if (item.serverId && server) continue;
+      rows.push({ key: "l" + item.id, serverId: item.serverId || null, label: item.label, at: item.at, words: item.words, html: item.html, localId: item.id });
+    }
+    return rows.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  }
+  let snapshotRows = [];
+  window.mmSnapshotRows = () => snapshotRows;
+  async function renderSnapshots() {
+    const projectId = activeProjectId;
+    renderSnapshotRows(mergedSnapshots(null), "Loading snapshots…");
+    await syncPending(projectId);
+    const server = await fetchServerSnapshots();
+    if (String(projectId) !== String(activeProjectId)) return;
+    renderSnapshotRows(mergedSnapshots(server), server ? "Synced with your account." : "Showing snapshots saved in this browser. They will sync when the server is reachable.");
+  }
+  function renderSnapshotRows(rows, status) {
+    snapshotRows = rows;
     snapshotList.replaceChildren();
-    const list = loadSnapshots();
-    if (!list.length) {
+    snapshotStatus.textContent = status;
+    if (!rows.length) {
       snapshotList.append(el("p", { class: "tool-note", text: "No snapshots yet. One is taken automatically before bulk changes and once a day when you open a project." }));
       return;
     }
-    list.forEach((snapshot) => {
-      const when = new Date(snapshot.at);
+    rows.forEach((row) => {
+      const when = new Date(row.at);
       snapshotList.append(el("div", { class: "snapshot-row" }, [
         el("div", { class: "snapshot-meta" }, [
-          el("strong", { text: snapshot.label }),
-          el("span", { text: when.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) + " · " + snapshot.words.toLocaleString() + " words" }),
+          el("strong", {}, [row.label, el("span", { class: "snapshot-badge" + (row.serverId ? " synced" : ""), text: row.serverId ? "Account" : "This browser" })]),
+          el("span", { text: when.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) + " · " + Number(row.words || 0).toLocaleString() + " words" }),
         ]),
         el("div", { class: "snapshot-actions" }, [
-          el("button", { type: "button", class: "issue-action primary-action", text: "Restore", onclick: () => restoreSnapshot(snapshot.id) }),
-          el("button", { type: "button", class: "issue-action", text: "Delete", onclick: () => { storeSnapshots(loadSnapshots().filter((item) => item.id !== snapshot.id)); renderSnapshots(); } }),
+          el("button", { type: "button", class: "issue-action", text: "Compare", onclick: () => compareSnapshot(row) }),
+          el("button", { type: "button", class: "issue-action primary-action", text: "Restore", onclick: () => restoreSnapshot(row) }),
+          el("button", { type: "button", class: "issue-action", text: "Delete", onclick: () => deleteSnapshot(row) }),
         ]),
       ]));
     });
   }
-  function restoreSnapshot(id) {
-    const snapshot = loadSnapshots().find((item) => item.id === id);
-    if (!snapshot) return;
-    if (!window.confirm("Restore “" + snapshot.label + "”? Your current text will be saved as a snapshot first.")) return;
+  async function snapshotHtml(row) {
+    if (row.html != null) return row.html;
+    try {
+      const response = await fetch(snapshotUrl(activeProjectId, row.serverId));
+      if (!response.ok) return null;
+      return (await response.json()).snapshot.content;
+    } catch { return null; }
+  }
+  async function deleteSnapshot(row) {
+    if (row.serverId) {
+      try { await fetch(snapshotUrl(activeProjectId, row.serverId), { method: "DELETE" }); } catch {}
+    }
+    storeSnapshots(loadSnapshots().filter((item) => item.id !== row.localId && (!row.serverId || item.serverId !== row.serverId)));
+    renderSnapshots();
+  }
+  async function restoreSnapshot(row) {
+    const html = await snapshotHtml(row);
+    if (html == null) { showToast("That snapshot could not be loaded. Check your connection and try again."); return; }
+    if (!window.confirm("Restore “" + row.label + "”? Your current text will be saved as a snapshot first.")) return;
     const before = serializeEditorContent();
-    addSnapshot("Before restoring “" + snapshot.label + "”", before);
-    setManuscriptHtml(snapshot.html);
+    addSnapshot("Before restoring “" + row.label + "”", before);
+    setManuscriptHtml(html);
     closeModal(historyModal.backdrop);
+    closeModal(compareModal.backdrop);
     showUndoToast("Snapshot restored.", () => setManuscriptHtml(before));
+  }
+
+  // Compare a snapshot with the current text, paragraph by paragraph.
+  const compareModal = createModal("compare", "Compare with snapshot", "Removed text is struck through; added text is highlighted.");
+  const compareSummary = el("p", { class: "tool-note", id: "compareSummary" });
+  const compareBody = el("div", { class: "compare-body", id: "compareBody" });
+  const compareRestore = el("button", { type: "button", class: "primary", id: "compareRestore", text: "Restore this snapshot" });
+  compareModal.body.append(compareSummary, compareBody, el("div", { class: "tool-actions" }, [compareRestore]));
+  function paragraphsOf(html) {
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    return Array.from(template.content.querySelectorAll("p,h1,h2,h3,h4,h5,h6,blockquote,li")).map((node) => node.textContent.replace(/\s+/g, " ").trim()).filter(Boolean);
+  }
+  function lcsPairs(a, b) {
+    const n = a.length, m = b.length;
+    if (n * m > 4_000_000) return null;
+    const table = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+    for (let i = n - 1; i >= 0; i -= 1) for (let j = m - 1; j >= 0; j -= 1) table[i][j] = a[i] === b[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
+    const ops = [];
+    let i = 0, j = 0;
+    while (i < n && j < m) {
+      if (a[i] === b[j]) { ops.push(["same", a[i]]); i += 1; j += 1; }
+      else if (table[i + 1][j] >= table[i][j + 1]) { ops.push(["del", a[i]]); i += 1; }
+      else { ops.push(["add", b[j]]); j += 1; }
+    }
+    while (i < n) ops.push(["del", a[i++]]);
+    while (j < m) ops.push(["add", b[j++]]);
+    return ops;
+  }
+  function wordDiff(before, after) {
+    const a = before.split(/(\s+)/), b = after.split(/(\s+)/);
+    const ops = lcsPairs(a, b) || [["del", before], ["add", after]];
+    return ops.map(([op, text]) => op === "same" ? document.createTextNode(text) : el(op === "add" ? "ins" : "del", { text }));
+  }
+  async function compareSnapshot(row) {
+    const html = await snapshotHtml(row);
+    if (html == null) { showToast("That snapshot could not be loaded."); return; }
+    const old = paragraphsOf(html), current = paragraphsOf(serializeEditorContent());
+    const ops = lcsPairs(old, current) || old.map((p) => ["del", p]).concat(current.map((p) => ["add", p]));
+    compareBody.replaceChildren();
+    let added = 0, removed = 0, changed = 0;
+    for (let k = 0; k < ops.length; k += 1) {
+      const [op, text] = ops[k];
+      if (op === "same") continue;
+      const next = ops[k + 1];
+      if (op === "del" && next && next[0] === "add") {
+        changed += 1;
+        compareBody.append(el("p", { class: "compare-para changed" }, wordDiff(text, next[1])));
+        k += 1;
+      } else if (op === "del") {
+        removed += 1;
+        compareBody.append(el("p", { class: "compare-para removed" }, [el("del", { text })]));
+      } else {
+        added += 1;
+        compareBody.append(el("p", { class: "compare-para added" }, [el("ins", { text })]));
+      }
+    }
+    const wordsThen = (old.join(" ").match(/[A-Za-z](?:[A-Za-z'’-]*[A-Za-z])?/g) || []).length, wordsNow = currentWords();
+    const delta = wordsNow - wordsThen;
+    compareSummary.textContent = (added + removed + changed === 0)
+      ? "No differences: your manuscript matches “" + row.label + "”."
+      : changed + " paragraph" + (changed === 1 ? "" : "s") + " changed, " + added + " added, " + removed + " removed since “" + row.label + "”. " + (delta >= 0 ? "+" : "−") + Math.abs(delta).toLocaleString() + " words.";
+    compareRestore.onclick = () => restoreSnapshot(row);
+    openModal(compareModal.backdrop);
   }
   utilityButtons.history.addEventListener("click", () => { renderSnapshots(); openModal(historyModal.backdrop); });
   window.mmSnapshots = { add: addSnapshot, list: loadSnapshots };

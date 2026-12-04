@@ -88,6 +88,28 @@ try {
   if (await page.locator("#findInput").inputValue() !== "looked") fail("Synonym chip should search for the word");
   await page.keyboard.press("Escape");
 
+  // Snapshots sync to the account and can be compared with the current text.
+  await page.locator("#historyToolButton").click();
+  await page.locator("#snapshotLabel").fill("Clean copy");
+  await page.locator("#snapshotSave").click();
+  await page.waitForFunction(() => document.getElementById("snapshotStatus").textContent.includes("Synced"));
+  await page.waitForFunction(() => Array.from(document.querySelectorAll(".snapshot-row")).some((row) => row.textContent.includes("Clean copy") && row.querySelector(".snapshot-badge.synced")));
+  if (!serverSnapshots.some((s) => s.label === "Clean copy" && s.content.includes("She was exhausted."))) fail("Snapshot should be uploaded to the account");
+  await page.keyboard.press("Escape");
+  await page.locator(".mm-section-active p").last().click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" A brand new ending.");
+  await page.locator("#historyToolButton").click();
+  await page.locator(".snapshot-row", { hasText: "Clean copy" }).locator(".issue-action", { hasText: "Compare" }).click();
+  await page.locator("#compareBackdrop.open").waitFor();
+  if (!(await page.locator("#compareBody ins").allInnerTexts()).join(" ").includes("ending.")) fail("Compare should highlight the added words");
+  if (!(await page.locator("#compareSummary").innerText()).includes("1 paragraph changed")) fail("Compare summary wrong: " + await page.locator("#compareSummary").innerText());
+  if (!(await page.locator("#compareSummary").innerText()).includes("+4 words")) fail("Compare should count the four new words: " + await page.locator("#compareSummary").innerText());
+  if (shots) await page.locator("#compareBackdrop .tool-modal").screenshot({ path: shots + "/11-compare.png" });
+  await page.locator("#compareRestore").click();
+  await page.waitForFunction(() => !document.getElementById("richEditor").textContent.includes("A brand new ending."));
+  await page.keyboard.press("Escape");
+
   if (errors.length) fail("Page errors: " + errors.join(" | "));
   await browser.close();
   console.log("Editor style browser tests passed.");

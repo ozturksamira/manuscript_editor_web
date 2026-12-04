@@ -283,6 +283,23 @@ async function requireUser(request, env) {
   return user;
 }
 
+const MAX_SNAPSHOTS_PER_PROJECT = 30;
+let snapshotTableReady = false;
+async function ensureSnapshotTable(env) {
+  if (snapshotTableReady) return;
+  await run(env, "CREATE TABLE IF NOT EXISTS snapshots (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, label TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', word_count INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
+  await run(env, "CREATE INDEX IF NOT EXISTS idx_snapshots_project_created ON snapshots(project_id, created_at DESC)");
+  snapshotTableReady = true;
+}
+function countWords(text) {
+  return (String(text || "").match(/[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?/g) || []).length;
+}
+function snapshotPayload(row, includeContent = false) {
+  const payload = { id: row.id, label: row.label, word_count: Number(row.word_count || 0), created_at: row.created_at };
+  if (includeContent) payload.content = row.content || "";
+  return payload;
+}
+
 function badMethod(message = "Method not allowed.") {
   return json({ error: message }, 405, { Allow: "GET, POST, DELETE" });
 }
@@ -448,6 +465,44 @@ async function handleApi(request, env) {
     return json({ status: "success" });
   }
 
+  const snapshotMatch = path.match(/^\/api\/projects\/(\d+)\/snapshots(?:\/(\d+))?$/);
+  if (snapshotMatch) {
+    const projectId = Number(snapshotMatch[1]);
+    const snapshotId = snapshotMatch[2] ? Number(snapshotMatch[2]) : null;
+    const project = await first(env, "SELECT id FROM projects WHERE id = ? AND user_id = ? LIMIT 1", projectId, user.id);
+    if (!project) return json({ error: "Project not found." }, 404);
+    await ensureSnapshotTable(env);
+    if (!snapshotId && request.method === "GET") {
+      const rows = await all(env, "SELECT id, label, word_count, created_at FROM snapshots WHERE project_id = ? AND user_id = ? ORDER BY created_at DESC, id DESC", projectId, user.id);
+      return json({ snapshots: rows.map((row) => snapshotPayload(row)) });
+    }
+    if (!snapshotId && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const content = sanitizeHtml(String(body.content || ""));
+      if (contentTooLarge(content)) return json({ error: "This snapshot is too large to keep on the server." }, 413);
+      const label = String(body.label || "Snapshot").trim().slice(0, 120) || "Snapshot";
+      const now = new Date().toISOString();
+      const result = await run(env, "INSERT INTO snapshots (project_id, user_id, label, content, word_count, created_at) VALUES (?, ?, ?, ?, ?, ?)", projectId, user.id, label, content, countWords(htmlToText(content)), now);
+      const id = result && result.meta ? result.meta.last_row_id : null;
+      const extra = await all(env, "SELECT id FROM snapshots WHERE project_id = ? AND user_id = ? ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?", projectId, user.id, MAX_SNAPSHOTS_PER_PROJECT);
+      for (const row of extra) await run(env, "DELETE FROM snapshots WHERE id = ?", row.id);
+      const row = await first(env, "SELECT id, label, word_count, created_at FROM snapshots WHERE id = ? AND user_id = ? LIMIT 1", id, user.id);
+      return json({ snapshot: snapshotPayload(row) }, 201);
+    }
+    if (snapshotId && request.method === "GET") {
+      const row = await first(env, "SELECT id, label, content, word_count, created_at FROM snapshots WHERE id = ? AND project_id = ? AND user_id = ? LIMIT 1", snapshotId, projectId, user.id);
+      if (!row) return json({ error: "Snapshot not found." }, 404);
+      return json({ snapshot: snapshotPayload(row, true) });
+    }
+    if (snapshotId && request.method === "DELETE") {
+      const row = await first(env, "SELECT id FROM snapshots WHERE id = ? AND project_id = ? AND user_id = ? LIMIT 1", snapshotId, projectId, user.id);
+      if (!row) return json({ error: "Snapshot not found." }, 404);
+      await run(env, "DELETE FROM snapshots WHERE id = ?", snapshotId);
+      return json({ status: "deleted" });
+    }
+    return badMethod();
+  }
+
   const duplicateMatch = path.match(/^\/api\/projects\/(\d+)\/duplicate$/);
   if (duplicateMatch && request.method === "POST") {
     const source = await first(env, "SELECT id, title, source_filename, content, analysis_json FROM projects WHERE id = ? AND user_id = ? LIMIT 1", Number(duplicateMatch[1]), user.id);
@@ -481,6 +536,7 @@ async function handleApi(request, env) {
     if (Number(projectCount?.count || 0) <= 1) return json({ error: "Keep at least one project in your writing room." }, 400);
     const project = await first(env, "SELECT id FROM projects WHERE id = ? AND user_id = ? LIMIT 1", projectId, user.id);
     if (!project) return json({ error: "Project not found." }, 404);
+    await run(env, "DELETE FROM snapshots WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
     await run(env, "DELETE FROM projects WHERE id = ? AND user_id = ?", projectId, user.id);
     return json({ status: "success" });
   }
@@ -527,6 +583,7 @@ async function handleApi(request, env) {
     if (confirmation !== "DELETE") return json({ error: "Type DELETE to confirm permanent account removal." }, 400);
     const record = await first(env, "SELECT password_hash FROM users WHERE id = ? LIMIT 1", user.id);
     if (!record || !(await verifyPassword(password, record.password_hash))) return json({ error: "Your password is incorrect." }, 401);
+    await run(env, "DELETE FROM snapshots WHERE user_id = ?", user.id).catch(() => {});
     await run(env, "DELETE FROM projects WHERE user_id = ?", user.id);
     await run(env, "DELETE FROM users WHERE id = ?", user.id);
     return json({ status: "deleted" }, 200, { "Set-Cookie": cookieHeader("", 0) });

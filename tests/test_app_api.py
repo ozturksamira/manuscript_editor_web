@@ -59,6 +59,22 @@ assert copy["title"] == "Chapter One (copy)"
 assert "Imported text." in copy["content"]
 assert copy["id"] != project_id
 
+snap = client.post(f"/api/projects/{project_id}/snapshots", json={"label": "First draft", "content": "<p>Hello there world</p><script>x</script>"})
+assert snap.status_code == 201, snap.get_data(as_text=True)
+snap = snap.get_json()["snapshot"]
+assert snap["label"] == "First draft" and snap["word_count"] == 3 and "content" not in snap
+listed = client.get(f"/api/projects/{project_id}/snapshots").get_json()["snapshots"]
+assert [s["label"] for s in listed] == ["First draft"], listed
+fetched = client.get(f"/api/projects/{project_id}/snapshots/{snap['id']}").get_json()["snapshot"]
+assert "<script" not in fetched["content"] and "Hello there world" in fetched["content"], fetched
+for i in range(31):
+    client.post(f"/api/projects/{project_id}/snapshots", json={"label": f"Auto {i}", "content": f"<p>v{i}</p>"})
+listed = client.get(f"/api/projects/{project_id}/snapshots").get_json()["snapshots"]
+assert len(listed) == 30 and listed[0]["label"] == "Auto 30", [s["label"] for s in listed][:3]
+assert client.delete(f"/api/projects/{project_id}/snapshots/{listed[0]['id']}").status_code == 200
+assert client.get(f"/api/projects/{project_id}/snapshots/{listed[0]['id']}").status_code == 404
+assert client.get("/api/projects/99999/snapshots").status_code == 404
+
 html_export = client.get(f"/api/projects/{project_id}/export/html")
 assert html_export.status_code == 400, html_export.get_data(as_text=True)
 assert "docx, pdf, or txt" in html_export.get_json()["error"]
