@@ -59,5 +59,7 @@ jobs:
         run: node --check src/index.js
       - name: Run Cloudflare analysis tests
         run: node tests/test_analysis.js 2>&1
+      - name: Run writing tools tests
+        run: node tests/test_writing_tools.js
       - name: Run Cloudflare Worker API tests
         run: node --no-warnings tests/worker_api.mjs
