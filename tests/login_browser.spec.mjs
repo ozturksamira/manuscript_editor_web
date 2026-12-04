@@ -44,6 +44,11 @@ try {
   await page.locator("#authSubmit").click();
   await page.locator("#message", { hasText: "Wrong email" }).waitFor();
   if (!authBody || authBody.action !== "register" || authBody.password !== "secret-words") fail("Form should submit the register action");
+  await page.locator("[data-theme-toggle]").click();
+  if (!(await page.evaluate(() => document.body.classList.contains("theme-night")))) fail("Theme toggle should switch to night");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  if (!(await page.evaluate(() => document.body.classList.contains("theme-night")))) fail("Night theme should persist across pages");
+  if ((await page.locator("[data-theme-toggle]").getAttribute("aria-pressed")) !== "true") fail("Theme toggle should report its state");
   if (errors.length) fail("Page errors: " + errors.join(" | "));
   await browser.close();
   console.log("Login page browser tests passed.");
