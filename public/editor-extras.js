@@ -948,6 +948,7 @@
       { label: "Save a snapshot now", run: () => { window.mmSnapshots.add("Snapshot from command palette", undefined, { force: true }); showToast("Snapshot saved."); } },
       { label: "Start a writing sprint", run: openSprint },
       { label: "Corkboard: chapters as index cards", hint: T.mod + "+Alt+B", run: () => openCork() },
+      { label: "Stuck? Get a writing prompt", run: () => openNudge() },
       { label: "Read aloud from here", run: startReading },
       { label: "Stop reading aloud", run: () => stopReading() },
       { label: (viewState.typewriter ? "Turn off" : "Turn on") + " typewriter scrolling", run: () => setView("typewriter", !viewState.typewriter) },
@@ -1180,6 +1181,64 @@
     if (primaryKey(event) && event.altKey && !event.shiftKey && event.code === "KeyB") { event.preventDefault(); openCork(); }
   });
   T.addShortcut(T.mod + " + Alt + B", "Corkboard of chapters");
+
+  // ---------------------------------------------------------------- nudge
+  // "Stuck?" prompts: a craft nudge to get the next paragraph moving, using
+  // the manuscript's own character names when the analysis has found some.
+  const NUDGES = [
+    "Have {name} want something small and concrete in this scene, then put one obstacle in the way.",
+    "Write the next paragraph using only what {name} can hear and smell.",
+    "Cut to the moment ten minutes later. What changed?",
+    "Let {name} lie about something, and let the reader notice.",
+    "Describe the room through an object {name} would never notice.",
+    "Give {name} a line of dialogue that answers a question nobody asked.",
+    "End the scene one beat earlier than feels comfortable.",
+    "Write the paragraph you are avoiding in the plainest words you have. Polish later.",
+    "What does {name} do with their hands right now?",
+    "Interrupt the scene: a knock, a call, the weather, a stranger.",
+    "Give {name} a memory this place drags up, in two sentences at most.",
+    "Raise the stakes by one notch: what does {name} lose if this goes wrong?",
+    "Swap a summary for a moment: show one exchange in real time.",
+    "Write the line {name} would say if they were braver.",
+    "Change the light. Dusk, a power cut, a lamp knocked over.",
+    "Let the scene's quietest character speak next.",
+  ];
+  const nudge = createModal("nudge", "Stuck?", "A small prompt to get the next paragraph moving. Take it, bend it or ignore it.");
+  const nudgeText = el("blockquote", { class: "nudge-card", id: "nudgeText", "aria-live": "polite" });
+  const nudgeAnother = el("button", { type: "button", class: "small-button", id: "nudgeAnother", text: "Another prompt" });
+  const nudgeKeep = el("button", { type: "button", class: "small-button", id: "nudgeKeep", text: "Save to notebook" });
+  nudge.body.append(nudgeText, el("div", { class: "nudge-actions" }, [nudgeAnother, nudgeKeep]));
+  let lastNudge = -1;
+  function nudgeNames() {
+    const analysis = (typeof currentAnalysis !== "undefined" && currentAnalysis) || {};
+    return (analysis.names || []).slice(0, 6).map((item) => item.word).filter(Boolean);
+  }
+  function nextNudge() {
+    let index = Math.floor(Math.random() * NUDGES.length);
+    if (index === lastNudge) index = (index + 1) % NUDGES.length;
+    lastNudge = index;
+    const names = nudgeNames();
+    const name = names.length ? names[Math.floor(Math.random() * names.length)] : "your main character";
+    nudgeText.textContent = NUDGES[index].replace(/\{name\}/g, name).replace(/^your/, "Your");
+    nudgeKeep.disabled = false;
+    nudgeKeep.textContent = "Save to notebook";
+  }
+  nudgeAnother.addEventListener("click", nextNudge);
+  nudgeKeep.addEventListener("click", () => {
+    const state = notes;
+    const line = "Prompt: " + nudgeText.textContent;
+    state.notebook = (state.notebook ? state.notebook.replace(/\s*$/, "") + "\n" : "") + line;
+    notebookArea.value = state.notebook;
+    scheduleNotesSave();
+    nudgeKeep.disabled = true;
+    nudgeKeep.textContent = "Saved ✓";
+  });
+  function openNudge() {
+    nextNudge();
+    openModal(nudge.backdrop);
+  }
+  window.mmNudge = { open: openNudge, next: nextNudge };
+  viewMenu.insertBefore(el("button", { type: "button", class: "view-action", id: "nudgeButton", role: "menuitem", text: "✦ Stuck? Get a prompt", onclick: () => { closeViewMenu(); openNudge(); } }), $("readAloudButton"));
 
   // Heading shortcuts: Ctrl/Cmd+Alt+1/2/3 make a heading, Ctrl/Cmd+Alt+0 a paragraph.
   const blockForDigit = { "1": "h1", "2": "h2", "3": "h3", "0": "p" };

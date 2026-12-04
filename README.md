@@ -38,11 +38,16 @@ The application features a modern, full-screen **snap-scrolling slideshow layout
 - **Draft recovery**: if a save fails, the text is kept locally and offered back next time.
 - **Comments and notebook**: select any passage and choose "＋ Comment" (or Ctrl/⌘+Alt+M). Commented text is highlighted; Notes lists comments in reading order with Show, Resolve and Delete, and has a per-project notebook for characters, timelines and research. Both are saved to your account, with a browser copy if offline.
 - **Command palette** (Ctrl/⌘+K): every action, export and chapter, searchable.
+- **Corkboard** (View menu or Ctrl/⌘+Alt+B): every chapter as a pinned index card with its opening lines and word count. Drag cards (or Alt+Shift+Arrow) to reorder chapters and mark each one Draft, Revising or Done.
+- **Stuck? prompts** (View menu or the command palette): a craft nudge for the next paragraph, using your own character names, which you can save to the notebook.
+- **Heading shortcuts**: Ctrl/⌘+Alt+1/2/3 turn a paragraph into a heading, Ctrl/⌘+Alt+0 back into a paragraph.
+- **Drag-and-drop import**: drop a .docx, .pdf or .txt file anywhere on the editor.
 - **Writing sprints**: 5–45 minute timed sessions with an optional word target, live countdown, results and personal bests.
 - **View** menu: typewriter scrolling, a readability lens (long sentences tinted), dialogue highlighting, smart quotes and dashes, and **read aloud** with the current sentence highlighted.
 - **Reorder chapters** by dragging them in Contents (or Alt+Shift+↑/↓); one Undo puts them back.
 - **Export** to DOCX, PDF, **EPUB** (one chapter per heading, with contents), **Markdown** and TXT, plus a **Submission PDF** in standard manuscript format (12 pt, double spaced, title page with your name and rounded word count, "Surname / TITLE / page" header, chapters on new pages, `#` scene breaks).
 - **Focus mode**, **night theme**, a **daily word goal**, undo/redo buttons and keyboard shortcuts (press **?** in the editor). Keyboard focus stays inside open dialogs.
+- The night theme follows you to the sign-in and projects pages. The sign-in page has a show-password button and a Caps Lock warning.
 
 **Projects page**: search (press **/**), sort (including longest first), approximate word counts, "edited 2 hours ago" and Duplicate.
 
@@ -80,6 +85,7 @@ node tests/editor_browser.spec.mjs               # browser tests (Playwright)
 node tests/editor_features_browser.spec.mjs
 node tests/projects_browser.spec.mjs
 node tests/editor_style_browser.spec.mjs
+node tests/login_browser.spec.mjs
 ```
 
 ## Production

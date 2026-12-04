@@ -269,6 +269,21 @@ try {
   if (serverNotes.notebook !== "Mara: 34, left-handed." || !serverNotes.comments[0].resolved) fail("Notebook and resolve should sync");
   await page.keyboard.press("Escape");
 
+  // Stuck? prompts can be cycled and saved to the notebook.
+  await page.locator("#viewToolButton").click();
+  await page.locator("#nudgeButton").click();
+  await page.locator("#nudgeBackdrop.open").waitFor();
+  const firstPrompt = await page.locator("#nudgeText").innerText();
+  if (firstPrompt.length < 20 || firstPrompt.includes("{name}")) fail("Prompt should be filled in: " + firstPrompt);
+  await page.locator("#nudgeAnother").click();
+  if ((await page.locator("#nudgeText").innerText()) === firstPrompt) fail("Another prompt should change the text");
+  const kept = await page.locator("#nudgeText").innerText();
+  await page.locator("#nudgeKeep").click();
+  await sleep(900);
+  if (!serverNotes.notebook.endsWith("Prompt: " + kept) || !serverNotes.notebook.startsWith("Mara: 34")) fail("Prompt should be appended to the notebook: " + serverNotes.notebook);
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector("#nudgeBackdrop.open"));
+
   // Corkboard: chapters as cards, statuses and keyboard reordering.
   await page.keyboard.press("Control+Alt+KeyB");
   await page.locator("#corkBackdrop.open").waitFor();
