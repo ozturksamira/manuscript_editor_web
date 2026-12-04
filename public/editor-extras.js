@@ -947,6 +947,7 @@
       { label: "Snapshots and history", run: () => T.openHistory() },
       { label: "Save a snapshot now", run: () => { window.mmSnapshots.add("Snapshot from command palette", undefined, { force: true }); showToast("Snapshot saved."); } },
       { label: "Start a writing sprint", run: openSprint },
+      { label: "Corkboard: chapters as index cards", hint: T.mod + "+Alt+B", run: () => openCork() },
       { label: "Read aloud from here", run: startReading },
       { label: "Stop reading aloud", run: () => stopReading() },
       { label: (viewState.typewriter ? "Turn off" : "Turn on") + " typewriter scrolling", run: () => setView("typewriter", !viewState.typewriter) },
@@ -1062,6 +1063,123 @@
   }, true);
   T.addShortcut(T.mod + " + K", "Command palette");
   T.addShortcut("Select a word", "Show synonyms");
+
+  // ------------------------------------------------------------ corkboard
+  // Every chapter as an index card: drag cards to reorder chapters, mark each
+  // one Draft / Revising / Done, and jump straight to it.
+  const STATUSES = [
+    { key: "", label: "No status" },
+    { key: "draft", label: "Draft" },
+    { key: "revising", label: "Revising" },
+    { key: "done", label: "Done" },
+  ];
+  const corkKey = () => "mm.cork." + String(activeProjectId || "");
+  const cork = createModal("cork", "Corkboard", "Each chapter as an index card. Drag cards to reorder the manuscript, or tap a status to track your revision.");
+  cork.modal.classList.add("cork-modal");
+  const corkSummary = el("div", { class: "cork-summary", id: "corkSummary", "aria-live": "polite" });
+  const corkGrid = el("ol", { class: "cork-grid", id: "corkGrid" });
+  cork.body.append(corkSummary, corkGrid);
+  function chapterText(section) {
+    const first = section.firstElementChild;
+    const heading = first && /^H[1-6]$/.test(first.tagName);
+    const body = Array.from(section.children).filter((child, i) => !(heading && i === 0)).map((child) => child.textContent).join(" ");
+    return body.replace(/\s+/g, " ").trim();
+  }
+  function renderCork() {
+    const statuses = store.get(corkKey(), {});
+    const list = headingSections();
+    const min = firstMovableIndex();
+    const counts = { draft: 0, revising: 0, done: 0 };
+    corkGrid.replaceChildren();
+    list.forEach(({ section, index, titled }) => {
+      const title = titled ? sectionTitle(section, index) : "Opening";
+      const text = chapterText(section);
+      const words = (text.match(WORD_RE) || []).length;
+      const status = statuses[title] || "";
+      if (counts[status] != null) counts[status] += 1;
+      const movable = titled && index >= min;
+      const statusButton = el("button", { type: "button", class: "cork-status cork-status-" + (status || "none"), "data-status": status, title: "Change status", text: (STATUSES.find((item) => item.key === status) || STATUSES[0]).label });
+      statusButton.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const next = STATUSES[(STATUSES.findIndex((item) => item.key === status) + 1) % STATUSES.length].key;
+        const all = store.get(corkKey(), {});
+        if (next) all[title] = next; else delete all[title];
+        store.set(corkKey(), all);
+        renderCork();
+        const again = corkGrid.querySelector('.cork-card[data-chapter-index="' + index + '"] .cork-status');
+        if (again) again.focus();
+      });
+      const open = el("button", { type: "button", class: "cork-open", text: "Open →" });
+      open.addEventListener("click", () => {
+        closeModal(cork.backdrop);
+        setMobilePane("writing");
+        setActiveSection(index, true);
+      });
+      const card = el("li", { class: "cork-card" + (movable ? " movable" : ""), "data-chapter-index": String(index), draggable: movable ? "true" : "false" }, [
+        el("div", { class: "cork-pin", "aria-hidden": "true" }),
+        el("div", { class: "cork-number", text: titled ? "Chapter " + (index + 1 - min) : "Before chapter one" }),
+        el("h3", { class: "cork-title", text: title }),
+        el("p", { class: "cork-excerpt", text: text ? (text.length > 170 ? text.slice(0, 170).replace(/\s+\S*$/, "") + "…" : text) : "Nothing written yet." }),
+        el("div", { class: "cork-foot" }, [el("span", { class: "cork-words", text: words.toLocaleString() + (words === 1 ? " word" : " words") }), statusButton, open]),
+      ]);
+      corkGrid.appendChild(card);
+    });
+    const total = list.length;
+    corkSummary.textContent = total + (total === 1 ? " card" : " cards") + " · " + counts.done + " done · " + counts.revising + " revising · " + counts.draft + " in draft";
+  }
+  let corkDrag = null;
+  corkGrid.addEventListener("dragstart", (event) => {
+    const card = event.target.closest(".cork-card.movable");
+    if (!card) return;
+    corkDrag = Number(card.dataset.chapterIndex);
+    card.classList.add("dragging");
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", String(corkDrag));
+  });
+  corkGrid.addEventListener("dragover", (event) => {
+    if (corkDrag == null) return;
+    const card = event.target.closest(".cork-card.movable");
+    if (!card) return;
+    event.preventDefault();
+    corkGrid.querySelectorAll(".drop-target").forEach((node) => node.classList.remove("drop-target"));
+    if (Number(card.dataset.chapterIndex) !== corkDrag) card.classList.add("drop-target");
+  });
+  corkGrid.addEventListener("drop", (event) => {
+    const card = event.target.closest(".cork-card.movable");
+    if (corkDrag == null || !card) return;
+    event.preventDefault();
+    const to = Number(card.dataset.chapterIndex);
+    const from = corkDrag;
+    corkDrag = null;
+    if (moveChapter(from, to)) renderCork();
+  });
+  corkGrid.addEventListener("dragend", () => {
+    corkDrag = null;
+    corkGrid.querySelectorAll(".dragging,.drop-target").forEach((node) => node.classList.remove("dragging", "drop-target"));
+  });
+  corkGrid.addEventListener("keydown", (event) => {
+    const card = event.target.closest(".cork-card.movable");
+    if (!card || !event.altKey || !event.shiftKey || !/^Arrow(Left|Right|Up|Down)$/.test(event.key)) return;
+    event.preventDefault();
+    const from = Number(card.dataset.chapterIndex);
+    const to = from + (event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1);
+    if (moveChapter(from, to)) {
+      renderCork();
+      const moved = corkGrid.querySelector('.cork-card[data-chapter-index="' + to + '"] .cork-open');
+      if (moved) moved.focus();
+    }
+  });
+  function openCork() {
+    if (!editor.textContent.trim()) { showToast("Write or import something first, then the corkboard fills itself."); return; }
+    renderCork();
+    openModal(cork.backdrop);
+  }
+  window.mmCorkboard = { open: openCork, render: renderCork };
+  viewMenu.insertBefore(el("button", { type: "button", class: "view-action", id: "corkboardButton", role: "menuitem", text: "▦ Corkboard", onclick: () => { closeViewMenu(); openCork(); } }), $("readAloudButton"));
+  document.addEventListener("keydown", (event) => {
+    if (primaryKey(event) && event.altKey && !event.shiftKey && event.code === "KeyB") { event.preventDefault(); openCork(); }
+  });
+  T.addShortcut(T.mod + " + Alt + B", "Corkboard of chapters");
 
   // Heading shortcuts: Ctrl/Cmd+Alt+1/2/3 make a heading, Ctrl/Cmd+Alt+0 a paragraph.
   const blockForDigit = { "1": "h1", "2": "h2", "3": "h3", "0": "p" };

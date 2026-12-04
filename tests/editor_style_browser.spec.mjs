@@ -269,6 +269,34 @@ try {
   if (serverNotes.notebook !== "Mara: 34, left-handed." || !serverNotes.comments[0].resolved) fail("Notebook and resolve should sync");
   await page.keyboard.press("Escape");
 
+  // Corkboard: chapters as cards, statuses and keyboard reordering.
+  await page.keyboard.press("Control+Alt+KeyB");
+  await page.locator("#corkBackdrop.open").waitFor();
+  const cardTitles = async () => page.locator("#corkGrid .cork-title").allInnerTexts();
+  const corkBefore = await cardTitles();
+  if (corkBefore.length !== await page.evaluate(() => editor.querySelectorAll(":scope > .mm-section").length)) fail("Corkboard should show one card per chapter");
+  const firstStatus = page.locator("#corkGrid .cork-card").first().locator(".cork-status");
+  await firstStatus.click();
+  if ((await page.locator("#corkGrid .cork-card").first().locator(".cork-status").innerText()) !== "Draft") fail("Status should cycle to Draft");
+  if (!(await page.locator("#corkSummary").innerText()).includes("1 in draft")) fail("Summary should count statuses");
+  if (corkBefore.length > 1) {
+    await page.locator("#corkGrid .cork-card.movable").first().locator(".cork-open").focus();
+    await page.keyboard.press("Alt+Shift+ArrowRight");
+    const corkAfter = await cardTitles();
+    const movableStart = corkBefore.length - await page.locator("#corkGrid .cork-card.movable").count();
+    if (corkAfter[movableStart] !== corkBefore[movableStart + 1] || corkAfter[movableStart + 1] !== corkBefore[movableStart]) fail("Alt+Shift+Arrow should reorder chapters: " + corkAfter.join("|"));
+    if (shots) await page.locator("#corkBackdrop .tool-modal").screenshot({ path: shots + "/16-corkboard.png" });
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.querySelector("#corkBackdrop.open"));
+    await page.keyboard.press("Control+Alt+KeyB");
+    await page.locator("#corkBackdrop.open").waitFor();
+  }
+  await page.locator("#corkGrid .cork-card").last().locator(".cork-open").click();
+  await page.waitForFunction(() => !document.querySelector("#corkBackdrop.open"));
+  const lastIndex = await page.evaluate(() => editor.querySelectorAll(":scope > .mm-section").length - 1);
+  if (!(await page.evaluate((i) => editor.querySelectorAll(":scope > .mm-section")[i].classList.contains("mm-section-active"), lastIndex))) fail("Open should jump to the chapter");
+
   // Heading shortcuts turn the current paragraph into a heading and back.
   const headingsBefore = await page.locator("#richEditor h2").count();
   await page.locator(".mm-section-active p").last().click();

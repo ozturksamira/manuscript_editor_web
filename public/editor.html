@@ -240,6 +240,24 @@ body.theme-night .notebook{background:#1f1a17;color:#efe3d6;border-color:#4a3c35
 body.theme-night .target-line{color:#efe3d6}body.theme-night .target-bar{background:rgba(239,227,214,.1)}
 .outline-item.dragging{opacity:.45}.outline-item.drop-before{box-shadow:inset 0 2px 0 var(--umber)}.outline-item.drop-after{box-shadow:inset 0 -2px 0 var(--umber)}
 .drop-overlay{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:rgba(63,48,39,.42);backdrop-filter:blur(2px);pointer-events:none}.drop-overlay[hidden]{display:none}.drop-card{display:grid;gap:6px;padding:34px 46px;border:2px dashed var(--tuscany,#c0ab9a);border-radius:22px;background:var(--pearl,#f7f5f2);color:var(--burgundy,#3f3027);text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.18)}.drop-card strong{font:600 1.4rem 'Playfair Display',Georgia,serif}.drop-card span{font-size:14px;color:var(--umber,#7b5c4b)}
+.tool-modal.cork-modal{width:min(1080px,calc(100vw - 28px));max-height:calc(100vh - 40px)}.cork-modal .tool-modal-body{background:radial-gradient(circle at 20% 10%,rgba(255,255,255,.18),transparent 40%),#b98e68;background-image:radial-gradient(rgba(90,60,35,.18) 1px,transparent 1.4px),radial-gradient(circle at 20% 10%,rgba(255,255,255,.18),transparent 40%);background-size:7px 7px,auto;background-color:#b98e68;border-radius:16px;padding:18px;overflow:auto;max-height:calc(100vh - 190px)}
+.cork-summary{font:600 12px system-ui,sans-serif;color:#3b2a1e;margin:0 4px 14px;letter-spacing:.02em}
+.cork-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:20px}
+.cork-card{position:relative;display:flex;flex-direction:column;min-height:200px;padding:18px 16px 12px;background:#fffdf7;background-image:repeating-linear-gradient(transparent 0 21px,rgba(108,150,190,.2) 21px 22px);color:#2b211b;border-radius:3px;box-shadow:0 2px 0 rgba(0,0,0,.05),0 10px 22px rgba(46,28,14,.28);transition:transform .18s,box-shadow .18s}
+.cork-card:nth-child(3n+1){transform:rotate(-1.1deg)}.cork-card:nth-child(3n+2){transform:rotate(.8deg)}.cork-card:nth-child(4n){transform:rotate(-.4deg)}
+.cork-card:hover,.cork-card:focus-within{transform:rotate(0) translateY(-3px);box-shadow:0 16px 30px rgba(46,28,14,.32);z-index:1}
+.cork-card.movable{cursor:grab}.cork-card.dragging{opacity:.45}.cork-card.drop-target{outline:3px dashed #3f3027;outline-offset:4px}
+.cork-pin{position:absolute;top:-7px;left:50%;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#f28b82,#a3312a 70%);box-shadow:0 3px 4px rgba(0,0,0,.35)}
+.cork-number{position:relative;background:#fffdf7;font:700 10px system-ui,sans-serif;text-transform:uppercase;letter-spacing:.14em;color:#8a6c57}
+.cork-title{margin:4px -16px 10px;padding:0 16px 8px;border-bottom:1px solid rgba(192,74,74,.55);background:#fffdf7;font:600 1.12rem/1.25 'Playfair Display',Georgia,serif;color:#3f3027;overflow-wrap:anywhere}
+.cork-excerpt{flex:1;margin:0 0 10px;font:14px/22px Alice,Georgia,serif;color:#4c3d33}
+.cork-foot{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font:12px system-ui,sans-serif}.cork-words{color:#7b5c4b;margin-right:auto}
+.cork-status{border:1px solid rgba(63,48,39,.25);border-radius:999px;padding:4px 9px;background:#f3ece5;color:#5a4537;font:600 11px system-ui,sans-serif;cursor:pointer}
+.cork-status-draft{background:#fbe6c4;border-color:#e0b46a;color:#7a4d0c}.cork-status-revising{background:#dbe8f6;border-color:#8fb0d6;color:#264a73}.cork-status-done{background:#d9efd9;border-color:#83bd86;color:#215c25}
+.cork-open{border:0;background:#3f3027;color:#f7f5f2;border-radius:999px;padding:5px 10px;font:600 11px system-ui,sans-serif;cursor:pointer}.cork-open:hover{background:#7b5c4b}
+.cork-status:focus-visible,.cork-open:focus-visible{outline:2px solid #3f3027;outline-offset:2px}
+body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.theme-night .cork-summary{color:#f0e3d5}
+@media (prefers-reduced-motion:reduce){.cork-card,.cork-card:nth-child(n){transform:none;transition:none}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/mammoth@1.13.0/mammoth.browser.min.js"></script>
 </head>
