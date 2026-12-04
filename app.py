@@ -17,7 +17,9 @@ from flask import (
     jsonify,
     redirect,
     request,
+    abort,
     send_file,
+    send_from_directory,
     session,
     url_for,
 )
@@ -1940,6 +1942,22 @@ def legacy_analyse():
     else:
         value = request.form.get("text", "")
     return jsonify(analyse_text(value))
+
+
+# Browser scripts and other static files in public/ (analysis.js,
+# editor-tools.js, editor-extras.js, theme.js, ...). Pages are served by the
+# routes above; only real files with a static extension are served here.
+STATIC_EXTENSIONS = {".js", ".mjs", ".css", ".png", ".jpg", ".svg", ".ico", ".webp", ".woff2", ".txt"}
+
+
+@app.route("/<path:filename>", methods=["GET"])
+def public_file(filename):
+    if Path(filename).suffix.lower() not in STATIC_EXTENSIONS:
+        abort(404)
+    response = send_from_directory(PUBLIC_DIR, filename)
+    if filename.endswith((".js", ".mjs")):
+        response.headers["Content-Type"] = "text/javascript; charset=utf-8"
+    return response
 
 
 migrate_schema()

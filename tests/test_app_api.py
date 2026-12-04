@@ -105,6 +105,16 @@ unsupported_import = client.post("/api/projects/import", json={
 })
 assert unsupported_import.status_code == 400, unsupported_import.get_data(as_text=True)
 
+for script in ["/analysis.js", "/editor-tools.js", "/editor-extras.js", "/style-check.js", "/thesaurus.js", "/theme.js", "/writing-tools.js"]:
+    served = client.get(script)
+    assert served.status_code == 200, script
+    assert "javascript" in served.headers["Content-Type"], (script, served.headers["Content-Type"])
+    assert not served.get_data(as_text=True).lstrip().startswith("<"), script
+    served.close()
+assert client.get("/app.py").status_code == 404
+assert client.get("/../app.py").status_code == 404
+assert client.get("/editor.html.bak").status_code == 404
+
 delete = client.post("/api/account/delete", json={
     "password": password,
     "confirmation": "DELETE",
