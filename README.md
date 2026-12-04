@@ -86,6 +86,7 @@ node tests/editor_features_browser.spec.mjs
 node tests/projects_browser.spec.mjs
 node tests/editor_style_browser.spec.mjs
 node tests/login_browser.spec.mjs
+node --no-warnings tests/live_routes_browser.spec.mjs   # real Worker routes in a browser
 ```
 
 ## Production

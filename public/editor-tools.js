@@ -806,6 +806,7 @@
       ? "No differences: your manuscript matches “" + row.label + "”."
       : changed + " paragraph" + (changed === 1 ? "" : "s") + " changed, " + added + " added, " + removed + " removed since “" + row.label + "”. " + (delta >= 0 ? "+" : "−") + Math.abs(delta).toLocaleString() + " words.";
     compareRestore.onclick = () => restoreSnapshot(row);
+    compareRestore.style.display = added + removed + changed === 0 ? "none" : "";
     openModal(compareModal.backdrop);
   }
   utilityButtons.history.addEventListener("click", () => { renderSnapshots(); openModal(historyModal.backdrop); });

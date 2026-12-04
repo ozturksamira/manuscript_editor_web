@@ -1,0 +1,115 @@
+// Browser test against the real Worker (src/index.js), served the way
+// Cloudflare serves it: paths listed in wrangler.jsonc's run_worker_first go to
+// the Worker, other paths that match a file in public/ are served directly, and
+// everything else falls through to the Worker. Uses an in-memory SQLite
+// database in place of D1. Catches routing bugs that page-only tests miss,
+// such as a script URL being answered with an HTML page.
+// Usage: node tests/live_routes_browser.spec.mjs
+import { chromium } from "playwright";
+import { createServer } from "node:http";
+import { readFileSync, existsSync, statSync } from "node:fs";
+import { extname, join, normalize } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import worker from "../src/index.js";
+
+const port = 4178;
+const root = new URL("..", import.meta.url).pathname;
+const fail = (message) => { throw new Error(message); };
+
+const sqlite = new DatabaseSync(":memory:");
+for (const file of ["0001_initial.sql", "0002_snapshots_and_notes.sql"]) sqlite.exec(readFileSync(join(root, "migrations", file), "utf8"));
+const DB = {
+  prepare(sql) {
+    let values = [];
+    const statement = {
+      bind(...args) { values = args; return statement; },
+      async first() { return sqlite.prepare(sql).get(...values) ?? null; },
+      async all() { return { results: sqlite.prepare(sql).all(...values) }; },
+      async run() {
+        const info = sqlite.prepare(sql).run(...values);
+        return { meta: { last_row_id: Number(info.lastInsertRowid), changes: Number(info.changes) } };
+      },
+    };
+    return statement;
+  },
+};
+
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml" };
+function staticFile(pathname) {
+  const file = normalize(join(root, "public", decodeURIComponent(pathname)));
+  if (!file.startsWith(join(root, "public")) || !existsSync(file) || !statSync(file).isFile()) return null;
+  return new Response(readFileSync(file), { headers: { "Content-Type": TYPES[extname(file)] || "application/octet-stream" } });
+}
+const ASSETS = { fetch: async (request) => staticFile(new URL(request.url).pathname) || new Response("Not found", { status: 404 }) };
+const env = { DB, ASSETS, SESSION_SECRET: "live-routes-test-secret" };
+
+// run_worker_first patterns from wrangler.jsonc ("*" matches anything).
+const config = JSON.parse(readFileSync(join(root, "wrangler.jsonc"), "utf8").replace(/^\s*\/\/.*$/gm, ""));
+const patterns = config.assets.run_worker_first.map((pattern) => new RegExp("^" + pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$"));
+const workerFirst = (pathname) => patterns.some((re) => re.test(pathname));
+
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url, `http://localhost:${port}`);
+  const body = ["GET", "HEAD"].includes(req.method) ? undefined : await new Promise((resolve) => { const chunks = []; req.on("data", (c) => chunks.push(c)); req.on("end", () => resolve(Buffer.concat(chunks))); });
+  const request = new Request(url, { method: req.method, headers: req.headers, body });
+  const response = (!workerFirst(url.pathname) && staticFile(url.pathname)) || await worker.fetch(request, env);
+  const headers = {};
+  response.headers.forEach((value, key) => { if (key !== "set-cookie") headers[key] = value; });
+  const cookies = response.headers.getSetCookie ? response.headers.getSetCookie() : [];
+  if (cookies.length) headers["set-cookie"] = cookies.map((cookie) => cookie.replace(/;\s*Secure/i, ""));
+  res.writeHead(response.status, headers);
+  res.end(Buffer.from(await response.arrayBuffer()));
+});
+await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
+
+try {
+  const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("response", (response) => {
+    const type = response.headers()["content-type"] || "";
+    if (/\.m?js$/.test(new URL(response.url()).pathname) && response.url().startsWith(`http://localhost:${port}`) && !type.includes("javascript")) errors.push("Script served as " + type + ": " + response.url());
+  });
+  page.on("dialog", (dialog) => dialog.accept("Harbour Lights"));
+  const base = `http://localhost:${port}`;
+
+  await page.goto(base + "/login", { waitUntil: "domcontentloaded" });
+  await page.locator("#authToggle").click();
+  await page.locator("#emailInput").fill("routes@example.test");
+  await page.locator("#passwordInput").fill("a-long-password");
+  await page.locator("#authSubmit").click();
+  await page.waitForURL(/\/projects/);
+  await page.locator(".new").click();
+  await page.waitForURL(/\/project\/harbour-lights\/$/);
+  await page.waitForFunction(() => window.mmTools && window.mmPalette && window.mmCorkboard && window.mmNotes && window.styleChecker && window.thesaurus, null, { timeout: 10000 });
+
+  // Typing a heading with the shortcut keeps the caret in the new chapter.
+  await page.locator("#richEditor").click();
+  await page.keyboard.type("Chapter One");
+  await page.keyboard.press("Control+Alt+Digit1");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Mara felt the cold wind.");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Chapter Two");
+  await page.keyboard.press("Control+Alt+Digit1");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("The lantern swung over the harbour.");
+  const chapters = await page.evaluate(() => Array.from(editor.querySelectorAll(":scope > .mm-section")).map((section) => Array.from(section.children).map((node) => node.tagName + ":" + node.textContent).join("|")));
+  if (chapters.join(" / ") !== "H1:Chapter One|P:Mara felt the cold wind. / H1:Chapter Two|P:The lantern swung over the harbour.") fail("Chapters built wrongly: " + chapters.join(" / "));
+
+  await page.keyboard.press("Control+s");
+  await page.locator("#saveStatus", { hasText: /Saved/ }).waitFor();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => editor.querySelectorAll(":scope > .mm-section").length === 2, null, { timeout: 10000 });
+  await page.keyboard.press("Control+k");
+  await page.locator("#paletteBackdrop.open").waitFor();
+  await page.keyboard.press("Escape");
+  if (errors.length) fail("Page errors: " + errors.join(" | "));
+  await browser.close();
+  console.log("Live routes browser tests passed.");
+} finally {
+  server.close();
+}

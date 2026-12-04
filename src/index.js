@@ -700,6 +700,10 @@ export default {
       if (url.pathname === "/login" || url.pathname === "/login/") return asset(request, env, "/login.html");
       if (url.pathname === "/") return asset(request, env, "/index.html");
       if (url.pathname === "/404.html") return asset(request, env, "/not_found.html");
+      // A path with a file extension is a static file (scripts, styles,
+      // images). Serve it as-is so a route pattern that happens to match it,
+      // such as /editor*, can never turn /editor-tools.js into an HTML page.
+      if (/\.[a-z0-9]+$/i.test(url.pathname)) return env.ASSETS.fetch(request);
       return asset(request, env, "/index.html");
     } catch (error) {
       console.error(error);
