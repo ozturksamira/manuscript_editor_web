@@ -54,9 +54,13 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           node tests/editor_browser.spec.mjs
+          node tests/editor_features_browser.spec.mjs
 
-      - name: Check Cloudflare Worker JavaScript
-        run: node --check src/index.js
+      - name: Check Cloudflare Worker and editor tools JavaScript
+        run: |
+          node --check src/index.js
+          node --check src/exporters.js
+          node --check public/editor-tools.js
       - name: Run Cloudflare analysis tests
         run: node tests/test_analysis.js 2>&1
       - name: Run writing tools tests
