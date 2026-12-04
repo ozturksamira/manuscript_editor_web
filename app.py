@@ -713,12 +713,46 @@ def _passive_findings(snippet, start):
     return findings
 
 
+OPENING_QUOTE_RE = re.compile(r'["“‘(\[]\s*$')
+OVERLONG_SENTENCE_WORDS = 40
+
+
+def _detect_names(sentence_ranges):
+    """Words capitalised mid-sentence that never appear in lowercase are names.
+
+    Mirrors detectNames() in public/analysis.js.
+    """
+    stats = {}
+    for _start, _end, snippet in sentence_ranges:
+        first = True
+        for match in WORD_RE.finditer(snippet):
+            raw = match.group(0)
+            key = raw.lower().replace("’", "'").strip("'")
+            before = snippet[max(0, match.start() - 3):match.start()]
+            start_like = first or bool(OPENING_QUOTE_RE.search(before))
+            first = False
+            entry = stats.setdefault(key, {"mid": 0, "lower": 0, "display": ""})
+            if raw[0].isupper():
+                if not start_like:
+                    entry["mid"] += 1
+                    if not entry["display"]:
+                        entry["display"] = raw.replace("’", "'")
+            else:
+                entry["lower"] += 1
+    return {
+        key: entry["display"]
+        for key, entry in stats.items()
+        if entry["mid"] > 0 and entry["lower"] == 0
+    }
+
+
 def analyse_text(value):
     value = value or ""
     if not value.strip():
         return {
             "word_count": 0,
             "words": [],
+            "names": [],
             "passive": [],
             "pacing": [],
             "flagged_count": 0,
@@ -727,12 +761,23 @@ def analyse_text(value):
     sentence_ranges = sentence_spans(value)
     word_count = sum(1 for _ in WORD_COUNT_RE.finditer(value))
     counts = {}
+    name_keys = _detect_names(sentence_ranges)
+    name_counts = {}
 
     for match in WORD_RE.finditer(value):
         word = match.group(0).lower().replace("’", "'").strip("'")
         if len(word) < 2 or word in STOP_WORDS:
             continue
-        counts[word] = counts.get(word, 0) + 1
+        bucket = name_counts if word in name_keys else counts
+        bucket[word] = bucket.get(word, 0) + 1
+
+    names = [
+        {"word": name_keys[word], "count": count}
+        for word, count in sorted(
+            ((word, count) for word, count in name_counts.items() if count > 3),
+            key=lambda pair: (-pair[1], pair[0]),
+        )[:50]
+    ]
 
     frequent = sorted(
         ((word, count) for word, count in counts.items() if count > 3),
@@ -872,6 +917,20 @@ def analyse_text(value):
             if len(pacing) >= 100:
                 break
 
+    # Overlong sentences: a single sentence long enough to lose the reader.
+    for item in profiles:
+        if len(pacing) >= 100:
+            break
+        if item["word_count"] > OVERLONG_SENTENCE_WORDS:
+            pacing.append({
+                "sentence": item["sentence"][:650],
+                "start": item["start"],
+                "end": item["end"],
+                "reason": "Overlong sentence — consider splitting",
+                "word_count": item["word_count"],
+                "confidence": "medium",
+            })
+
     # Deduplicate overlapping findings of the same type so one slow or flat
     # stretch produces one useful finding rather than a card for every shift.
     deduped = []
@@ -884,12 +943,13 @@ def analyse_text(value):
         deduped.append(item)
         last_end_by_reason[reason] = item["end"]
 
-    pacing = deduped[:100]
+    pacing = sorted(deduped[:100], key=lambda item: (item["start"], item["end"]))
     passive = passive[:120]
 
     return {
         "word_count": word_count,
         "words": words,
+        "names": names,
         "passive": passive,
         "pacing": pacing,
         "flagged_count": len(words) + len(passive) + len(pacing),

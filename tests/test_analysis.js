@@ -30,4 +30,29 @@ const stopTest = analyseText("I am a writer and you are here. I am here because 
 assert.equal(stopTest.words.some((item) => ["i", "am", "and", "you", "are", "because", "but", "no", "back", "away", "as"].includes(item.word)), false);
 assert.equal(countWords("I am a writer and you are here."), 8);
 
+// Character names (capitalised mid-sentence, never lowercase) are not overused words.
+const names = analyseText(
+  "I met Eleanor at noon. Then Eleanor left. We followed Eleanor home. Later Eleanor slept. " +
+  "The garden was quiet. A garden grew there. Her garden bloomed. Garden paths wound away."
+);
+assert.equal(names.words.some((item) => item.word === "eleanor"), false);
+assert.deepEqual(names.names, [{ word: "Eleanor", count: 4 }]);
+// Ordinary words are counted case-insensitively, including sentence-initial capitals.
+assert.equal(names.words.find((item) => item.word === "garden")?.count, 4);
+// Words capitalised only at the start of sentences or quotations are still counted.
+const quoted = analyseText("Wait here. “Wait,” she said. Wait for it. “Wait!”");
+assert.equal(quoted.words.find((item) => item.word === "wait")?.count, 4);
+
+// Overlong sentences are flagged under pacing, in document order.
+const overlong = analyseText(
+  "It was short. " +
+  "The procession wound through the market and past the fountain and under the arches where the merchants " +
+  "had hung their lanterns and banners for the festival that would begin at dusk and continue through the night until dawn while the children sang old songs."
+);
+const longFlag = overlong.pacing.find((item) => item.reason.startsWith("Overlong sentence"));
+assert.ok(longFlag);
+assert.equal(longFlag.start, 14);
+const starts = fast.pacing.map((item) => item.start);
+assert.deepEqual(starts, [...starts].sort((a, b) => a - b));
+
 console.log("Cloudflare analysis tests passed.");

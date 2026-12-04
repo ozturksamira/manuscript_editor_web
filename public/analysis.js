@@ -93,15 +93,59 @@ function passiveFindings(snippet, start) {
   return findings;
 }
 
+const OPENING_QUOTE_RE = /["“‘(\[]\s*$/;
+const OVERLONG_SENTENCE_WORDS = 40;
+
+// A word is treated as a name when it is capitalised somewhere other than the
+// start of a sentence (or the start of a quotation) and never appears in
+// lowercase. Names are reported separately instead of as overused words.
+function detectNames(spans) {
+  const stats = new Map();
+  for (const item of spans) {
+    WORD_RE.lastIndex = 0;
+    let first = true;
+    for (const match of item.sentence.matchAll(WORD_RE)) {
+      const raw = match[0];
+      const key = raw.toLowerCase().replace(/’/g, "'").replace(/^'+|'+$/g, "");
+      const before = item.sentence.slice(Math.max(0, match.index - 3), match.index);
+      const startLike = first || OPENING_QUOTE_RE.test(before);
+      first = false;
+      if (!stats.has(key)) stats.set(key, { mid: 0, lower: 0, display: "" });
+      const entry = stats.get(key);
+      if (/^[A-Z]/.test(raw)) {
+        if (!startLike) {
+          entry.mid += 1;
+          if (!entry.display) entry.display = raw.replace(/’/g, "'");
+        }
+      } else {
+        entry.lower += 1;
+      }
+    }
+  }
+  const names = new Map();
+  for (const [key, entry] of stats) {
+    if (entry.mid > 0 && entry.lower === 0) names.set(key, entry.display);
+  }
+  return names;
+}
+
 export function analyseText(value) {
   const text = String(value || "");
-  if (!text.trim()) return { word_count: 0, words: [], passive: [], pacing: [], flagged_count: 0 };
+  if (!text.trim()) return { word_count: 0, words: [], names: [], passive: [], pacing: [], flagged_count: 0 };
   const spans = sentenceSpans(text);
+  const nameKeys = detectNames(spans);
   const counts = new Map();
+  const nameCounts = new Map();
   for (const word of wordsIn(text)) {
     if (word.length < 2 || STOP_WORDS.has(word)) continue;
-    counts.set(word, (counts.get(word) || 0) + 1);
+    const bucket = nameKeys.has(word) ? nameCounts : counts;
+    bucket.set(word, (bucket.get(word) || 0) + 1);
   }
+  const names = [...nameCounts.entries()]
+    .filter(([, count]) => count > 3)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 50)
+    .map(([word, count]) => ({ word: nameKeys.get(word), count }));
   const frequent = [...counts.entries()]
     .filter(([, count]) => count > 3)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -176,6 +220,12 @@ export function analyseText(value) {
       if (pacing.length >= 100) break;
     }
   }
+  for (const item of profiles) {
+    if (pacing.length >= 100) break;
+    if (item.word_count > OVERLONG_SENTENCE_WORDS) {
+      pacing.push({ sentence: item.sentence.slice(0, 650), start: item.start, end: item.end, reason: "Overlong sentence — consider splitting", word_count: item.word_count, confidence: "medium" });
+    }
+  }
   const deduped = [];
   const lastEndByReason = new Map();
   for (const item of pacing) {
@@ -187,8 +237,9 @@ export function analyseText(value) {
   return {
     word_count: wordsIn(text).length,
     words: frequent.map(([word, count]) => ({ word, count, contexts: contexts[word] || [] })),
+    names,
     passive: passive.slice(0, 120),
-    pacing: deduped.slice(0, 100),
+    pacing: deduped.slice(0, 100).sort((a, b) => a.start - b.start || a.end - b.end),
     flagged_count: frequent.length + Math.min(passive.length, 120) + Math.min(deduped.length, 100),
   };
 }
