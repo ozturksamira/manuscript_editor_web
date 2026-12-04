@@ -859,6 +859,7 @@
     return true;
   }
   function decorateOutline() {
+    const outlineStatuses = store.get("mm.cork." + String((typeof activeProjectId !== "undefined" && activeProjectId) || ""), {});
     const list = headingSections();
     const min = firstMovableIndex();
     const starters = new Map(list.filter((item) => item.titled).map((item) => [item.section.firstElementChild, item.index]));
@@ -866,6 +867,10 @@
     outlineList.querySelectorAll(".outline-item").forEach((button) => {
       const heading = headings[Number(button.dataset.headingIndex)];
       const chapter = starters.get(heading);
+      if (chapter !== undefined) {
+        const status = outlineStatuses[sectionTitle(list[chapter].section, chapter)] || "";
+        if (status) button.dataset.status = status; else delete button.dataset.status;
+      }
       if (chapter === undefined || chapter < min || list.length - min < 2) return;
       button.dataset.chapterIndex = String(chapter);
       button.draggable = true;
@@ -1107,6 +1112,7 @@
         if (next) all[title] = next; else delete all[title];
         store.set(corkKey(), all);
         renderCork();
+        decorateOutline();
         const again = corkGrid.querySelector('.cork-card[data-chapter-index="' + index + '"] .cork-status');
         if (again) again.focus();
       });

@@ -294,6 +294,7 @@ try {
   await firstStatus.click();
   if ((await page.locator("#corkGrid .cork-card").first().locator(".cork-status").innerText()) !== "Draft") fail("Status should cycle to Draft");
   if (!(await page.locator("#corkSummary").innerText()).includes("1 in draft")) fail("Summary should count statuses");
+  if ((await page.locator('#outlineList .outline-item[data-status="draft"]').count()) !== 1) fail("Outline should show the chapter's status");
   if (corkBefore.length > 1) {
     await page.locator("#corkGrid .cork-card.movable").first().locator(".cork-open").focus();
     await page.keyboard.press("Alt+Shift+ArrowRight");
