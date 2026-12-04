@@ -231,6 +231,34 @@ COMMON_GRAMMAR_WORDS = {
     "much", "many", "few", "little", "own", "same", "such",
 }
 STOP_WORDS = PRONOUNS | PREPOSITIONS | CONJUNCTIONS | AUXILIARY_WORDS | CONTRACTION_STOP_WORDS | COMMON_GRAMMAR_WORDS
+COMMON_CAPITALIZED_WORDS = {
+    "river", "house", "chapter", "book", "room", "door", "road", "street", "city", "town", "village",
+    "country", "world", "earth", "sun", "moon", "sky", "sea", "ocean", "mountain", "hill", "forest",
+    "garden", "church", "school", "university", "hospital", "office", "hotel", "king", "queen",
+    "prince", "princess", "captain", "general", "president", "mother", "father", "brother", "sister",
+    "friend", "stranger", "man", "woman", "child", "children", "boy", "girl", "doctor", "teacher",
+    "writer", "author", "soldier", "officer", "police", "letter", "story", "page", "scene", "day",
+    "night", "morning", "evening", "summer", "winter", "spring", "autumn", "monday", "tuesday",
+    "wednesday", "thursday", "friday", "saturday", "sunday", "january", "february", "march", "april",
+    "may", "june", "july", "august", "september", "october", "november", "december",
+}
+COMMON_PROPER_NAMES = {
+    "john", "mary", "james", "robert", "michael", "william", "david", "richard", "thomas", "charles",
+    "joseph", "daniel", "matthew", "anthony", "mark", "paul", "steven", "andrew", "joshua", "george",
+    "kevin", "brian", "edward", "ronald", "timothy", "jason", "jeffrey", "ryan", "jacob", "gary",
+    "nicholas", "eric", "jonathan", "stephen", "larry", "justin", "scott", "brandon", "benjamin",
+    "samuel", "gregory", "alexander", "patrick", "frank", "raymond", "jack", "dennis", "jerry",
+    "tyler", "aaron", "henry", "adam", "douglas", "nathan", "peter", "zachary", "kyle", "walter",
+    "harold", "jeremy", "ethan", "carl", "keith", "roger", "gerald", "christian", "terry", "sean",
+    "arthur", "austin", "noah", "jesse", "albert", "bryan", "bruce", "jordan", "dylan", "alan",
+    "ralph", "gabriel", "roy", "wayne", "eugene", "logan", "randy", "louis", "russell", "vincent",
+    "philip", "bobby", "johnny", "bradley", "mason", "lucas", "patricia", "jennifer", "linda",
+    "elizabeth", "barbara", "susan", "jessica", "sarah", "karen", "nancy", "lisa", "margaret",
+    "betty", "sandra", "ashley", "kimberly", "donna", "emily", "michelle", "carol", "amanda",
+    "melissa", "deborah", "stephanie", "rebecca", "laura", "sharon", "cynthia", "kathleen", "amy",
+    "shirley", "anna", "angela", "ruth", "brenda", "pamela", "nicole", "katherine", "samantha",
+    "christine", "emma", "catherine", "debra", "virginia", "rachel", "carolyn", "janet",
+}
 EVENT_VERBS = {
     "arrive", "arrived", "attack", "attacked", "avoid", "avoided", "break", "broke",
     "burst", "build", "built", "call", "called", "catch", "caught", "change", "changed",
@@ -639,6 +667,46 @@ def sentence_spans(value):
     return output
 
 
+def _proper_noun_candidates(value):
+    stats = {}
+    sentence_has_word = False
+    cursor = 0
+
+    for match in WORD_RE.finditer(value or ""):
+        between = (value or "")[cursor:match.start()]
+        if re.search(r"[.!?\n]", between):
+            sentence_has_word = False
+
+        raw = match.group(0)
+        word = raw.lower().replace("’", "'").strip("'")
+        if len(word) >= 2 and word not in STOP_WORDS:
+            row = stats.setdefault(
+                word,
+                {"capitalized": 0, "lowercase": 0, "non_initial": 0, "sentence_initial": 0},
+            )
+            if raw[0].isupper():
+                row["capitalized"] += 1
+                if sentence_has_word:
+                    row["non_initial"] += 1
+                else:
+                    row["sentence_initial"] += 1
+            else:
+                row["lowercase"] += 1
+
+        sentence_has_word = True
+        cursor = match.end()
+
+    return {
+        word
+        for word, row in stats.items()
+        if row["lowercase"] == 0
+        and word not in COMMON_CAPITALIZED_WORDS
+        and (
+            row["non_initial"] > 0
+            or (row["sentence_initial"] >= 2 and (word in COMMON_PROPER_NAMES or row["capitalized"] >= 3))
+        )
+    }
+
 def _sentence_profile(snippet):
     words = [
         match.group(0).lower().replace("’", "'").strip("'")
@@ -713,37 +781,7 @@ def _passive_findings(snippet, start):
     return findings
 
 
-OPENING_QUOTE_RE = re.compile(r'["“‘(\[]\s*$')
 OVERLONG_SENTENCE_WORDS = 40
-
-
-def _detect_names(sentence_ranges):
-    """Words capitalised mid-sentence that never appear in lowercase are names.
-
-    Mirrors detectNames() in public/analysis.js.
-    """
-    stats = {}
-    for _start, _end, snippet in sentence_ranges:
-        first = True
-        for match in WORD_RE.finditer(snippet):
-            raw = match.group(0)
-            key = raw.lower().replace("’", "'").strip("'")
-            before = snippet[max(0, match.start() - 3):match.start()]
-            start_like = first or bool(OPENING_QUOTE_RE.search(before))
-            first = False
-            entry = stats.setdefault(key, {"mid": 0, "lower": 0, "display": ""})
-            if raw[0].isupper():
-                if not start_like:
-                    entry["mid"] += 1
-                    if not entry["display"]:
-                        entry["display"] = raw.replace("’", "'")
-            else:
-                entry["lower"] += 1
-    return {
-        key: entry["display"]
-        for key, entry in stats.items()
-        if entry["mid"] > 0 and entry["lower"] == 0
-    }
 
 
 def analyse_text(value):
@@ -759,20 +797,26 @@ def analyse_text(value):
         }
 
     sentence_ranges = sentence_spans(value)
+    proper_nouns = _proper_noun_candidates(value)
     word_count = sum(1 for _ in WORD_COUNT_RE.finditer(value))
     counts = {}
-    name_keys = _detect_names(sentence_ranges)
     name_counts = {}
+    name_display = {}
 
     for match in WORD_RE.finditer(value):
-        word = match.group(0).lower().replace("’", "'").strip("'")
+        raw = match.group(0)
+        word = raw.lower().replace("’", "'").strip("'")
         if len(word) < 2 or word in STOP_WORDS:
             continue
-        bucket = name_counts if word in name_keys else counts
-        bucket[word] = bucket.get(word, 0) + 1
+        if word in proper_nouns:
+            name_counts[word] = name_counts.get(word, 0) + 1
+            if word not in name_display and raw[0].isupper():
+                name_display[word] = raw.replace("’", "'")
+            continue
+        counts[word] = counts.get(word, 0) + 1
 
     names = [
-        {"word": name_keys[word], "count": count}
+        {"word": name_display.get(word, word), "count": count}
         for word, count in sorted(
             ((word, count) for word, count in name_counts.items() if count > 3),
             key=lambda pair: (-pair[1], pair[0]),

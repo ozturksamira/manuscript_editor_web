@@ -39,9 +39,11 @@ assert.equal(names.words.some((item) => item.word === "eleanor"), false);
 assert.deepEqual(names.names, [{ word: "Eleanor", count: 4 }]);
 // Ordinary words are counted case-insensitively, including sentence-initial capitals.
 assert.equal(names.words.find((item) => item.word === "garden")?.count, 4);
-// Words capitalised only at the start of sentences or quotations are still counted.
-const quoted = analyseText("Wait here. “Wait,” she said. Wait for it. “Wait!”");
+// Words that also appear in lowercase are counted even when capitalised in quotes.
+const quoted = analyseText("Wait here. “Wait,” she said. He told her to wait. “Wait!”");
 assert.equal(quoted.words.find((item) => item.word === "wait")?.count, 4);
+// Recurring names report the capitalised form.
+assert.deepEqual(analyseText("John ran. John jumped. John screamed. John shouted.").names, [{ word: "John", count: 4 }]);
 
 // Overlong sentences are flagged under pacing, in document order.
 const overlong = analyseText(
