@@ -18,6 +18,10 @@ export const STYLE_KINDS = {
   bookism: { label: "Showy dialogue tag", tip: "“Said” and “asked” are almost invisible. Fancier tags pull attention away from the words spoken." },
   adverbs: { label: "Adverb-heavy sentence", tip: "Several -ly adverbs often prop up weak verbs. Try a stronger verb instead." },
   openings: { label: "Repetitive openings", tip: "Several sentences in a row start with the same word. Vary the openings to keep the rhythm alive." },
+  repeat: { label: "Repeated word", tip: "The same word appears twice in a row — usually a typo." },
+  spacing: { label: "Spacing", tip: "Extra spaces, or a space before punctuation. Easy to miss and easy to fix." },
+  quote: { label: "Unclosed quotation", tip: "This paragraph opens a quotation that is never closed. If the speech continues into the next paragraph, that is fine; otherwise add the closing mark." },
+  nameVariant: { label: "Name spelling", tip: "Two very similar names appear in the manuscript. If they are the same character, make the spelling consistent." },
   echo: { label: "Echo", tip: "The same distinctive word appears twice in quick succession. Readers notice echoes; consider a different word or recasting one sentence." },
 };
 
@@ -292,8 +296,81 @@ export function styleIssues(input, options = {}) {
     add("echo", token.start, token.start + token.word.length, { title: "Echo: “" + token.word + "”", detail: "also used " + (position - previous) + " words earlier" });
   });
 
+  // Typos: doubled words ("the the"), stray spaces, unclosed quotations.
+  const repeatRe = /\b([A-Za-z]+)(\s+)\1\b/gi;
+  while ((match = repeatRe.exec(text))) {
+    const word = match[1].toLowerCase();
+    if (["had", "that", "is", "do", "very", "really", "no", "bye", "so", "knock", "tut", "ha", "go", "far", "long", "on", "over", "again", "round", "out", "pretty", "boom", "bang"].includes(word) || match[2].includes("\n")) continue;
+    add("repeat", match.index, match.index + match[0].length, { replacement: match[1] });
+  }
+  const spacingRe = /[^\S\n]{2,}(?=\S)|[^\S\n]+(?=[,.;:!?](?:\s|$))/g;
+  while ((match = spacingRe.exec(text))) {
+    if (match.index === 0 || text[match.index - 1] === "\n") continue;
+    const before = text.slice(Math.max(0, match.index - 12), match.index).match(/\S+$/);
+    const startAt = before ? match.index - before[0].length : match.index;
+    const after = text.slice(match.index + match[0].length).match(/^\S+/);
+    const endAt = match.index + match[0].length + (after ? after[0].length : 0);
+    const fixed = text.slice(startAt, match.index) + (/^[,.;:!?]/.test(text.slice(match.index + match[0].length)) ? "" : " ") + text.slice(match.index + match[0].length, endAt);
+    add("spacing", startAt, endAt, { replacement: fixed });
+  }
+  let paragraphStart = 0;
+  for (const paragraph of text.split("\n")) {
+    const opens = (paragraph.match(/“/g) || []).length, closes = (paragraph.match(/”/g) || []).length;
+    const straight = (paragraph.match(/"/g) || []).length;
+    const next = text.slice(paragraphStart + paragraph.length + 1).trimStart();
+    const continues = /^[“"]/.test(next); // multi-paragraph speech reopens on the next line
+    if ((opens > closes || straight % 2 === 1) && !continues) {
+      const at = paragraph.lastIndexOf(opens > closes ? "“" : "\"");
+      add("quote", paragraphStart + at, paragraphStart + Math.min(paragraph.length, at + 24));
+    }
+    paragraphStart += paragraph.length + 1;
+  }
+
+  // Name spelling: two capitalised names one or two letters apart.
+  const names = new Map();
+  for (const token of tokens) {
+    if (!/^[A-Z][a-z]{3,}$/.test(token.word)) continue;
+    const before = text.slice(Math.max(0, token.start - 3), token.start);
+    if (!before || /[.!?“"]\s*$|^\s*$/.test(before) || /\n\s*$/.test(before)) continue; // sentence starts are ambiguous
+    const entry = names.get(token.word) || { count: 0, positions: [] };
+    entry.count += 1;
+    entry.positions.push(token.start);
+    names.set(token.word, entry);
+  }
+  const nameList = [...names.keys()];
+  const reported = new Set();
+  for (let i = 0; i < nameList.length; i += 1) {
+    for (let j = i + 1; j < nameList.length; j += 1) {
+      const a = nameList[i], b = nameList[j];
+      if (Math.abs(a.length - b.length) > 1 || a.slice(0, 2) !== b.slice(0, 2)) continue;
+      if (a + "s" === b || b + "s" === a) continue;
+      const limit = Math.min(a.length, b.length) >= 8 ? 2 : 1;
+      if (editDistance(a, b, limit) > limit) continue;
+      const [common, rare] = names.get(a).count >= names.get(b).count ? [a, b] : [b, a];
+      if (names.get(common).count < 2 || reported.has(rare)) continue;
+      reported.add(rare);
+      const at = names.get(rare).positions[0];
+      add("nameVariant", at, at + rare.length, { title: "Name spelling: “" + rare + "”", detail: "“" + common + "” appears " + names.get(common).count + "×, “" + rare + "” " + names.get(rare).count + "×", replacement: common });
+    }
+  }
+
   issues.sort((a, b) => a.phrase_start - b.phrase_start || a.kind.localeCompare(b.kind));
   return issues.slice(0, limit);
+}
+
+function editDistance(a, b, limit) {
+  const previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i += 1) {
+    const current = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      best = Math.min(best, current[j]);
+    }
+    if (best > limit) return limit + 1;
+    previous.splice(0, previous.length, ...current);
+  }
+  return previous[b.length];
 }
 
 export function styleSummary(issues) {

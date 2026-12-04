@@ -167,6 +167,18 @@ try {
   if (await page.evaluate(() => CSS.highlights.has("mm-dialogue"))) fail("Dialogue highlight should clear");
   await page.keyboard.press("Escape");
 
+  // Smart typography: curly quotes and em dashes while typing.
+  await page.locator("#viewToolButton").click();
+  await page.locator("#view-smart").check();
+  await page.keyboard.press("Escape");
+  await page.locator(".mm-section-active p").last().click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(' "It\'s late--too late," she said.');
+  await page.waitForFunction(() => document.getElementById("richEditor").textContent.includes("“It’s late—too late,” she said."));
+  await page.locator("#viewToolButton").click();
+  await page.locator("#view-smart").uncheck();
+  await page.keyboard.press("Escape");
+
   // Read aloud shows its control bar (when the browser can speak).
   if (await page.evaluate(() => "speechSynthesis" in window)) {
     // Headless browsers may have no voices; then reading stops with a message.

@@ -85,7 +85,7 @@
 
   const viewMenu = el("div", { class: "view-menu", id: "viewMenu", role: "menu", hidden: true });
   document.body.appendChild(viewMenu);
-  const viewState = store.get("mm.view", { typewriter: false, lens: false, dialogue: false });
+  const viewState = Object.assign({ typewriter: false, lens: false, dialogue: false, smart: false }, store.get("mm.view", {}));
   function viewToggle(key, label, note) {
     const input = el("input", { type: "checkbox", id: "view-" + key, role: "menuitemcheckbox" });
     input.checked = Boolean(viewState[key]);
@@ -96,6 +96,7 @@
     viewToggle("typewriter", "Typewriter scrolling", "Keep the line you are writing in the middle of the page"),
     viewToggle("lens", "Readability lens", "Tint long sentences: amber over 25 words, red over 40"),
     viewToggle("dialogue", "Highlight dialogue", "Shade everything inside quotation marks"),
+    viewToggle("smart", "Smart quotes and dashes", "Turn \" and ' into curly quotes and -- into an em dash as you type"),
     el("div", { class: "view-divider" }),
     el("button", { type: "button", class: "view-action", id: "readAloudButton", role: "menuitem", text: "▶ Read aloud", onclick: () => { closeViewMenu(); startReading(); } }),
     el("label", { class: "view-rate" }, ["Voice speed", el("input", { type: "range", id: "readRate", min: "0.6", max: "1.6", step: "0.1", value: String(store.get("mm.readRate", 1)), oninput: (event) => store.set("mm.readRate", Number(event.target.value)) })]),
@@ -125,9 +126,9 @@
     store.set("mm.view", viewState);
     const box = $("view-" + key);
     if (box) box.checked = viewState[key];
-    viewButton.classList.toggle("active", Object.values(viewState).some(Boolean));
+    viewButton.classList.toggle("active", ["typewriter", "lens", "dialogue"].some((name) => viewState[name]));
     if (key === "typewriter") { document.body.classList.toggle("typewriter-mode", viewState.typewriter); if (on) centerCaret(); }
-    else paintLenses();
+    else if (key !== "smart") paintLenses();
   }
 
   // ------------------------------------------------------ typewriter mode
@@ -171,6 +172,36 @@
   editor.addEventListener("input", centerCaret);
   editor.addEventListener("keyup", (event) => { if (/^(Arrow|Page|Home|End|Enter)/.test(event.key)) centerCaret(); });
   editor.addEventListener("click", centerCaret);
+
+  // ------------------------------------------------------ smart typography
+  // Curly quotes chosen from the character before the caret, and "--" → "—".
+  function charBeforeCaret() {
+    const selection = window.getSelection();
+    if (!selection.rangeCount) return "";
+    const range = selection.getRangeAt(0);
+    const probe = document.createRange();
+    probe.selectNodeContents(range.startContainer.nodeType === 3 ? range.startContainer.parentElement.closest("p,h1,h2,h3,h4,h5,h6,blockquote,li") || editor : range.startContainer);
+    probe.setEnd(range.startContainer, range.startOffset);
+    const before = probe.toString();
+    return before.slice(-1);
+  }
+  function smartQuote(kind, previous) {
+    const opening = !previous || /[\s(\[{—–“‘\u00a0]/.test(previous);
+    if (kind === '"') return opening ? "“" : "”";
+    return opening ? "‘" : "’";
+  }
+  editor.addEventListener("beforeinput", (event) => {
+    if (!viewState.smart || event.inputType !== "insertText" || !event.data) return;
+    const selection = window.getSelection();
+    if (event.data === '"' || event.data === "'") {
+      event.preventDefault();
+      document.execCommand("insertText", false, smartQuote(event.data, selection.isCollapsed ? charBeforeCaret() : ""));
+    } else if (event.data === "-" && selection.isCollapsed && charBeforeCaret() === "-" && typeof selection.modify === "function") {
+      event.preventDefault();
+      selection.modify("extend", "backward", "character");
+      document.execCommand("insertText", false, "—");
+    }
+  });
 
   // --------------------------------------------------------------- lenses
   function sentenceSpans(text) {
@@ -806,6 +837,6 @@
 
   // Apply saved view preferences.
   document.body.classList.toggle("typewriter-mode", Boolean(viewState.typewriter));
-  viewButton.classList.toggle("active", Object.values(viewState).some(Boolean));
+  viewButton.classList.toggle("active", ["typewriter", "lens", "dialogue"].some((name) => viewState[name]));
   if (viewState.lens || viewState.dialogue) setTimeout(paintLenses, 300);
 })();

@@ -40,6 +40,16 @@ const echo = styleIssues("The lantern swung over the harbour, and the harbour li
 assert.deepEqual(echo.filter((i) => i.kind === "echo").map((i) => i.phrase), ["harbour"]);
 assert.equal(styleIssues("Eleanor ran. Eleanor hid away.").filter((i) => i.kind === "echo").length, 0);
 
+// Typos, unclosed quotations and inconsistent name spellings.
+const typos = styleIssues("She went to the the market.  Then she paused , unsure. Knock knock.\n“Wait here, she said.\nLater, Katherine smiled. Then Katherine left. Afterwards Katharine came back.");
+const fixes = (kind) => typos.filter((i) => i.kind === kind).map((i) => [i.phrase, i.replacement]);
+assert.deepEqual(fixes("repeat"), [["the the", "the"]]);
+assert.deepEqual(fixes("spacing"), [["market.  Then", "market. Then"], ["paused ,", "paused,"]]);
+assert.deepEqual(typos.filter((i) => i.kind === "quote").map((i) => i.phrase.slice(0, 5)), ["“Wait"]);
+assert.deepEqual(fixes("nameVariant"), [["Katharine", "Katherine"]]);
+// Speech that continues into the next paragraph is not an unclosed quote.
+assert.equal(styleIssues("“This speech continues\n“into the next paragraph.”").filter((i) => i.kind === "quote").length, 0);
+
 // Thesaurus re-inflects verbs and keeps capitalisation.
 assert.deepEqual(synonymsFor("looked").slice(0, 3), ["glanced", "gazed", "peered"]);
 assert.deepEqual(synonymsFor("Looking").slice(0, 2), ["Glancing", "Gazing"]);
