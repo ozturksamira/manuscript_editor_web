@@ -245,6 +245,7 @@
     if (typeof query === "string" && query) findInput.value = query;
     if (typeof options.wholeWord === "boolean") wordBox.checked = options.wholeWord;
     if (typeof options.matchCase === "boolean") caseBox.checked = options.matchCase;
+    if (typeof options.replaceWith === "string") replaceInput.value = options.replaceWith;
     if (typeof closeWordSearch === "function") document.getElementById("wordSearchPopover").classList.remove("open");
     refreshFind(false);
     const target = options.replace ? replaceInput : findInput;
