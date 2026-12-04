@@ -1015,5 +1015,8 @@
     },
     currentWords,
     mod,
+    runBulkChange,
+    showUndoToast,
+    setManuscriptHtml,
   };
 })();

@@ -400,7 +400,12 @@ async function handleApi(request, env) {
   if (path === "/api/projects" && request.method === "GET") {
     const rows = await all(
       env,
-      "SELECT id, title, slug, source_filename, created_at, updated_at FROM projects WHERE user_id = ? ORDER BY updated_at DESC, id DESC",
+      // Word counts are estimated inside the database (spaces plus block
+      // starts) so listing never has to load every manuscript into the Worker.
+      "SELECT id, title, slug, source_filename, created_at, updated_at, " +
+        "(length(content) - length(replace(content, ' ', ''))) + (length(content) - length(replace(content, '<p', ''))) / 2 + " +
+        "(length(content) - length(replace(content, '<h', ''))) / 2 + (length(content) - length(replace(content, '<li', ''))) / 3 AS approx_words " +
+        "FROM projects WHERE user_id = ? ORDER BY updated_at DESC, id DESC",
       user.id,
     );
     return json({
@@ -412,6 +417,7 @@ async function handleApi(request, env) {
         created_at: row.created_at,
         updated_at: row.updated_at,
         url: projectUrl(row.slug),
+        word_count: Number(row.approx_words || 0),
       })),
     });
   }

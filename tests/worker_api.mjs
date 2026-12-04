@@ -99,6 +99,10 @@ assert.equal((await call(`/api/projects/${project.id}/snapshots/${capped[0].id}`
 assert.equal((await call(`/api/projects/${project.id}/snapshots/${capped[0].id}`)).status, 404);
 assert.equal((await call(`/api/projects/99999/snapshots`)).status, 404);
 
+const listedProjects = (await (await call("/api/projects")).json()).projects;
+const listedOriginal = listedProjects.find((item) => item.id === project.id);
+assert.ok(listedOriginal.word_count >= 8 && listedOriginal.word_count <= 12, "approximate word count: " + listedOriginal.word_count);
+
 const rejected = await call("/api/projects/import", { method: "POST", body: { filename: "x.html", title: "x", content: "<p>x</p>" } });
 assert.equal(rejected.status, 400);
 

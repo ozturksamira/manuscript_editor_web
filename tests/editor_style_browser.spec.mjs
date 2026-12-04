@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 
-const port = 4175;
+const port = 4176;
 const shots = process.argv[2] || "";
 if (shots) mkdirSync(shots, { recursive: true });
 const server = spawn("python", ["-m", "http.server", String(port), "--directory", "public"], { stdio: "ignore" });
@@ -195,6 +195,20 @@ try {
   if (shots) await page.locator("#sprintResultBackdrop .tool-modal").screenshot({ path: shots + "/14-sprint.png" });
   await page.locator("#sprintDone").click();
   if (!await page.locator("#sprintChip").isHidden()) fail("Sprint chip should hide after the sprint");
+
+  // Chapters can be dragged into a new order in Contents, and moved back with Undo.
+  const outlineOrder = () => page.locator(".outline-item").allInnerTexts();
+  if ((await outlineOrder()).join("|") !== "Chapter One|Chapter Two") fail("Unexpected outline: " + (await outlineOrder()).join("|"));
+  await page.locator(".outline-item", { hasText: "Chapter Two" }).dragTo(page.locator(".outline-item", { hasText: "Chapter One" }));
+  await page.waitForFunction(() => Array.from(document.querySelectorAll(".outline-item")).map((n) => n.textContent).join("|") === "Chapter Two|Chapter One");
+  const firstSection = await page.locator(".mm-section").first().innerText();
+  if (!firstSection.startsWith("Chapter Two") || firstSection.includes("Chapter One")) fail("Chapter Two should now be its own first section");
+  await page.locator("#undoToast .undo-button").click();
+  await page.waitForFunction(() => Array.from(document.querySelectorAll(".outline-item")).map((n) => n.textContent).join("|") === "Chapter One|Chapter Two");
+  await page.locator(".outline-item", { hasText: "Chapter One" }).focus();
+  await page.keyboard.press("Alt+Shift+ArrowDown");
+  await page.waitForFunction(() => Array.from(document.querySelectorAll(".outline-item")).map((n) => n.textContent).join("|") === "Chapter Two|Chapter One");
+  if (!(await page.evaluate(() => document.activeElement.textContent)).includes("Chapter One")) fail("Focus should follow the moved chapter");
 
   if (errors.length) fail("Page errors: " + errors.join(" | "));
   await browser.close();

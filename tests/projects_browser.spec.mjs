@@ -11,8 +11,8 @@ const fail = (message) => { throw new Error(message); };
 const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString();
 
 let projects = [
-  { id: 1, title: "The Lantern Keeper", slug: "the-lantern-keeper", url: "/project/the-lantern-keeper/", source_filename: "lantern.docx", updated_at: hoursAgo(2) },
-  { id: 2, title: "Autumn Letters", slug: "autumn-letters", url: "/project/autumn-letters/", source_filename: "", updated_at: hoursAgo(50) },
+  { id: 1, title: "The Lantern Keeper", slug: "the-lantern-keeper", url: "/project/the-lantern-keeper/", source_filename: "lantern.docx", updated_at: hoursAgo(2), word_count: 84213 },
+  { id: 2, title: "Autumn Letters", slug: "autumn-letters", url: "/project/autumn-letters/", source_filename: "", updated_at: hoursAgo(50), word_count: 1234 },
   { id: 3, title: "Night Train", slug: "night-train", url: "/project/night-train/", source_filename: "", updated_at: hoursAgo(0.1) },
 ];
 try {
@@ -41,10 +41,13 @@ try {
   await page.keyboard.press("/");
   await page.keyboard.type("lantern");
   if ((await titles()).join("|") !== "The Lantern Keeper") fail("Search failed: " + (await titles()).join("|"));
-  if (await page.locator("#projectCount").innerText() !== "1 of 3 projects") fail("Count label wrong");
+  if (await page.locator("#projectCount").innerText() !== "1 of 3 projects · about 85.4k words in total") fail("Count label wrong: " + await page.locator("#projectCount").innerText());
+  if (await page.locator(".card .card-meta").innerText() !== "lantern.docx · about 84.2k words") fail("Card word count wrong");
   await page.locator("#projectSearch").fill("zzz");
   if (!(await page.locator(".empty").innerText()).includes("No projects match")) fail("Empty search message missing");
   await page.locator("#projectSearch").fill("");
+  await page.locator("#projectSort").selectOption("longest");
+  if ((await titles()).join("|") !== "The Lantern Keeper|Autumn Letters|Night Train") fail("Longest sort failed");
   if (shots) await page.screenshot({ path: shots + "/09-projects.png" });
 
   await page.locator(".card", { hasText: "Autumn Letters" }).locator(".more-button").click();

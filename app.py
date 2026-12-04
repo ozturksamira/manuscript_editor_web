@@ -1137,6 +1137,12 @@ def project_for_slug(db, slug, user_id):
     ).scalar_one_or_none()
 
 
+def approximate_word_count(content):
+    """Same estimate the Worker computes in SQL: spaces plus block starts."""
+    content = content or ""
+    return content.count(" ") + content.count("<p") + content.count("<h") + content.count("<li")
+
+
 def project_payload(project, include_content=False):
     payload = {
         "id": project.id,
@@ -1320,7 +1326,12 @@ def list_projects():
             .where(Project.user_id == user.id)
             .order_by(Project.updated_at.desc(), Project.id.desc())
         ).scalars().all()
-        return jsonify({"projects": [project_payload(project) for project in projects]})
+        payloads = []
+        for project in projects:
+            payload = project_payload(project)
+            payload["word_count"] = approximate_word_count(project.content)
+            payloads.append(payload)
+        return jsonify({"projects": payloads})
     finally:
         db.close()
 

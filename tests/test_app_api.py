@@ -77,6 +77,10 @@ assert client.delete(f"/api/projects/{project_id}/snapshots/{listed[0]['id']}").
 assert client.get(f"/api/projects/{project_id}/snapshots/{listed[0]['id']}").status_code == 404
 assert client.get("/api/projects/99999/snapshots").status_code == 404
 
+listed = client.get("/api/projects").get_json()["projects"]
+assert all(isinstance(item.get("word_count"), int) for item in listed), listed
+assert any(item["word_count"] >= 3 for item in listed), listed
+
 html_export = client.get(f"/api/projects/{project_id}/export/html")
 assert html_export.status_code == 400, html_export.get_data(as_text=True)
 assert "docx, epub, md, pdf, or txt" in html_export.get_json()["error"]

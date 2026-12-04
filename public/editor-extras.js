@@ -570,6 +570,101 @@
     }
   });
 
+  // --------------------------------------------------- chapter reordering
+  // Top-level chapters in Contents can be dragged into a new order, or moved
+  // with Alt+Shift+↑/↓ while focused. One undo restores the old order.
+  const outlineList = $("outlineList");
+  function headingSections() {
+    return sectionsList().map((section, index) => ({ section, index, titled: Boolean(section.firstElementChild && /^H[1-6]$/.test(section.firstElementChild.tagName)) }));
+  }
+  function firstMovableIndex() {
+    const list = headingSections();
+    return list.length && !list[0].titled ? 1 : 0;
+  }
+  function moveChapter(from, to) {
+    const list = headingSections();
+    const min = firstMovableIndex();
+    if (from === to || from < min || to < min || from >= list.length || to >= list.length || !list[from].titled) return false;
+    const title = sectionTitle(list[from].section, from);
+    T.runBulkChange("Moved “" + title + "”", () => {
+      const node = list[from].section;
+      const anchor = list[to].section;
+      if (to > from) anchor.after(node); else anchor.before(node);
+      normalizeSections(true);
+      refreshOutline();
+      setActiveSection(to, false);
+      return 1;
+    });
+    requestAnimationFrame(() => {
+      const target = outlineList.querySelector('.outline-item[data-chapter-index="' + to + '"]');
+      if (target) target.focus({ preventScroll: true });
+    });
+    return true;
+  }
+  function decorateOutline() {
+    const list = headingSections();
+    const min = firstMovableIndex();
+    const starters = new Map(list.filter((item) => item.titled).map((item) => [item.section.firstElementChild, item.index]));
+    const headings = Array.from(editor.querySelectorAll("h1,h2,h3,h4,h5,h6"));
+    outlineList.querySelectorAll(".outline-item").forEach((button) => {
+      const heading = headings[Number(button.dataset.headingIndex)];
+      const chapter = starters.get(heading);
+      if (chapter === undefined || chapter < min || list.length - min < 2) return;
+      button.dataset.chapterIndex = String(chapter);
+      button.draggable = true;
+      button.classList.add("movable");
+      button.setAttribute("aria-description", "Drag, or press Alt+Shift+Up or Down, to move this chapter");
+    });
+  }
+  new MutationObserver(() => {
+    if (!outlineList.querySelector(".outline-item.movable, .outline-item[data-chapter-index]")) decorateOutline();
+  }).observe(outlineList, { childList: true });
+  decorateOutline();
+  let dragFrom = -1;
+  outlineList.addEventListener("dragstart", (event) => {
+    const item = event.target.closest(".outline-item.movable");
+    if (!item) return;
+    dragFrom = Number(item.dataset.chapterIndex);
+    item.classList.add("dragging");
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", item.textContent);
+  });
+  outlineList.addEventListener("dragover", (event) => {
+    const item = event.target.closest(".outline-item.movable");
+    if (dragFrom < 0 || !item) return;
+    event.preventDefault();
+    outlineList.querySelectorAll(".drop-before,.drop-after").forEach((node) => node.classList.remove("drop-before", "drop-after"));
+    const to = Number(item.dataset.chapterIndex);
+    if (to !== dragFrom) item.classList.add(to > dragFrom ? "drop-after" : "drop-before");
+  });
+  outlineList.addEventListener("dragleave", (event) => {
+    const item = event.target.closest(".outline-item");
+    if (item) item.classList.remove("drop-before", "drop-after");
+  });
+  outlineList.addEventListener("drop", (event) => {
+    const item = event.target.closest(".outline-item.movable");
+    if (dragFrom < 0 || !item) return;
+    event.preventDefault();
+    const to = Number(item.dataset.chapterIndex);
+    const from = dragFrom;
+    dragFrom = -1;
+    moveChapter(from, to);
+  });
+  outlineList.addEventListener("dragend", () => {
+    dragFrom = -1;
+    outlineList.querySelectorAll(".dragging,.drop-before,.drop-after").forEach((node) => node.classList.remove("dragging", "drop-before", "drop-after"));
+  });
+  outlineList.addEventListener("keydown", (event) => {
+    const item = event.target.closest(".outline-item.movable");
+    if (!item || !event.altKey || !event.shiftKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const from = Number(item.dataset.chapterIndex);
+    moveChapter(from, from + (event.key === "ArrowUp" ? -1 : 1));
+  });
+  window.mmChapters = { move: moveChapter };
+  T.addShortcut("Alt + Shift + ↑ / Alt + Shift + ↓", "Move the focused chapter in Contents");
+
   // ------------------------------------------------------ command palette
   const paletteInput = el("input", { id: "paletteInput", class: "palette-input", type: "text", placeholder: "Type a command or chapter…", autocomplete: "off", "aria-label": "Command", role: "combobox", "aria-controls": "paletteList", "aria-expanded": "true" });
   const paletteList = el("div", { id: "paletteList", class: "palette-list", role: "listbox" });
@@ -609,6 +704,11 @@
       { label: "Keyboard shortcuts", hint: "?", run: () => T.openShortcuts() },
       { label: "All projects", run: () => { location.href = "/projects/"; } },
     ];
+    const activeIndex = T.activeSectionIndex();
+    if (activeIndex >= firstMovableIndex() && headingSections().length - firstMovableIndex() > 1) {
+      list.push({ label: "Move this chapter earlier", run: () => { if (!moveChapter(activeIndex, activeIndex - 1)) showToast("This chapter is already first."); } });
+      list.push({ label: "Move this chapter later", run: () => { if (!moveChapter(activeIndex, activeIndex + 1)) showToast("This chapter is already last."); } });
+    }
     sectionsList().forEach((section, index) => {
       const heading = section.firstElementChild && /^H[1-6]$/.test(section.firstElementChild.tagName);
       list.push({ label: "Go to " + (heading ? sectionTitle(section, index) : "Opening"), hint: "Chapter " + (index + 1), run: () => { setMobilePane("writing"); setActiveSection(index, true); } });

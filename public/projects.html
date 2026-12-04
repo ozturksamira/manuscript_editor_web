@@ -53,6 +53,7 @@ footer{padding:55px 20px 30px;display:flex;justify-content:space-between;align-i
     <select class="library-sort" id="projectSort" aria-label="Sort projects">
       <option value="recent">Recently edited</option>
       <option value="oldest">Least recently edited</option>
+      <option value="longest">Longest first</option>
       <option value="az">Title A–Z</option>
       <option value="za">Title Z–A</option>
     </select>
@@ -105,6 +106,11 @@ async function loadProjects(){
   document.getElementById('libraryTools').hidden=allProjects.length<2;
   renderProjects();
 }
+function formatWords(count){
+  if(count>=10000)return (Math.round(count/100)/10).toLocaleString()+'k';
+  if(count>=1000)return (Math.round(count/10)*10).toLocaleString();
+  return count.toLocaleString();
+}
 function renderProjects(){
   const query=document.getElementById('projectSearch').value.trim().toLowerCase();
   const sort=document.getElementById('projectSort').value;
@@ -113,10 +119,12 @@ function renderProjects(){
   }).sort(function(a,b){
     if(sort==='az')return String(a.title).localeCompare(String(b.title));
     if(sort==='za')return String(b.title).localeCompare(String(a.title));
+    if(sort==='longest')return Number(b.word_count||0)-Number(a.word_count||0)||String(a.title).localeCompare(String(b.title));
     const diff=new Date(b.updated_at||0)-new Date(a.updated_at||0);
     return sort==='oldest'?-diff:diff;
   });
-  document.getElementById('projectCount').textContent=query?projects.length+' of '+allProjects.length+' projects':allProjects.length+' projects';
+  const totalWords=allProjects.reduce(function(sum,project){return sum+Number(project.word_count||0)},0);
+  document.getElementById('projectCount').textContent=(query?projects.length+' of '+allProjects.length:allProjects.length)+' project'+(allProjects.length===1?'':'s')+(totalWords?' · about '+formatWords(totalWords)+' words in total':'');
   const grid=document.getElementById('projectGrid');
   grid.replaceChildren();
   if(!projects.length&&allProjects.length){
@@ -159,7 +167,7 @@ function renderProjects(){
     title.textContent=project.title||'Untitled manuscript';
     const meta=document.createElement('div');
     meta.className='card-meta';
-    meta.textContent=project.source_filename||'Writing project';
+    meta.textContent=(project.source_filename||'Writing project')+(Number(project.word_count)>0?' · about '+formatWords(Number(project.word_count))+' words':'');
     const edited=document.createElement('div');
     edited.className='card-edited';
     edited.textContent=project.updated_at?'Edited '+relativeTime(project.updated_at):'';
