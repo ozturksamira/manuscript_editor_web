@@ -23,6 +23,7 @@ const content = [
 
 let savedContent = "";
 const serverSnapshots = [];
+let serverNotes = { comments: [], notebook: "" };
 try {
   await sleep(800);
   const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
@@ -48,6 +49,10 @@ try {
     } else {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ snapshots: serverSnapshots.map((s) => ({ ...s, content: undefined })) }) });
     }
+  });
+  await page.route("**/api/projects/1/notes", async (route) => {
+    if (route.request().method() === "PUT") serverNotes = JSON.parse(route.request().postData()).notes;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ notes: serverNotes }) });
   });
   await page.route("**/api/projects/1", async (route) => {
     if (route.request().method() === "POST") {
@@ -221,6 +226,43 @@ try {
   await page.keyboard.press("Alt+Shift+ArrowDown");
   await page.waitForFunction(() => Array.from(document.querySelectorAll(".outline-item")).map((n) => n.textContent).join("|") === "Chapter Two|Chapter One");
   if (!(await page.evaluate(() => document.activeElement.textContent)).includes("Chapter One")) fail("Focus should follow the moved chapter");
+
+  // Comments: select a passage, comment on it, see it highlighted, synced and listed.
+  await page.locator(".outline-item", { hasText: "Chapter One" }).click();
+  await page.evaluate(() => {
+    const walker = document.createTreeWalker(document.querySelector(".mm-section-active"), NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const at = node.nodeValue.indexOf("silent wind");
+      if (at >= 0) {
+        const range = document.createRange();
+        range.setStart(node, at); range.setEnd(node, at + 11);
+        document.getElementById("richEditor").focus();
+        const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
+        return;
+      }
+    }
+  });
+  await page.locator("#bubbleComment").click();
+  await page.locator("#commentBackdrop.open").waitFor();
+  if ((await page.locator("#commentQuote").innerText()) !== "silent wind") fail("Comment should quote the selection");
+  await page.locator("#commentText").fill("Is the wind really silent?");
+  await page.locator("#commentSave").click();
+  await page.waitForFunction(() => CSS.highlights.get("mm-comment") && CSS.highlights.get("mm-comment").size === 1);
+  if ((await page.locator("#notesBadge").innerText()) !== "1") fail("Notes badge should count open comments");
+  await page.waitForFunction(() => true);
+  await sleep(900);
+  if (serverNotes.comments.length !== 1 || serverNotes.comments[0].quote !== "silent wind" || !serverNotes.comments[0].prefix.endsWith("dark, ")) fail("Comment should sync with its anchor: " + JSON.stringify(serverNotes));
+  await page.locator("#notesToolButton").click();
+  if (!(await page.locator("#commentsPane .comment-text").innerText()).includes("really silent")) fail("Comment should be listed");
+  if (shots) await page.locator("#notesBackdrop .tool-modal").screenshot({ path: shots + "/15-notes.png" });
+  await page.locator("#commentsPane .issue-action", { hasText: "Resolve" }).click();
+  if (await page.evaluate(() => CSS.highlights.has("mm-comment"))) fail("Resolved comments should not be highlighted");
+  await page.locator("#notebookTab").click();
+  await page.locator("#notebookText").fill("Mara: 34, left-handed.");
+  await sleep(900);
+  if (serverNotes.notebook !== "Mara: 34, left-handed." || !serverNotes.comments[0].resolved) fail("Notebook and resolve should sync");
+  await page.keyboard.press("Escape");
 
   if (errors.length) fail("Page errors: " + errors.join(" | "));
   await browser.close();

@@ -103,6 +103,15 @@ const listedProjects = (await (await call("/api/projects")).json()).projects;
 const listedOriginal = listedProjects.find((item) => item.id === project.id);
 assert.ok(listedOriginal.word_count >= 8 && listedOriginal.word_count <= 12, "approximate word count: " + listedOriginal.word_count);
 
+// Comments and notebook round-trip, with unknown fields dropped and sizes capped.
+assert.deepEqual((await (await call(`/api/projects/${project.id}/notes`)).json()).notes, { comments: [], notebook: "" });
+const notesSaved = await call(`/api/projects/${project.id}/notes`, { method: "PUT", body: { notes: { notebook: "Mara is left-handed.", comments: [{ id: "c1", quote: "lantern", prefix: "The ", suffix: " swung", text: "Brass or iron?", evil: "<script>" }, { id: "", quote: "dropped" }] } } });
+assert.equal(notesSaved.status, 200);
+const notesBack = (await (await call(`/api/projects/${project.id}/notes`)).json()).notes;
+assert.equal(notesBack.notebook, "Mara is left-handed.");
+assert.deepEqual(notesBack.comments.map((c) => [c.id, c.quote, c.text, c.resolved, c.evil]), [["c1", "lantern", "Brass or iron?", false, undefined]]);
+assert.equal((await call(`/api/projects/99999/notes`)).status, 404);
+
 const rejected = await call("/api/projects/import", { method: "POST", body: { filename: "x.html", title: "x", content: "<p>x</p>" } });
 assert.equal(rejected.status, 400);
 

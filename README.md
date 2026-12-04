@@ -36,6 +36,7 @@ The application features a modern, full-screen **snap-scrolling slideshow layout
 - **Insights** also has a 12-week writing streak and a characters-by-chapter table.
 - **History** saves snapshots to your account (and the browser): automatically before bulk changes and once a day, or manually with a label. **Compare** shows what changed since a snapshot, word by word, before you restore it.
 - **Draft recovery**: if a save fails, the text is kept locally and offered back next time.
+- **Comments and notebook**: select any passage and choose "＋ Comment" (or Ctrl/⌘+Alt+M). Commented text is highlighted; Notes lists comments in reading order with Show, Resolve and Delete, and has a per-project notebook for characters, timelines and research. Both are saved to your account, with a browser copy if offline.
 - **Command palette** (Ctrl/⌘+K): every action, export and chapter, searchable.
 - **Writing sprints**: 5–45 minute timed sessions with an optional word target, live countdown, results and personal bests.
 - **View** menu: typewriter scrolling, a readability lens (long sentences tinted), dialogue highlighting, smart quotes and dashes, and **read aloud** with the current sentence highlighted.
@@ -63,7 +64,7 @@ The application features a modern, full-screen **snap-scrolling slideshow layout
 - ~~Synonym suggestions for overused words.~~ Done in v2 (built-in thesaurus).
 - ~~Purple-prose detection (adverb and adjective stacking).~~ Done in v2 (Style tab).
 - ~~Sync snapshots to the account rather than only the browser.~~ Done in v2.
-- Margin comments and notes attached to passages.
+- ~~Margin comments and notes attached to passages.~~ Done in v2 (Notes).
 - A larger thesaurus, or one that understands context.
 
 ## Testing
@@ -115,7 +116,7 @@ Cloudflare global network
 
 Nothing depends on the developer's PC being switched on. Manuscript data is stored in D1 rather than on a local disk.
 
-**Database migrations.** `migrations/0002_snapshots.sql` adds the `snapshots` table used by History. The Worker also creates it on first use, so existing deployments keep working without a manual step; to apply it explicitly run `npx wrangler d1 migrations apply magnoliamargin-db --remote`.
+**Database migrations.** `migrations/0002_snapshots_and_notes.sql` adds the `snapshots` table used by History and the `project_notes` table used by comments and the notebook. The Worker also creates them on first use, so existing deployments keep working without a manual step; to apply it explicitly run `npx wrangler d1 migrations apply magnoliamargin-db --remote`.
 
 ## Account security
 

@@ -336,11 +336,14 @@
   let bubbleTimer = 0;
   let bubbleRange = null;
   function hideBubble() { bubble.hidden = true; bubbleRange = null; }
-  function showBubbleFor(range, word) {
-    const options = window.thesaurus ? window.thesaurus.synonymsFor(word, 6) : [];
-    if (!options.length) { hideBubble(); return; }
-    bubble.replaceChildren(el("span", { class: "bubble-label", text: "Try" }));
-    options.forEach((option) => bubble.append(el("button", { type: "button", class: "bubble-chip", text: option, onclick: () => replaceSelectionWith(option) })));
+  function showBubbleFor(range, word, options) {
+    options = options || {};
+    const synonyms = word && window.thesaurus ? window.thesaurus.synonymsFor(word, 6) : [];
+    if (!synonyms.length && !options.comment) { hideBubble(); return; }
+    bubble.replaceChildren();
+    if (options.comment) bubble.append(el("button", { type: "button", class: "bubble-chip bubble-comment", id: "bubbleComment", title: "Comment on this passage (" + T.mod + "+Alt+M)", text: "＋ Comment", onclick: () => { hideBubble(); addCommentFromSelection(); } }));
+    if (synonyms.length) bubble.append(el("span", { class: "bubble-label", text: "Try" }));
+    synonyms.forEach((option) => bubble.append(el("button", { type: "button", class: "bubble-chip", text: option, onclick: () => replaceSelectionWith(option) })));
     bubbleRange = range.cloneRange();
     bubble.hidden = false;
     const rect = range.getBoundingClientRect();
@@ -371,11 +374,20 @@
     clearTimeout(bubbleTimer);
     bubbleTimer = setTimeout(() => {
       const found = selectedWord();
-      if (found) showBubbleFor(found.range, found.word); else if (!bubble.matches(":hover")) hideBubble();
+      if (found) { showBubbleFor(found.range, found.word, { comment: true }); return; }
+      const passage = selectedPassage();
+      if (passage) showBubbleFor(passage, null, { comment: true });
+      else if (!bubble.matches(":hover")) hideBubble();
     }, 280);
   });
   editor.addEventListener("scroll", hideBubble, { passive: true });
   window.addEventListener("resize", hideBubble);
+  function selectedPassage() {
+    const selection = window.getSelection();
+    if (!selection.rangeCount || selection.isCollapsed || !editor.contains(selection.anchorNode) || !editor.contains(selection.focusNode)) return null;
+    const text = selection.toString().trim();
+    return text.length >= 2 && text.length <= 500 ? selection.getRangeAt(0) : null;
+  }
   function synonymsForSelection() {
     const found = selectedWord();
     if (!found) { showToast("Select a single word in the manuscript first."); return; }
@@ -607,6 +619,181 @@
     }
   });
 
+  // ------------------------------------------------- comments & notebook
+  // Comments are anchored by the quoted text plus a little context on each
+  // side, so they survive edits elsewhere in the manuscript. They and the
+  // notebook are saved to the account, with a browser copy as a fallback.
+  let notes = { comments: [], notebook: "" };
+  let notesProject = null;
+  let notesTimer = 0;
+  const notesKey = (id) => "mm.notes." + String(id || "");
+  const notesUrl = (id) => "/api/projects/" + encodeURIComponent(id) + "/notes";
+  function notesCount() { return notes.comments.filter((item) => !item.resolved).length; }
+  async function loadNotes() {
+    const projectId = activeProjectId;
+    notesProject = projectId;
+    notes = store.get(notesKey(projectId), { comments: [], notebook: "" });
+    renderNotesBadge();
+    try {
+      const response = await fetch(notesUrl(projectId));
+      if (!response.ok || String(projectId) !== String(activeProjectId)) return;
+      const data = await response.json();
+      const local = store.get(notesKey(projectId), null);
+      const server = data.notes || { comments: [], notebook: "" };
+      // Keep a newer unsynced browser copy (e.g. written offline) and push it up.
+      if (local && local.pending) { notes = local; scheduleNotesSave(); }
+      else { notes = server; store.set(notesKey(projectId), notes); }
+    } catch {}
+    renderNotesBadge();
+    paintComments();
+    if (!notesModal.backdrop.classList.contains("open")) return;
+    renderNotes();
+  }
+  function scheduleNotesSave() {
+    const projectId = notesProject;
+    notes.pending = true;
+    store.set(notesKey(projectId), notes);
+    renderNotesBadge();
+    clearTimeout(notesTimer);
+    notesTimer = setTimeout(async () => {
+      const payload = { comments: notes.comments, notebook: notes.notebook };
+      try {
+        const response = await fetch(notesUrl(projectId), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: payload }) });
+        if (!response.ok) throw new Error("save failed");
+        if (String(projectId) === String(notesProject)) {
+          delete notes.pending;
+          store.set(notesKey(projectId), notes);
+          notesStatus.textContent = "Saved to your account.";
+        }
+      } catch {
+        notesStatus.textContent = "Saved in this browser. It will sync when the server is reachable.";
+      }
+    }, 600);
+  }
+  document.addEventListener("mm:project-loaded", () => { loadNotes(); });
+
+  function locateComment(comment, index) {
+    const text = (index || buildTextIndex()).text;
+    let best = null, from = 0, found;
+    while ((found = text.indexOf(comment.quote, from)) >= 0) {
+      const before = text.slice(Math.max(0, found - comment.prefix.length), found);
+      const after = text.slice(found + comment.quote.length, found + comment.quote.length + comment.suffix.length);
+      let score = 0;
+      for (let i = 1; i <= Math.min(before.length, comment.prefix.length) && before[before.length - i] === comment.prefix[comment.prefix.length - i]; i += 1) score += 1;
+      for (let i = 0; i < Math.min(after.length, comment.suffix.length) && after[i] === comment.suffix[i]; i += 1) score += 1;
+      if (!best || score > best.score) best = { start: found, end: found + comment.quote.length, score };
+      from = found + 1;
+    }
+    return best;
+  }
+  function paintComments() {
+    if (!highlightsSupported()) return;
+    CSS.highlights.delete("mm-comment");
+    const open = notes.comments.filter((item) => !item.resolved);
+    if (!open.length) return;
+    const index = buildTextIndex();
+    const ranges = open.map((item) => locateComment(item, index)).filter(Boolean).map((spot) => rangeForOffsets(index, spot.start, spot.end)).filter(Boolean);
+    if (ranges.length) CSS.highlights.set("mm-comment", new Highlight(...ranges));
+  }
+  let commentPaintTimer = 0;
+  editor.addEventListener("input", () => { clearTimeout(commentPaintTimer); commentPaintTimer = setTimeout(paintComments, 500); });
+
+  const composer = createModal("comment", "Add a comment", "");
+  const composerQuote = el("blockquote", { class: "comment-quote", id: "commentQuote" });
+  const composerText = el("textarea", { class: "settings-field comment-input", id: "commentText", rows: "4", maxlength: "2000", placeholder: "Your note on this passage…" });
+  let pendingAnchor = null;
+  composer.body.append(composerQuote, composerText, el("div", { class: "tool-actions" }, [
+    el("button", { type: "button", class: "issue-action", text: "Cancel", onclick: () => closeModal(composer.backdrop) }),
+    el("button", { type: "button", class: "primary", id: "commentSave", text: "Add comment", onclick: () => saveComment() }),
+  ]));
+  composerText.addEventListener("keydown", (event) => { if (event.key === "Enter" && primaryKey(event)) { event.preventDefault(); saveComment(); } });
+  function addCommentFromSelection() {
+    const offsets = getSelectionOffsets();
+    const index = buildTextIndex();
+    if (!offsets || offsets.end <= offsets.start) { showToast("Select the passage you want to comment on first."); return; }
+    let { start, end } = offsets;
+    while (start < end && /\s/.test(index.text[start])) start += 1;
+    while (end > start && /\s/.test(index.text[end - 1])) end -= 1;
+    const quote = index.text.slice(start, end).slice(0, 500);
+    if (!quote) return;
+    pendingAnchor = { quote, prefix: index.text.slice(Math.max(0, start - 32), start), suffix: index.text.slice(start + quote.length, start + quote.length + 32) };
+    composerQuote.textContent = quote.length > 220 ? quote.slice(0, 217) + "…" : quote;
+    composerText.value = "";
+    openModal(composer.backdrop);
+    setTimeout(() => composerText.focus(), 30);
+  }
+  function saveComment() {
+    const body = composerText.value.trim();
+    if (!pendingAnchor) return;
+    if (!body) { composerText.focus(); return; }
+    notes.comments.push(Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: body, created_at: new Date().toISOString(), resolved: false }, pendingAnchor));
+    pendingAnchor = null;
+    closeModal(composer.backdrop);
+    scheduleNotesSave();
+    paintComments();
+    showToast("Comment added.");
+  }
+
+  const notesButton = el("button", { class: "utility-button", type: "button", id: "notesToolButton", title: "Comments and project notebook" }, ["Notes", el("span", { class: "notes-badge", id: "notesBadge", hidden: true })]);
+  T.utility.insertBefore(notesButton, viewButton);
+  const notesModal = createModal("notes", "Notes", "Comments on passages, and a notebook for everything else: characters, places, plot threads.");
+  const notesTabs = el("div", { class: "notes-tabs", role: "tablist" });
+  const commentsPane = el("div", { class: "notes-pane", id: "commentsPane", role: "tabpanel" });
+  const notebookArea = el("textarea", { class: "notebook", id: "notebookText", rows: "14", maxlength: "100000", placeholder: "Character names and ages, timelines, research links, ideas for later…", "aria-label": "Project notebook" });
+  const notebookPane = el("div", { class: "notes-pane", id: "notebookPane", role: "tabpanel", hidden: true }, [notebookArea]);
+  const notesStatus = el("p", { class: "tool-note", id: "notesStatus", "aria-live": "polite" });
+  let showResolved = false;
+  const tab = (id, label, pane) => el("button", { type: "button", class: "notes-tab", id, role: "tab", text: label, onclick: () => {
+    notesTabs.querySelectorAll(".notes-tab").forEach((node) => { node.classList.toggle("active", node.id === id); node.setAttribute("aria-selected", String(node.id === id)); });
+    commentsPane.hidden = pane !== commentsPane;
+    notebookPane.hidden = pane !== notebookPane;
+    if (pane === notebookPane) notebookArea.focus();
+  } });
+  notesTabs.append(tab("commentsTab", "Comments", commentsPane), tab("notebookTab", "Notebook", notebookPane));
+  notesModal.body.append(notesTabs, commentsPane, notebookPane, notesStatus);
+  notebookArea.addEventListener("input", () => { notes.notebook = notebookArea.value; scheduleNotesSave(); });
+  function renderNotesBadge() {
+    const count = notesCount();
+    const badge = $("notesBadge");
+    badge.hidden = !count;
+    badge.textContent = String(count);
+  }
+  function renderNotes() {
+    notebookArea.value = notes.notebook || "";
+    commentsPane.replaceChildren();
+    const index = buildTextIndex();
+    const list = notes.comments
+      .map((item) => ({ item, spot: locateComment(item, index) }))
+      .filter(({ item }) => showResolved || !item.resolved)
+      .sort((a, b) => (a.spot ? a.spot.start : Infinity) - (b.spot ? b.spot.start : Infinity));
+    const resolvedCount = notes.comments.filter((item) => item.resolved).length;
+    if (!list.length) commentsPane.append(el("p", { class: "tool-note", text: notes.comments.length ? "All comments are resolved." : "No comments yet. Select a passage in the manuscript and choose “＋ Comment”." }));
+    list.forEach(({ item, spot }) => {
+      commentsPane.append(el("div", { class: "comment-row" + (item.resolved ? " resolved" : "") + (spot ? "" : " orphaned") }, [
+        el("blockquote", { class: "comment-quote", text: item.quote.length > 160 ? item.quote.slice(0, 157) + "…" : item.quote }),
+        el("p", { class: "comment-text", text: item.text }),
+        el("div", { class: "comment-meta" }, [
+          el("span", { text: (spot ? "" : "Passage no longer found · ") + new Date(item.created_at || Date.now()).toLocaleDateString(undefined, { dateStyle: "medium" }) }),
+          el("span", { class: "comment-actions" }, [
+            spot ? el("button", { type: "button", class: "issue-action", text: "Show", onclick: () => { closeModal(notesModal.backdrop); jumpToOffsets(spot.start, spot.end); } }) : null,
+            el("button", { type: "button", class: "issue-action", text: item.resolved ? "Reopen" : "Resolve", onclick: () => { item.resolved = !item.resolved; scheduleNotesSave(); paintComments(); renderNotes(); } }),
+            el("button", { type: "button", class: "issue-action", text: "Delete", onclick: () => { notes.comments = notes.comments.filter((other) => other !== item); scheduleNotesSave(); paintComments(); renderNotes(); } }),
+          ]),
+        ]),
+      ]));
+    });
+    if (resolvedCount) commentsPane.append(el("button", { type: "button", class: "link-button", id: "toggleResolved", text: showResolved ? "Hide resolved" : "Show " + resolvedCount + " resolved", onclick: () => { showResolved = !showResolved; renderNotes(); } }));
+  }
+  function openNotes(which) {
+    renderNotes();
+    notesStatus.textContent = notes.pending ? "Saving…" : "";
+    openModal(notesModal.backdrop);
+    $(which === "notebook" ? "notebookTab" : "commentsTab").click();
+  }
+  notesButton.addEventListener("click", () => openNotes());
+  window.mmNotes = { open: openNotes, addFromSelection: addCommentFromSelection, state: () => notes, locate: locateComment };
+  T.addShortcut(T.mod + " + Alt + M", "Comment on the selected passage");
+
   // --------------------------------------------------- chapter reordering
   // Top-level chapters in Contents can be dragged into a new order, or moved
   // with Alt+Shift+↑/↓ while focused. One undo restores the old order.
@@ -719,6 +906,9 @@
       { label: "Find in manuscript", hint: T.mod + "+F", run: () => T.openFindBar("") },
       { label: "Find and replace", hint: T.mod + "+H", run: () => T.openFindBar("", { replace: true }) },
       { label: "Synonyms for the selected word", hint: "", run: synonymsForSelection, keepSelection: true },
+      { label: "Comment on the selected passage", hint: T.mod + "+Alt+M", run: addCommentFromSelection, keepSelection: true },
+      { label: "Open comments", run: () => openNotes("comments") },
+      { label: "Open project notebook", run: () => openNotes("notebook") },
       { label: "Rewrite: change tense or point of view", run: click("rewriteToolButton") },
       { label: "Manuscript insights", run: () => T.showInsights() },
       { label: "Snapshots and history", run: () => T.openHistory() },
@@ -820,6 +1010,11 @@
   window.mmPalette = { open: openPalette, close: closePalette, commands };
 
   document.addEventListener("keydown", (event) => {
+    if (primaryKey(event) && event.altKey && (event.key.toLowerCase() === "m" || event.code === "KeyM")) {
+      event.preventDefault();
+      addCommentFromSelection();
+      return;
+    }
     if (primaryKey(event) && !event.altKey && (event.key.toLowerCase() === "k" || (event.shiftKey && event.key.toLowerCase() === "p"))) {
       event.preventDefault();
       if (palette.classList.contains("open")) closePalette(); else openPalette();
@@ -834,6 +1029,8 @@
   }, true);
   T.addShortcut(T.mod + " + K", "Command palette");
   T.addShortcut("Select a word", "Show synonyms");
+
+  if (typeof activeProjectId !== "undefined" && activeProjectId) loadNotes();
 
   // Apply saved view preferences.
   document.body.classList.toggle("typewriter-mode", Boolean(viewState.typewriter));

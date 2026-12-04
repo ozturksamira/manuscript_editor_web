@@ -294,6 +294,28 @@ async function ensureSnapshotTable(env) {
 function countWords(text) {
   return (String(text || "").match(/[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?/g) || []).length;
 }
+let notesTableReady = false;
+async function ensureNotesTable(env) {
+  if (notesTableReady) return;
+  await run(env, "CREATE TABLE IF NOT EXISTS project_notes (project_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, data TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
+  notesTableReady = true;
+}
+// Comments anchored to passages, plus a free-form notebook, per project.
+function cleanNotes(input) {
+  const source = input && typeof input === "object" ? input : {};
+  const text = (value, max) => String(value == null ? "" : value).slice(0, max);
+  const comments = (Array.isArray(source.comments) ? source.comments : []).slice(0, 500).map((item) => ({
+    id: text(item && item.id, 40),
+    quote: text(item && item.quote, 500),
+    prefix: text(item && item.prefix, 64),
+    suffix: text(item && item.suffix, 64),
+    text: text(item && item.text, 2000),
+    created_at: text(item && item.created_at, 40),
+    resolved: Boolean(item && item.resolved),
+  })).filter((item) => item.id && item.quote);
+  return { comments, notebook: text(source.notebook, 100000) };
+}
+
 function snapshotPayload(row, includeContent = false) {
   const payload = { id: row.id, label: row.label, word_count: Number(row.word_count || 0), created_at: row.created_at };
   if (includeContent) payload.content = row.content || "";
@@ -301,7 +323,7 @@ function snapshotPayload(row, includeContent = false) {
 }
 
 function badMethod(message = "Method not allowed.") {
-  return json({ error: message }, 405, { Allow: "GET, POST, DELETE" });
+  return json({ error: message }, 405, { Allow: "GET, POST, PUT, DELETE" });
 }
 
 async function handleApi(request, env) {
@@ -471,6 +493,28 @@ async function handleApi(request, env) {
     return json({ status: "success" });
   }
 
+  const notesMatch = path.match(/^\/api\/projects\/(\d+)\/notes$/);
+  if (notesMatch) {
+    const projectId = Number(notesMatch[1]);
+    const project = await first(env, "SELECT id FROM projects WHERE id = ? AND user_id = ? LIMIT 1", projectId, user.id);
+    if (!project) return json({ error: "Project not found." }, 404);
+    await ensureNotesTable(env);
+    if (request.method === "GET") {
+      const row = await first(env, "SELECT data, updated_at FROM project_notes WHERE project_id = ? AND user_id = ? LIMIT 1", projectId, user.id);
+      let data = {};
+      try { data = JSON.parse((row && row.data) || "{}"); } catch {}
+      return json({ notes: cleanNotes(data), updated_at: row ? row.updated_at : null });
+    }
+    if (request.method === "POST" || request.method === "PUT") {
+      const body = await request.json().catch(() => ({}));
+      const notes = cleanNotes(body.notes);
+      const now = new Date().toISOString();
+      await run(env, "INSERT INTO project_notes (project_id, user_id, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(project_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at", projectId, user.id, JSON.stringify(notes), now);
+      return json({ status: "saved", updated_at: now, notes });
+    }
+    return badMethod();
+  }
+
   const snapshotMatch = path.match(/^\/api\/projects\/(\d+)\/snapshots(?:\/(\d+))?$/);
   if (snapshotMatch) {
     const projectId = Number(snapshotMatch[1]);
@@ -543,6 +587,7 @@ async function handleApi(request, env) {
     const project = await first(env, "SELECT id FROM projects WHERE id = ? AND user_id = ? LIMIT 1", projectId, user.id);
     if (!project) return json({ error: "Project not found." }, 404);
     await run(env, "DELETE FROM snapshots WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
+    await run(env, "DELETE FROM project_notes WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
     await run(env, "DELETE FROM projects WHERE id = ? AND user_id = ?", projectId, user.id);
     return json({ status: "success" });
   }
@@ -601,6 +646,7 @@ async function handleApi(request, env) {
     const record = await first(env, "SELECT password_hash FROM users WHERE id = ? LIMIT 1", user.id);
     if (!record || !(await verifyPassword(password, record.password_hash))) return json({ error: "Your password is incorrect." }, 401);
     await run(env, "DELETE FROM snapshots WHERE user_id = ?", user.id).catch(() => {});
+    await run(env, "DELETE FROM project_notes WHERE user_id = ?", user.id).catch(() => {});
     await run(env, "DELETE FROM projects WHERE user_id = ?", user.id);
     await run(env, "DELETE FROM users WHERE id = ?", user.id);
     return json({ status: "deleted" }, 200, { "Set-Cookie": cookieHeader("", 0) });

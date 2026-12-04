@@ -139,6 +139,7 @@ class Project(Base):
 
     user = relationship("User", back_populates="projects")
     snapshots = relationship("Snapshot", cascade="all, delete-orphan", passive_deletes=True)
+    notes = relationship("ProjectNotes", cascade="all, delete-orphan", passive_deletes=True)
 
 
 class Snapshot(Base):
@@ -156,6 +157,41 @@ class Snapshot(Base):
 
 
 MAX_SNAPSHOTS_PER_PROJECT = 30
+
+
+class ProjectNotes(Base):
+    """Comments anchored to passages, plus a free-form notebook, per project."""
+
+    __tablename__ = "project_notes"
+
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    data = Column(Text, nullable=False, default="{}")
+    updated_at = Column(DateTime, nullable=False, default=lambda: datetime.utcnow())
+
+
+def clean_notes(source):
+    """Mirror of cleanNotes in src/index.js: keep only known, bounded fields."""
+    source = source if isinstance(source, dict) else {}
+
+    def text(value, limit):
+        return ("" if value is None else str(value))[:limit]
+
+    comments = []
+    for item in (source.get("comments") if isinstance(source.get("comments"), list) else [])[:500]:
+        item = item if isinstance(item, dict) else {}
+        comment = {
+            "id": text(item.get("id"), 40),
+            "quote": text(item.get("quote"), 500),
+            "prefix": text(item.get("prefix"), 64),
+            "suffix": text(item.get("suffix"), 64),
+            "text": text(item.get("text"), 2000),
+            "created_at": text(item.get("created_at"), 40),
+            "resolved": bool(item.get("resolved")),
+        }
+        if comment["id"] and comment["quote"]:
+            comments.append(comment)
+    return {"comments": comments, "notebook": text(source.get("notebook"), 100000)}
 
 
 ALLOWED_HTML_TAGS = {
@@ -1427,6 +1463,35 @@ def project_snapshots(project_id):
             db.delete(extra)
         db.commit()
         return jsonify({"snapshot": snapshot_payload(snapshot)}), 201
+    finally:
+        db.close()
+
+
+@app.route("/api/projects/<int:project_id>/notes", methods=["GET", "POST", "PUT"])
+@api_login_required
+def project_notes(project_id):
+    user = current_user()
+    db = get_db()
+    try:
+        project = project_for_user(db, project_id, user.id)
+        if not project:
+            return jsonify({"error": "Project not found."}), 404
+        row = db.get(ProjectNotes, project.id)
+        if request.method == "GET":
+            try:
+                data = json.loads(row.data) if row else {}
+            except ValueError:
+                data = {}
+            updated = row.updated_at.isoformat() + "Z" if row and row.updated_at else None
+            return jsonify({"notes": clean_notes(data), "updated_at": updated})
+        notes = clean_notes((request.get_json(silent=True) or {}).get("notes"))
+        if row is None:
+            row = ProjectNotes(project_id=project.id, user_id=user.id)
+            db.add(row)
+        row.data = json.dumps(notes, ensure_ascii=False)
+        row.updated_at = datetime.utcnow()
+        db.commit()
+        return jsonify({"status": "saved", "updated_at": row.updated_at.isoformat() + "Z", "notes": notes})
     finally:
         db.close()
 
