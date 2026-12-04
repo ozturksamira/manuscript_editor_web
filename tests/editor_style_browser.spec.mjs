@@ -110,6 +110,92 @@ try {
   await page.waitForFunction(() => !document.getElementById("richEditor").textContent.includes("A brand new ending."));
   await page.keyboard.press("Escape");
 
+  // Command palette: open with Ctrl+K, filter, run a command.
+  await page.locator("#richEditor h1").first().click();
+  await page.keyboard.press("Control+k");
+  await page.locator("#paletteBackdrop.open").waitFor();
+  await page.keyboard.type("go chapter two");
+  if (!(await page.locator(".palette-item.active").innerText()).includes("Chapter Two")) fail("Palette should rank the chapter first");
+  if (shots) await page.locator(".palette").screenshot({ path: shots + "/12-palette.png" });
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector(".mm-section-active").textContent.includes("Chapter Two"));
+  if (await page.locator("#paletteBackdrop.open").count()) fail("Palette should close after running a command");
+
+  // Insights: writing streak grid and the focus trap inside the dialog.
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("insights");
+  await page.keyboard.press("Enter");
+  await page.locator("#insightsBackdrop.open").waitFor();
+  if (await page.locator("#activityGrid .activity-cell").count() !== 84) fail("Streak grid should show 12 weeks");
+  for (let i = 0; i < 25; i += 1) await page.keyboard.press("Tab");
+  if (!await page.evaluate(() => document.getElementById("insightsBackdrop").contains(document.activeElement))) fail("Tab should stay inside the open dialog");
+  await page.keyboard.press("Shift+Tab");
+  if (!await page.evaluate(() => document.getElementById("insightsBackdrop").contains(document.activeElement))) fail("Shift+Tab should stay inside the open dialog");
+  await page.keyboard.press("Escape");
+  await page.locator("#insightsBackdrop.open").waitFor({ state: "detached" });
+
+  // Synonym bubble on a selected word, replacing it in place.
+  await page.locator(".outline-item", { hasText: "Chapter One" }).click();
+  await page.evaluate(() => {
+    const walker = document.createTreeWalker(document.querySelector(".mm-section-active"), NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const at = node.nodeValue.indexOf("looked");
+      if (at >= 0) {
+        const range = document.createRange();
+        range.setStart(node, at); range.setEnd(node, at + 6);
+        document.getElementById("richEditor").focus();
+        const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
+        return;
+      }
+    }
+  });
+  await page.locator("#synonymBubble:not([hidden])").waitFor();
+  if (shots) await page.screenshot({ path: shots + "/13-synonym-bubble.png" });
+  await page.locator("#synonymBubble .bubble-chip", { hasText: "peered" }).click();
+  await page.waitForFunction(() => document.getElementById("richEditor").textContent.includes("She peered at the door."));
+
+  // View menu: lenses paint highlights, typewriter mode adds its class.
+  await page.locator("#viewToolButton").click();
+  await page.locator("#view-dialogue").check();
+  await page.locator("#view-typewriter").check();
+  await page.waitForFunction(() => CSS.highlights.get("mm-dialogue") && CSS.highlights.get("mm-dialogue").size >= 2);
+  if (!await page.evaluate(() => document.body.classList.contains("typewriter-mode"))) fail("Typewriter mode should be on");
+  if (!JSON.parse(await page.evaluate(() => localStorage.getItem("mm.view"))).dialogue) fail("View settings should persist");
+  await page.locator("#view-dialogue").uncheck();
+  await page.locator("#view-typewriter").uncheck();
+  if (await page.evaluate(() => CSS.highlights.has("mm-dialogue"))) fail("Dialogue highlight should clear");
+  await page.keyboard.press("Escape");
+
+  // Read aloud shows its control bar (when the browser can speak).
+  if (await page.evaluate(() => "speechSynthesis" in window)) {
+    // Headless browsers may have no voices; then reading stops with a message.
+    const started = await page.evaluate(() => { window.mmReader.start(); return !document.getElementById("readerBar").hidden; });
+    if (!started) fail("Reader bar should show when reading starts");
+    await sleep(300);
+    if (await page.locator("#readerBar").isVisible()) {
+      await page.locator("#readerStop").click();
+      if (!await page.locator("#readerBar").isHidden()) fail("Reader bar should hide after stopping");
+    } else if (!(await page.locator("#toast").innerText()).includes("Read aloud")) fail("A failed reading should explain itself");
+  }
+
+  // Writing sprint: start, write, finish early, see the result and history.
+  await page.locator("#sprintToolButton").click();
+  await page.locator("#sprintTarget").fill("3");
+  await page.locator(".sprint-duration[data-minutes=\"5\"]").click();
+  await page.locator("#sprintChip:not([hidden])").waitFor();
+  await page.locator(".mm-section-active p").last().click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Four more words here.");
+  await page.waitForFunction(() => document.getElementById("sprintWords").textContent.startsWith("+4"));
+  await page.evaluate(() => window.mmSprint.finish(true));
+  await page.locator("#sprintResultBackdrop.open").waitFor();
+  if ((await page.locator(".sprint-big").innerText()) !== "4") fail("Sprint should count four words");
+  if (!(await page.locator("#sprintResultBackdrop").innerText()).includes("You hit your target")) fail("Sprint target message missing");
+  if (shots) await page.locator("#sprintResultBackdrop .tool-modal").screenshot({ path: shots + "/14-sprint.png" });
+  await page.locator("#sprintDone").click();
+  if (!await page.locator("#sprintChip").isHidden()) fail("Sprint chip should hide after the sprint");
+
   if (errors.length) fail("Page errors: " + errors.join(" | "));
   await browser.close();
   console.log("Editor style browser tests passed.");

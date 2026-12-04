@@ -526,7 +526,8 @@
   const insightsGrid = el("div", { class: "insight-grid", id: "insightsGrid" });
   const insightsChapters = el("div", { class: "insight-chapters", id: "insightsChapters" });
   const insightsRhythm = el("div", { class: "insight-rhythm", id: "insightsRhythm" });
-  insights.body.append(insightsGrid, el("h3", { class: "tool-subhead", text: "Sentence rhythm" }), insightsRhythm, el("h3", { class: "tool-subhead", text: "Chapters" }), insightsChapters);
+  const insightsExtra = el("div", { class: "insight-extra", id: "insightsExtra" });
+  insights.body.append(insightsGrid, el("h3", { class: "tool-subhead", text: "Sentence rhythm" }), insightsRhythm, el("h3", { class: "tool-subhead", text: "Chapters" }), insightsChapters, insightsExtra);
   function stat(label, value, note) {
     return el("div", { class: "insight-stat" }, [el("div", { class: "insight-value", text: value }), el("div", { class: "insight-label", text: label }), note ? el("div", { class: "insight-note", text: note }) : null]);
   }
@@ -582,7 +583,15 @@
       ]));
     });
   }
-  utilityButtons.insights.addEventListener("click", () => { renderInsights(); openModal(insights.backdrop); });
+  function showInsights() {
+    renderInsights();
+    insightsExtra.replaceChildren();
+    for (const hook of window.mmInsightsHooks || []) {
+      try { hook(insightsExtra); } catch (error) { console.error(error); }
+    }
+    openModal(insights.backdrop);
+  }
+  utilityButtons.insights.addEventListener("click", showInsights);
 
   // ------------------------------------------------------------- history
   // Snapshots are kept in this browser straight away and copied to the
@@ -995,4 +1004,16 @@
       openModal(shortcuts.backdrop);
     }
   });
+  window.mmTools = {
+    el, createModal, openModal, closeModal, openModals, sections, activeSectionIndex, notifyEdited,
+    utility, utilityButtons, openFindBar, closeFindBar, setFocusMode, setTheme, showInsights,
+    openHistory: () => utilityButtons.history.click(),
+    openShortcuts: () => openModal(shortcuts.backdrop),
+    addShortcut: (keys, label) => {
+      const list = shortcuts.body.querySelector(".shortcut-list");
+      list.append(el("dt", {}, keys.split(" / ").map((part, i) => [i ? " / " : null, el("kbd", { text: part })]).flat()), el("dd", { text: label }));
+    },
+    currentWords,
+    mod,
+  };
 })();
