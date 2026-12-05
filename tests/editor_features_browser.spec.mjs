@@ -130,7 +130,15 @@ try {
   await page.locator("#insightsToolButton").click();
   await page.locator(".insight-stat").first().waitFor();
   if (await page.locator(".chapter-row").count() !== 3) fail("Insights should list every section");
+  // Pacing: switch the chapter chart to dialogue share and sentence length.
+  await page.locator('.pacing-option[data-metric="dialogue"]').click();
+  if (await page.locator('.pacing-option[data-metric="dialogue"]').getAttribute("aria-pressed") !== "true") fail("Dialogue metric should be selected");
+  if (!(await page.locator(".chapter-row .rhythm-count").allInnerTexts()).every((value) => /^\d+%$/.test(value))) fail("Dialogue shares should be percentages");
+  await page.locator('.pacing-option[data-metric="sentence"]').click();
+  if (!(await page.locator(".chapter-row .rhythm-count").allInnerTexts()).every((value) => /^[\d.]+ w$/.test(value))) fail("Sentence lengths should be shown");
+  if (await page.locator(".chapter-row").count() !== 3) fail("Switching metric should keep every section");
   if (shots) await page.screenshot({ path: shots + "/06-insights.png" });
+  await page.locator('.pacing-option[data-metric="words"]').click();
   await page.keyboard.press("Escape");
 
   // Word goal, focus mode and night theme.

@@ -1977,7 +1977,7 @@ def export_project(project_id, fmt):
         if fmt == "epub":
             modified = project.updated_at.replace(tzinfo=timezone.utc) if project.updated_at else None
             return send_file(
-                html_to_epub(project.content, project.title, seed=f"project-{project.id}", modified=modified),
+                html_to_epub(project.content, project.title, seed=f"project-{project.id}", modified=modified, author=(request.args.get("author") or "").strip()[:120]),
                 mimetype="application/epub+zip",
                 as_attachment=True,
                 download_name=f"{safe_title}.epub",

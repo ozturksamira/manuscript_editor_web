@@ -658,7 +658,7 @@ async function handleApi(request, env) {
     }
     if (format === "epub") {
       const modified = new Date(project.updated_at || Date.now());
-      return new Response(buildEpub(project.content || "", project.title, { seed: "project-" + project.id, modified: isNaN(modified) ? new Date() : modified }), {
+      return new Response(buildEpub(project.content || "", project.title, { seed: "project-" + project.id, modified: isNaN(modified) ? new Date() : modified, author: String(url.searchParams.get("author") || "").trim().slice(0, 120) }), {
         headers: { "Content-Type": "application/epub+zip", "Content-Disposition": disposition("epub") },
       });
     }

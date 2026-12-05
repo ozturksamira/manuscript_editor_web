@@ -196,6 +196,8 @@ assert.equal(submission.status, 200);
 assert.match(submission.headers.get("Content-Disposition"), /Chapter_One\.submission\.pdf/);
 const submissionBytes = new Uint8Array(await submission.arrayBuffer());
 if (outputDir) writeFileSync(join(outputDir, "submission.pdf"), submissionBytes);
+const authoredEpub = new Uint8Array(await (await call(`/api/projects/${project.id}/export/epub?author=Jane%20Writer`)).arrayBuffer());
+assert.ok(new TextDecoder().decode(authoredEpub).includes("<dc:creator>Jane Writer</dc:creator>"), "EPUB should name the author");
 const submissionDocx = await call(`/api/projects/${project.id}/export/docx?style=submission&author=Jane%20Writer`);
 assert.equal(submissionDocx.status, 200);
 assert.match(submissionDocx.headers.get("Content-Disposition"), /Chapter_One\.submission\.docx/);

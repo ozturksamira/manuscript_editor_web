@@ -273,6 +273,7 @@ body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.them
 .outline-item[data-status]::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;vertical-align:middle;background:#e0b46a}.outline-item[data-status="revising"]::before{background:#6f9bd1}.outline-item[data-status="done"]::before{background:#5fae63}
 @media(max-width:560px){.snapshot-row{flex-wrap:wrap}.snapshot-row>div:first-child{flex:1 1 100%}}
 .cast-modal{width:min(680px,100%)}.cast-add{display:flex;gap:8px;margin-bottom:8px}.cast-add-input{flex:1;margin:0}.cast-summary{margin:4px 0 10px}.cast-list{display:grid;gap:10px;max-height:58vh;overflow:auto;padding-right:2px}.cast-card{border:1px solid var(--line);border-radius:14px;padding:11px 13px;background:var(--pearl)}.cast-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}.cast-name{font:600 1.05rem "Playfair Display",Georgia,serif;color:var(--burgundy)}.cast-meta{font:12px system-ui,sans-serif;color:var(--umber)}.cast-strip{display:flex;gap:2px;margin:8px 0}.cast-cell{flex:1;min-width:3px;max-width:26px;height:9px;border:0;padding:0;border-radius:2px;background:var(--platinum);cursor:pointer}.cast-cell.on{background:var(--umber)}.cast-cell:hover{outline:2px solid rgba(123,92,75,.35)}.cast-note{width:100%;box-sizing:border-box;resize:vertical;border:1px solid var(--line);border-radius:10px;background:#fff;color:#2b211b;font:13px/1.5 Alice,Georgia,serif;padding:7px 9px;margin:2px 0 6px}.cast-actions,.cast-footer{display:flex;gap:6px;flex-wrap:wrap}.cast-footer{margin-top:10px}.cast-button{border:1px solid var(--line);background:var(--pearl);color:var(--burgundy);border-radius:999px;padding:5px 11px;font:700 11px system-ui,sans-serif;cursor:pointer}.cast-button:hover{background:var(--platinum)}.cast-button.primary{background:var(--umber);border-color:var(--umber);color:var(--pearl)}body.theme-night .cast-card{background:#241e1a}body.theme-night .cast-name{color:#efe3d6}body.theme-night .cast-meta{color:#cbb9aa}body.theme-night .cast-note{background:#1d1815;color:#efe3d6}body.theme-night .cast-button{background:#2a231f;color:#efe3d6}body.theme-night .cast-cell{background:#3a302a}body.theme-night .cast-cell.on{background:#c9a27e}
+.pacing-switch{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--pearl);margin:2px 0 6px}.pacing-option{border:0;background:transparent;color:var(--umber);border-radius:999px;padding:5px 12px;font:700 11px system-ui,sans-serif;cursor:pointer}.pacing-option.active{background:var(--umber);color:var(--pearl)}.pacing-note{margin:0 0 8px}.chapter-row.outlier .rhythm-bar{background:#b5654a}.chapter-row.outlier .rhythm-count{color:#8f3329;font-weight:700}body.theme-night .pacing-switch{background:#2a231f}body.theme-night .pacing-option{color:#cbb9aa}body.theme-night .pacing-option.active{background:#c9a27e;color:#1d1815}
 </style>
 </head>
 <body>
@@ -430,7 +431,7 @@ body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.them
       <button class="export-option" type="button" id="exportSubmission" onclick="exportProjectFile('submission')">Submission PDF<span>Standard manuscript format for agents and editors</span></button>
       <button class="export-option" type="button" id="exportSubmissionDocx" onclick="exportProjectFile('submission-docx')">Submission DOCX<span>The same format as Word, for agents who ask for .docx</span></button>
     </div>
-    <label class="export-author">Author name for the submission title page and header<input class="settings-field" id="exportAuthor" type="text" maxlength="120" autocomplete="name" placeholder="e.g. Jane Writer"></label>
+    <label class="export-author">Author name for e-books and submission files<input class="settings-field" id="exportAuthor" type="text" maxlength="120" autocomplete="name" placeholder="e.g. Jane Writer"></label>
     <button class="export-cancel" type="button" onclick="closeExportProject()">Cancel</button>
   </section>
 </div>
@@ -1945,6 +1946,12 @@ async function exportProjectFile(format){
   saveStatus.textContent='Preparing '+allowed[format]+' export…';
   try{
     let exportUrl='/api/projects/'+activeProjectId+'/export/'+fileFormat;
+    if(format==='epub'){
+      let author='';try{author=localStorage.getItem('mm.author')||''}catch(error){}
+      const typed=document.getElementById('exportAuthor').value.trim();
+      if(typed){author=typed;try{localStorage.setItem('mm.author',typed)}catch(error){}}
+      if(author)exportUrl+='?author='+encodeURIComponent(author);
+    }
     if(isSubmission){
       const author=document.getElementById('exportAuthor').value.trim();
       try{localStorage.setItem('mm.author',author)}catch(error){}

@@ -597,16 +597,40 @@
       insightsChapters.append(el("p", { class: "tool-note", text: "Add H1 headings to split your manuscript into chapters." }));
       return;
     }
-    const chapterCounts = list.map((section, index) => ({ index, title: section.firstElementChild && /^H[1-6]$/.test(section.firstElementChild.tagName) ? sectionTitle(section, index) : "Opening", words: (buildTextIndex(section).text.match(/[A-Za-z](?:[A-Za-z'’-]*[A-Za-z])?/g) || []).length }));
-    const most = Math.max(1, ...chapterCounts.map((item) => item.words));
+    const chapterCounts = list.map((section, index) => {
+      const chapterText = buildTextIndex(section).text;
+      const stats = writing.manuscriptStats(chapterText);
+      return {
+        index,
+        title: section.firstElementChild && /^H[1-6]$/.test(section.firstElementChild.tagName) ? sectionTitle(section, index) : "Opening",
+        words: (chapterText.match(/[A-Za-z](?:[A-Za-z'’-]*[A-Za-z])?/g) || []).length,
+        dialogue: stats.words ? stats.dialogue_share : 0,
+        sentence: stats.words ? stats.avg_sentence_length : 0,
+      };
+    });
+    // Pacing: compare chapters by length, by how much is dialogue, or by
+    // average sentence length (short sentences read faster).
+    const metrics = {
+      words: { label: "Length", format: (item) => item.words.toLocaleString(), note: "Words per chapter." },
+      dialogue: { label: "Dialogue", format: (item) => item.dialogue + "%", note: "Share of each chapter's words inside quotes. Long runs with none can feel slow; all-talk chapters can feel thin." },
+      sentence: { label: "Sentence length", format: (item) => item.sentence + " w", note: "Average words per sentence. Shorter sentences quicken the pace; a chapter far above the rest may drag." },
+    };
+    const chosen = metrics[insightsMetric] ? insightsMetric : "words";
+    const switcher = el("div", { class: "pacing-switch", role: "group", "aria-label": "Compare chapters by" }, Object.entries(metrics).map(([key, metric]) =>
+      el("button", { type: "button", class: "pacing-option" + (key === chosen ? " active" : ""), "aria-pressed": String(key === chosen), "data-metric": key, text: metric.label, onclick: () => { insightsMetric = key; renderInsights(); insightsChapters.querySelector('.pacing-option[data-metric="' + key + '"]').focus(); } })));
+    insightsChapters.append(switcher, el("p", { class: "tool-note pacing-note", text: metrics[chosen].note }));
+    const most = Math.max(1, ...chapterCounts.map((item) => item[chosen]));
+    const average = chapterCounts.reduce((sum, item) => sum + item[chosen], 0) / chapterCounts.length;
     chapterCounts.forEach((item) => {
-      insightsChapters.append(el("button", { type: "button", class: "chapter-row", onclick: () => { closeModal(insights.backdrop); setMobilePane("writing"); setActiveSection(item.index, true); } }, [
+      const outlier = chapterCounts.length >= 3 && average > 0 && (item[chosen] > average * 1.6 || item[chosen] < average * 0.4);
+      insightsChapters.append(el("button", { type: "button", class: "chapter-row" + (outlier ? " outlier" : ""), title: outlier ? "Well above or below the other chapters" : "", onclick: () => { closeModal(insights.backdrop); setMobilePane("writing"); setActiveSection(item.index, true); } }, [
         el("span", { class: "chapter-title", text: item.title }),
-        el("span", { class: "rhythm-track" }, [el("span", { class: "rhythm-bar", style: "width:" + Math.round((item.words / most) * 100) + "%" })]),
-        el("span", { class: "rhythm-count", text: item.words.toLocaleString() }),
+        el("span", { class: "rhythm-track" }, [el("span", { class: "rhythm-bar", style: "width:" + Math.round((item[chosen] / most) * 100) + "%" })]),
+        el("span", { class: "rhythm-count", text: metrics[chosen].format(item) }),
       ]));
     });
   }
+  let insightsMetric = "words";
   function showInsights() {
     renderInsights();
     insightsExtra.replaceChildren();
