@@ -32,10 +32,15 @@ try {
   });
   await page.addInitScript(() => {
     const key = (offset) => { const d = new Date(); d.setDate(d.getDate() - offset); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+    localStorage.setItem("mm.place.3", JSON.stringify({ section: 1, title: "Chapter Two" }));
     localStorage.setItem("mm.activity.1", JSON.stringify({ [key(3)]: { start: 1000, last: 1600 }, [key(0)]: { start: 1600, last: 2000 }, [key(40)]: { start: 0, last: 900 } }));
   });
   await page.goto(`http://127.0.0.1:${port}/projects.html`, { waitUntil: "domcontentloaded" });
   await page.locator(".card").first().waitFor();
+
+  // Continue writing: the most recently edited project and its last chapter.
+  if (await page.locator("#continueTitle").innerText() !== "Night Train") fail("Continue card should show the latest project");
+  if (!(await page.locator("#continueMeta").innerText()).startsWith("Last in “Chapter Two” · edited")) fail("Continue card meta wrong: " + await page.locator("#continueMeta").innerText());
 
   const titles = async () => page.locator(".card h2").allInnerTexts();
   if ((await titles())[0] !== "Night Train") fail("Most recently edited project should come first");

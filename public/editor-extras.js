@@ -1426,7 +1426,7 @@ window.mmTidyHeadings = tidyHeadings;
     const section = sections.findIndex((node) => node.classList.contains("mm-section-active"));
     const previous = (() => { try { return JSON.parse(localStorage.getItem(key(activeProjectId)) || "null"); } catch { return null; } })() || {};
     const offset = caretOffset();
-    const place = { section: Math.max(0, section), scroll: Math.round(editor.scrollTop), offset: offset === null ? previous.offset ?? null : offset, at: Date.now() };
+    const place = { section: Math.max(0, section), title: sections[section] ? sectionTitle(sections[section], section) : "", scroll: Math.round(editor.scrollTop), offset: offset === null ? previous.offset ?? null : offset, at: Date.now() };
     try { localStorage.setItem(key(activeProjectId), JSON.stringify(place)); } catch {}
   }
   const later = () => { clearTimeout(timer); timer = setTimeout(remember, 600); };
