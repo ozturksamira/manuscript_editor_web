@@ -1119,7 +1119,41 @@
         ]),
       ]));
     });
+    if (allComments().length) commentsPane.append(el("button", { type: "button", class: "link-button", id: "commentsDownload", text: "Download all comments (.md)", onclick: () => downloadComments() }));
     if (resolvedCount) commentsPane.append(el("button", { type: "button", class: "link-button", id: "toggleResolved", text: showResolved ? "Hide resolved" : "Show " + resolvedCount + " resolved", onclick: () => { showResolved = !showResolved; renderNotes(); } }));
+  }
+  // Every comment, the writer's and readers', by chapter with its passage:
+  // for an editor, a critique partner or working through offline.
+  function commentsMarkdown() {
+    const index = buildTextIndex();
+    const spans = window.mmChapterSpans ? window.mmChapterSpans(index) : [];
+    const groups = new Map();
+    allComments().map((item) => ({ item, spot: locateComment(item, index) }))
+      .sort((a, b) => (a.spot ? a.spot.start : Infinity) - (b.spot ? b.spot.start : Infinity))
+      .forEach(({ item, spot }) => {
+        const chapter = spot ? spans.find((span) => spot.start >= span.start && spot.start < span.end) : null;
+        const key = chapter ? chapter.title : item.quote ? "Passages no longer in the text" : "Overall";
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(item);
+      });
+    const out = ["# " + (titleInput.value || "Untitled manuscript") + " — comments", ""];
+    for (const [title, items] of groups) {
+      out.push("## " + title, "");
+      for (const item of items) {
+        const who = item.reader ? "Reader" + (item.reader_name ? " (" + item.reader_name + ")" : "") : "Me";
+        if (item.quote) out.push("> " + item.quote.replace(/\n/g, "\n> "), "");
+        out.push("**" + who + "**" + (item.resolved ? " · resolved" : "") + ": " + String(item.text || "").trim().replace(/\n/g, "\n  "), "");
+      }
+    }
+    return out.join("\n").trim() + "\n";
+  }
+  function downloadComments() {
+    const blob = new Blob([commentsMarkdown()], { type: "text/markdown;charset=utf-8" });
+    const link = el("a", { href: URL.createObjectURL(blob), download: ((titleInput.value || "manuscript").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "manuscript") + "-comments.md" });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 2000);
   }
   function openNotes(which) {
     renderNotes();
@@ -1206,7 +1240,7 @@
     });
   }
   notesButton.addEventListener("click", () => openNotes());
-  window.mmNotes = { open: openNotes, addFromSelection: addCommentFromSelection, state: () => notes, locate: locateComment, cut: moveSelectionToCuts, openCount: notesCount, readerComments: () => readerComments, readerReactions: () => readerReactions, readerProgress: () => readerProgress, reloadReaderComments: loadReaderComments };
+  window.mmNotes = { open: openNotes, addFromSelection: addCommentFromSelection, state: () => notes, locate: locateComment, cut: moveSelectionToCuts, openCount: notesCount, readerComments: () => readerComments, readerReactions: () => readerReactions, readerProgress: () => readerProgress, commentsMarkdown, reloadReaderComments: loadReaderComments };
   T.addShortcut(T.mod + " + Alt + X", "Move the selected passage to Cuts");
   T.addShortcut(T.mod + " + Alt + M", "Comment on the selected passage");
 

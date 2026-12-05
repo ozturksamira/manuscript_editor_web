@@ -530,6 +530,10 @@ try {
   await page.evaluate(() => window.mmNotes.reloadReaderComments());
   await page.evaluate(() => window.mmNotes.open());
   await page.locator(".comment-row.overall .reader-tag", { hasText: "Reader · Priya · overall thoughts" }).waitFor({ timeout: 5000 }).catch(() => fail("Overall thoughts missing from Notes"));
+  const commentsDoc = await page.evaluate(() => window.mmNotes.commentsMarkdown());
+  for (const piece of ["# Harbour Lights — comments", "## Chapter One", "> The harbour was quiet.", "**Reader (Priya)** · resolved: I'd like more of the harbour here.", "## Overall", "**Reader (Priya)**: Loved the ending; the middle dragged a little."]) if (!commentsDoc.includes(piece)) fail("Comments document missing " + piece + ":\n" + commentsDoc);
+  const [commentsFile] = await Promise.all([page.waitForEvent("download"), page.locator("#commentsDownload").click()]);
+  if (commentsFile.suggestedFilename() !== "harbour-lights-comments.md") fail("Comments file name: " + commentsFile.suggestedFilename());
   await page.locator(".comment-row.overall button", { hasText: "Resolve" }).click();
   await page.keyboard.press("Escape");
   await page.evaluate(() => window.mmShare.open());
