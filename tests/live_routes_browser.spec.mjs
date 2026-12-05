@@ -185,11 +185,25 @@ try {
   await page.keyboard.press("Control+k");
   await page.locator("#paletteBackdrop.open").waitFor();
   await page.keyboard.press("Escape");
+  // Submission check: finds problems, jumps to them and fixes quotes in one go.
+  await page.evaluate(() => window.mmTools.setManuscriptHtml('<h1>Chapter One</h1><p>"Wait," she said. “Fine.” She met TK at the dock.</p><h1>Chapter Three</h1><p>' + "Words here. ".repeat(30) + "</p>"));
+  await page.locator("#projectMenuButton").click();
+  await page.locator('#projectMenu [data-action="readiness"]').click();
+  await page.locator("#readinessBackdrop.open").waitFor();
+  const failing = await page.locator(".readiness-item.warn").evaluateAll((items) => items.map((item) => item.dataset.check).join(","));
+  if (failing !== "placeholders,empty,numbering,quotes") fail("Submission check found: " + failing);
+  await page.locator('.readiness-item[data-check="quotes"] button', { hasText: "Make all quotes curly" }).click();
+  await page.waitForFunction(() => !document.querySelector('.readiness-item[data-check="quotes"].warn'), null, { timeout: 3000 }).catch(() => fail("Quote fix did not clear the check"));
+  if (!(await page.evaluate(() => editor.textContent)).includes("“Wait,” she said.")) fail("Quotes were not made curly: " + await page.evaluate(() => editor.textContent));
+  await page.locator('.readiness-item[data-check="placeholders"] button', { hasText: "Show" }).click();
+  await page.waitForFunction(() => Array.from(CSS.highlights.values()).some((highlight) => Array.from(highlight).some((range) => range.toString() === "TK")), null, { timeout: 3000 }).catch(() => fail("Show should highlight the placeholder"));
+  await page.locator("#undoToast .undo-button").click().catch(() => {});
+
   // Project menu: duplicate, then delete the copy.
   const projectCount = await page.locator("#projectSelect option").count();
   await page.locator("#projectMenuButton").click();
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press("ArrowDown");
+  if (await page.evaluate(() => document.activeElement.dataset.action) !== "duplicate") fail("Arrow keys should move through the project menu");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => /\(copy\)$/.test(document.getElementById("titleInput").value), null, { timeout: 5000 }).catch(() => fail("Duplicate from the project menu failed"));
   if (await page.locator("#projectSelect option").count() !== projectCount + 1) fail("Duplicate should add a project: " + (await page.locator("#projectSelect option").allInnerTexts()).join("|"));

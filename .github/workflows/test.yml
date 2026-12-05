@@ -69,6 +69,7 @@ jobs:
           node --check public/editor-extras.js
           node --check public/theme.js
           node --check public/importer.js
+          node --check public/readiness.js
       - name: Run Cloudflare analysis tests
         run: node tests/test_analysis.js 2>&1
       - name: Run writing tools tests
@@ -76,5 +77,6 @@ jobs:
           node tests/test_writing_tools.js
           node tests/test_style_check.js
           node tests/test_importer.mjs
+          node tests/test_readiness.mjs
       - name: Run Cloudflare Worker API tests
         run: node --no-warnings tests/worker_api.mjs

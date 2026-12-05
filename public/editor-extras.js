@@ -983,6 +983,7 @@
       { label: "Open project notebook", run: () => openNotes("notebook") },
       { label: "Rewrite: change tense or point of view", run: click("rewriteToolButton") },
       { label: "Manuscript insights", run: () => T.showInsights() },
+      { label: "Submission check: is the manuscript ready to send?", run: () => window.mmReadiness.open() },
       { label: "Insert scene break (* * *)", run: () => { editor.focus(); insertRule(); } },
       { label: "Watch words: flag words you overuse", run: () => window.openWatchWords() },
       { label: "Tidy headings: turn sentences marked as headings back into text", run: () => tidyHeadings() },
@@ -1458,4 +1459,97 @@ window.mmTidyHeadings = tidyHeadings;
       }
     });
   });
+})();
+
+// Submission check: what to tidy before the manuscript goes out (placeholders,
+// stub chapters, chapter numbering, quote style, dashes, spacing, comments,
+// title). Each item can jump to the first problem, and quote, dash and
+// spacing problems can be fixed across the whole manuscript in one go.
+(function submissionCheck() {
+  const T = window.mmTools;
+  const { el, createModal, openModal } = T;
+  const modal = createModal("readiness", "Submission check", "A last look before your manuscript goes to an agent, editor or beta reader.");
+  modal.modal.classList.add("readiness-modal");
+  const score = el("div", { class: "readiness-score", id: "readinessScore", "aria-live": "polite" });
+  const list = el("ul", { class: "readiness-list", id: "readinessList" });
+  modal.body.append(score, list);
+  let readiness = null;
+  const load = async () => readiness || (readiness = await import("/readiness.js"));
+
+  function chapterSpans(index) {
+    const sections = Array.from(editor.querySelectorAll(":scope > .mm-section"));
+    const starts = sections.map((section) => {
+      const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        const entry = index.nodes.find((item) => item.node === node);
+        if (entry) return entry.start;
+      }
+      return null;
+    });
+    const spans = [];
+    sections.forEach((section, i) => {
+      const first = section.firstElementChild;
+      if (!first || !/^H[1-6]$/.test(first.tagName) || starts[i] === null) return;
+      const next = starts.slice(i + 1).find((value) => value !== null);
+      spans.push({ title: first.textContent.trim(), start: starts[i], end: next === undefined ? index.text.length : next });
+    });
+    return spans;
+  }
+
+  // Rewrite every text node with a function, as one undoable bulk change.
+  function fixEverywhere(label, transform) {
+    return T.runBulkChange(label, () => {
+      let changed = 0;
+      let previousText = "";
+      let previousBlock = null;
+      const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        // Context runs within a paragraph, never across a paragraph break.
+        const block = node.parentElement && node.parentElement.closest("p,h1,h2,h3,h4,h5,h6,li,blockquote");
+        if (block !== previousBlock) { previousText = ""; previousBlock = block; }
+        const before = node.nodeValue;
+        const after = transform(before, previousText.slice(-1));
+        if (after !== before) { node.nodeValue = after; changed += 1; }
+        previousText = node.nodeValue || previousText;
+      }
+      return changed;
+    });
+  }
+
+  async function render() {
+    const lib = await load();
+    const index = buildTextIndex();
+    const comments = window.mmNotes ? window.mmNotes.state().comments.filter((item) => !item.resolved).length : 0;
+    const report = lib.readinessReport({ title: titleInput.value, text: index.text, chapters: chapterSpans(index), openComments: comments });
+    score.replaceChildren(
+      el("strong", { text: report.passed + " of " + report.total }),
+      el("span", { text: report.passed === report.total ? " checks passed — ready to send." : " checks passed." }),
+    );
+    score.classList.toggle("all-good", report.passed === report.total);
+    list.replaceChildren(...report.checks.map((item) => {
+      const actions = [];
+      if (!item.ok && item.hits.length) {
+        actions.push(el("button", { type: "button", class: "readiness-action", text: item.hits.length > 1 ? "Show first" : "Show", onclick: () => { T.closeModal(modal.backdrop); setMobilePane("writing"); jumpToOffsets(item.hits[0].start, item.hits[0].end); } }));
+      }
+      const fixes = { curly: ["Make all quotes curly", (value, before) => lib.curlyQuotes(value, before)], dashes: ["Use em dashes", (value) => lib.fixDashes(value)], spacing: ["Fix spacing", (value) => lib.fixSpacing(value)] };
+      if (!item.ok && item.fix && fixes[item.fix]) {
+        const [label, transform] = fixes[item.fix];
+        actions.push(el("button", { type: "button", class: "readiness-action primary", text: label, onclick: () => { const count = fixEverywhere(label, transform); if (count) render(); } }));
+      }
+      if (!item.ok && item.action === "comments") actions.push(el("button", { type: "button", class: "readiness-action", text: "Open comments", onclick: () => { T.closeModal(modal.backdrop); window.mmNotes.open("comments"); } }));
+      if (!item.ok && item.id === "title") actions.push(el("button", { type: "button", class: "readiness-action", text: "Rename", onclick: () => { T.closeModal(modal.backdrop); titleInput.focus(); titleInput.select(); } }));
+      return el("li", { class: "readiness-item " + (item.ok ? "ok" : "warn"), "data-check": item.id }, [
+        el("span", { class: "readiness-mark", "aria-hidden": "true", text: item.ok ? "✓" : "!" }),
+        el("div", { class: "readiness-text" }, [el("strong", { text: item.label }), el("p", { text: item.detail })]),
+        actions.length ? el("div", { class: "readiness-actions" }, actions) : null,
+      ]);
+    }));
+  }
+  async function openReadiness() {
+    await render();
+    openModal(modal.backdrop);
+  }
+  window.mmReadiness = { open: openReadiness };
 })();
