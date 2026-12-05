@@ -144,10 +144,14 @@ export function planHeadings(input) {
   return blocks;
 }
 
+// Scene-break lines: "* * *", "***", "#", "~ ~ ~", "- - -", "⁂", "• • •".
+export const SCENE_BREAK_RE = /^(?:(?:\*\s*){3,}|#|(?:~\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,}|⁂|(?:[•·]\s*){3,}|(?:o\s+){2}o)$/;
+
 export function blocksToHtml(blocks) {
   const html = blocks
-    .filter((block) => block.html ? clean(block.text) || /<br|<img/i.test(block.html) : clean(block.text))
+    .filter((block) => block.tag === "hr" || (block.html ? clean(block.text) || /<br|<img/i.test(block.html) : clean(block.text)))
     .map((block) => {
+      if (block.tag === "hr" || (!/^h/.test(block.tag) && SCENE_BREAK_RE.test(clean(block.text)))) return "<hr>";
       const tag = /^h[1-6]$/.test(block.tag) ? block.tag : "p";
       const inner = /^h/.test(tag) ? escapeHtml(clean(block.text)) : (block.html != null ? block.html : escapeHtml(block.text));
       return `<${tag}>${inner}</${tag}>`;
@@ -310,6 +314,7 @@ export function htmlToBlocks(html, doc = globalThis.document) {
     for (const child of Array.from(node.children)) {
       const tag = child.tagName.toLowerCase();
       if (/^h[1-6]$/.test(tag)) { blocks.push({ tag, text: child.textContent, styled: true }); continue; }
+      if (tag === "hr") { blocks.push({ tag: "hr", text: "* * *" }); continue; }
       if (tag === "p") {
         const text = child.textContent;
         const strongText = Array.from(child.querySelectorAll("strong,b")).map((node) => node.textContent).join("");

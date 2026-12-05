@@ -106,6 +106,12 @@ try {
   const chapters = await page.evaluate(() => Array.from(editor.querySelectorAll(":scope > .mm-section")).map((section) => Array.from(section.children).map((node) => node.tagName + ":" + node.textContent).join("|")));
   if (chapters.join(" / ") !== "H1:Chapter One|P:Mara felt the cold wind. / H1:Chapter Two|P:The lantern swung over the harbour.") fail("Chapters built wrongly: " + chapters.join(" / "));
 
+  // Scene breaks go after the paragraph, with the caret in a new paragraph.
+  await page.locator('button[aria-label="Insert scene break"]').click();
+  await page.keyboard.type("Later that night.");
+  const withBreak = await page.evaluate(() => serializeEditorContent());
+  if (!withBreak.endsWith("<p>The lantern swung over the harbour.</p><hr><p>Later that night.</p>")) fail("Scene break inserted wrongly: " + withBreak);
+
   // Sections follow the chapter level: a lone title above H2 chapters, and
   // subheads inside chapters, never start sections of their own.
   const sectionHeads = async (html) => page.evaluate((value) => { window.mmTools.setManuscriptHtml(value); return Array.from(editor.querySelectorAll(":scope > .mm-section")).map((section) => section.firstElementChild.tagName + ":" + section.firstElementChild.textContent); }, html);

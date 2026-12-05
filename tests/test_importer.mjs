@@ -88,4 +88,6 @@ assert.equal(blocksToHtml([{ tag: "h1", text: "A <b>" }, { tag: "p", text: "x", 
 // Tidying headings in existing projects.
 for (const text of ["She looked at the sea and wondered whether he would ever come back to her.", "“Get out of here,” she said.", "He was not coming back, she knew it.", "1. Buy milk", "It was late and she was tired."]) assert.equal(headingLooksLikeProse(text), true, text);
 for (const text of ["Chapter One", "The Harbour", "Where the Light Falls", "What Happened?", "Epilogue: Ten Years Later", "Chapter 12: The Fall."]) assert.equal(headingLooksLikeProse(text), false, text);
+// Scene breaks become separators, never text or headings.
+assert.equal(textToHtml("Chapter One\n\nShe left.\n\n* * *\n\nHe stayed.\n\n#\n\nMorning.\n\n***\n\nNight."), "<h1>Chapter One</h1><p>She left.</p><hr><p>He stayed.</p><hr><p>Morning.</p><hr><p>Night.</p>");
 console.log("Importer tests passed.");

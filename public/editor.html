@@ -51,7 +51,7 @@ button,input,select{font:inherit}button{cursor:pointer}a{color:inherit}
 .editor.has-sections > .mm-section.mm-section-active{display:block}
 .editor.has-sections > .mm-section > :first-child{margin-top:0}
 .editor mark.issue-focus-highlight{background:rgba(244,181,196,.58);color:inherit;border-radius:3px;box-shadow:0 0 0 1px rgba(193,111,135,.12);padding:0 .04em}::highlight(mm-editor-issue){background:rgba(244,181,196,.58);color:inherit}
-.editor h1,.editor h2,.editor h3,.editor h4,.editor h5,.editor h6{font-family:"Playfair Display",Georgia,serif;color:var(--burgundy);line-height:1.2}.editor h1{font-size:2.2rem}.editor h2{font-size:1.8rem}.editor h3{font-size:1.45rem}.editor blockquote{margin:1.25em 0;padding-left:17px;border-left:3px solid var(--tuscany);color:var(--umber)}.editor hr{border:0;border-top:1px solid var(--tuscany);margin:2em 0}.editor ul,.editor ol{padding-left:1.6em}
+.editor h1,.editor h2,.editor h3,.editor h4,.editor h5,.editor h6{font-family:"Playfair Display",Georgia,serif;color:var(--burgundy);line-height:1.2}.editor h1{font-size:2.2rem}.editor h2{font-size:1.8rem}.editor h3{font-size:1.45rem}.editor blockquote{margin:1.25em 0;padding-left:17px;border-left:3px solid var(--tuscany);color:var(--umber)}.editor hr{border:0;margin:1.6em 0;height:1.4em;text-align:center;overflow:visible;cursor:default}.editor hr::after{content:"* * *";letter-spacing:.6em;color:var(--umber);font-size:.95em}.editor ul,.editor ol{padding-left:1.6em}
 .section-nav{display:none;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:9px 2px 0}
 .paper-wrap{position:relative}
 .words-tools{display:flex;align-items:center;gap:7px;padding:5px 2px 10px;position:sticky;top:0;z-index:2;background:rgba(239,232,226,.96)}
@@ -320,7 +320,7 @@ body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.them
           <button class="tool" type="button" onclick="formatBlock('h2')" title="Heading 2">H2</button>
           <button class="tool" type="button" onclick="formatBlock('h3')" title="Heading 3">H3</button>
           <button class="tool" type="button" onclick="formatBlock('blockquote')" title="Quote">“ ”</button>
-          <button class="tool" type="button" onclick="insertRule()" title="Separator">—</button>
+          <button class="tool" type="button" onclick="insertRule()" title="Scene break (* * *)" aria-label="Insert scene break">⁂</button>
           <button class="tool" type="button" onclick="format('removeFormat')" title="Clear formatting">Clear</button>
           <span class="analysis-status" id="analysisStatus">Ready</span>
         </div>
@@ -496,7 +496,29 @@ function showToast(message){toast.textContent=message;toast.classList.add('show'
 function escapeHtml(value){return String(value||'').replace(/[&<>"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[ch]})}
 function format(command){document.execCommand(command,false,null);editor.focus();normalizeSections(false);refreshOutline();scheduleSave()}
 function formatBlock(tag){document.execCommand('formatBlock',false,'<'+tag+'>');editor.focus();normalizeSections(false);refreshOutline();scheduleSave()}
-function insertRule(){document.execCommand('insertHorizontalRule',false,null);editor.focus();normalizeSections(false);refreshOutline();scheduleSave()}
+// Scene break: an <hr> (shown as * * *) after the current paragraph, with the
+// caret in a fresh paragraph below it. An empty paragraph becomes the break.
+function insertRule(){
+  editor.focus();
+  const selection=window.getSelection();
+  let block=selection.rangeCount&&editor.contains(selection.anchorNode)?(selection.anchorNode.nodeType===1?selection.anchorNode:selection.anchorNode.parentElement).closest('p,h1,h2,h3,h4,h5,h6,blockquote,li'):null;
+  if(block&&block.closest('li'))block=block.closest('ul,ol')||block;
+  const rule=document.createElement('hr');
+  let next=document.createElement('p');next.innerHTML='<br>';
+  if(block&&editor.contains(block)){
+    if(block.tagName==='P'&&!block.textContent.trim()){block.replaceWith(rule)}else{block.after(rule)}
+  }else{
+    const sections=editor.querySelectorAll(':scope > .mm-section');
+    const holder=editor.querySelector(':scope > .mm-section.mm-section-active')||sections[sections.length-1]||editor;
+    holder.appendChild(rule);
+  }
+  const after=rule.nextElementSibling;
+  if(after&&after.tagName==='P'&&!after.textContent.trim())next=after;else rule.after(next);
+  const range=document.createRange();range.setStart(next,0);range.collapse(true);
+  selection.removeAllRanges();selection.addRange(range);
+  normalizeSections(false);refreshOutline();
+  editor.dispatchEvent(new Event('input',{bubbles:true}));
+}
 
 function renderProjectSelect(){
   projectSelect.innerHTML=projects.map(function(project){return '<option value="'+project.id+'">'+escapeHtml(project.title)+'</option>'}).join('');
