@@ -616,6 +616,29 @@
   });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") syncActivity(true); });
   document.addEventListener("mm:project-loaded", () => setTimeout(recordActivity, 0));
+  // Milestones: 1,000, 5,000, 10,000 words, then every 10,000. Passing one
+  // is worth a word of congratulation and a snapshot to come back to.
+  function milestoneFor(words) {
+    if (words >= 10000) return Math.floor(words / 10000) * 10000;
+    if (words >= 5000) return 5000;
+    if (words >= 1000) return 1000;
+    return 0;
+  }
+  const milestoneKey = () => "mm.milestone." + String(activeProjectId || "");
+  document.addEventListener("mm:project-loaded", () => setTimeout(() => {
+    if (store.get(milestoneKey(), null) == null) store.set(milestoneKey(), milestoneFor(T.currentWords()));
+  }, 0));
+  function checkMilestone() {
+    if (!activeProjectId) return;
+    const reached = milestoneFor(T.currentWords());
+    const before = Number(store.get(milestoneKey(), 0)) || 0;
+    if (reached <= before) { if (reached < before) store.set(milestoneKey(), reached); return; }
+    store.set(milestoneKey(), reached);
+    showToast("You've passed " + reached.toLocaleString() + " words in “" + (titleInput.value || "this manuscript") + "”. A snapshot is saved in History.");
+    if (window.mmSnapshots) window.mmSnapshots.add("Milestone: " + reached.toLocaleString() + " words", undefined, { force: true });
+  }
+  document.addEventListener("mm:saved", checkMilestone);
+  window.mmMilestones = { milestoneFor, check: checkMilestone };
   document.addEventListener("mm:saved", recordActivity);
   function activitySummary() {
     const log = store.get(activityKey(), {});

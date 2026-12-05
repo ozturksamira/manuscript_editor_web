@@ -307,6 +307,12 @@ try {
   await midpoint.locator(".structure-snippet").click();
   await page.locator("#structureBackdrop.open").waitFor({ state: "detached" });
 
+  // Milestones: passing 1,000 words is celebrated once, with a snapshot.
+  if (JSON.stringify(await page.evaluate(() => [0, 999, 1000, 4999, 5000, 12500, 30001].map(window.mmMilestones.milestoneFor))) !== JSON.stringify([0, 0, 1000, 1000, 5000, 10000, 30000])) fail("Milestone steps wrong");
+  await page.evaluate(() => { window.mmTools.setManuscriptHtml("<h1>Chapter One</h1><p>" + "The tide came in. ".repeat(260) + "</p>"); return saveProject(); });
+  await page.locator(".toast", { hasText: "You've passed 1,000 words" }).first().waitFor({ timeout: 5000 }).catch(() => fail("Milestone toast missing"));
+  await page.waitForFunction(() => window.mmSnapshots.list().some((item) => item.label === "Milestone: 1,000 words"), null, { timeout: 5000 }).catch(() => fail("Milestone snapshot missing"));
+
   // Offline: the status says so, the text is kept in this browser, and it
   // saves on its own when the connection comes back.
   await page.context().setOffline(true);
