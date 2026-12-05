@@ -371,6 +371,18 @@ try {
   await page.evaluate(() => window.mmCast.open());
   if (await page.locator('.cast-card[data-name="Mara"] .cast-note').inputValue() !== "Harbourmaster's daughter, 34.") fail("Character note should be kept");
   if (await page.locator('.cast-card[data-name="Jonas"]').count() !== 0) fail("Hidden name should stay hidden");
+  // Rename a character everywhere: text, notes and all, as one undoable change.
+  await page.evaluate(() => { window.__prompt = window.prompt; window.prompt = () => "Marla"; });
+  await page.locator('.cast-card[data-name="Mara"] .cast-rename').click();
+  await page.locator('.cast-card[data-name="Marla"]').waitFor({ timeout: 4000 }).catch(() => fail("Renamed character should be listed"));
+  if (await page.locator('.cast-card[data-name="Marla"] .cast-note').inputValue() !== "Harbourmaster's daughter, 34.") fail("Notes should follow the new name");
+  const renamedText = await page.evaluate(() => document.getElementById("richEditor").textContent);
+  if (/\bMara\b/.test(renamedText) || (renamedText.match(/\bMarla\b/g) || []).length !== 5) fail("Rename should replace every mention: " + renamedText);
+  await page.locator(".toast", { hasText: "Renamed 5 mentions to “Marla”" }).first().waitFor({ timeout: 3000 }).catch(() => fail("Rename toast missing"));
+  await page.evaluate(() => { window.prompt = () => "Mara"; });
+  await page.locator('.cast-card[data-name="Marla"] .cast-rename').click();
+  await page.locator('.cast-card[data-name="Mara"]').waitFor({ timeout: 4000 });
+  await page.evaluate(() => { window.prompt = window.__prompt; });
   await page.locator('.cast-card[data-name="Mara"] button', { hasText: "First mention" }).click();
   await page.waitForFunction(() => Array.from(CSS.highlights.values()).some((highlight) => Array.from(highlight).some((range) => range.toString() === "Mara")), null, { timeout: 3000 }).catch(() => fail("First mention should highlight the name"));
   if (process.env.SHOTS) { await page.evaluate(() => window.mmCast.open()); await page.locator("#castBackdrop.open").waitFor(); await page.screenshot({ path: process.env.SHOTS + "/22-characters.png" }); }

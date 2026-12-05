@@ -2249,6 +2249,7 @@ window.mmTidyHeadings = tidyHeadings;
         actions.push(toggle);
       }
       if (item.count) actions.push(el("button", { type: "button", class: "cast-button", text: "Find all", onclick: () => { closeModal(modal.backdrop); setMobilePane("writing"); T.openFindBar(item.name, { wholeWord: true, matchCase: true }); } }));
+      actions.push(el("button", { type: "button", class: "cast-button cast-rename", text: "Rename…", title: "Rename everywhere in the manuscript", onclick: () => askRename(item.name, render) }));
       actions.push(el("button", { type: "button", class: "cast-button", text: item.added ? "Remove" : "Hide", title: item.added ? "Remove this name from the list" : "Not a character? Hide it",
         onclick: () => {
           const latest = state();
@@ -2276,6 +2277,50 @@ window.mmTidyHeadings = tidyHeadings;
     await render();
     openModal(modal.backdrop);
   }
+  // Rename a character or term everywhere, as one undoable change: every
+  // whole-word mention in the same case pattern (Mara, mara, MARA), then the
+  // notes, POV tags and lists that use the old name.
+  function renameEverywhere(from, to) {
+    const editor = document.getElementById("richEditor");
+    const shapes = (value) => [value, value.toLowerCase(), value.charAt(0).toUpperCase() + value.slice(1), value.toUpperCase()];
+    const pairs = new Map();
+    const fromShapes = shapes(from), toShapes = shapes(to);
+    fromShapes.forEach((shape, i) => { if (!pairs.has(shape)) pairs.set(shape, toShapes[i]); });
+    const escaped = [...pairs.keys()].sort((a, b) => b.length - a.length).map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const re = new RegExp("(?<![A-Za-z0-9])(" + escaped.join("|") + ")(?![A-Za-z0-9])", "g");
+    let count = 0;
+    T.runBulkChange("Rename “" + from + "” to “" + to + "”", () => {
+      const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        const after = node.nodeValue.replace(re, (match) => { count += 1; return pairs.get(match); });
+        if (after !== node.nodeValue) node.nodeValue = after;
+      }
+      return count;
+    });
+    // Carry the writer's notes and tags over to the new name.
+    const cast = state();
+    if (cast.notes[from] != null) { cast.notes[to] = [cast.notes[to], cast.notes[from]].filter(Boolean).join("\n"); delete cast.notes[from]; }
+    cast.added = [...new Set(cast.added.map((name) => (name === from ? to : name)))];
+    cast.hidden = cast.hidden.filter((name) => name !== from);
+    save(cast);
+    const chapterMeta = window.mmProjectData.get("chapters");
+    let povChanged = false;
+    for (const meta of Object.values(chapterMeta)) if (meta && meta.pov === from) { meta.pov = to; povChanged = true; }
+    if (povChanged) window.mmProjectData.set("chapters", chapterMeta);
+    const bible = window.mmProjectData.get("bible", []) || [];
+    const entry = bible.find((item) => item && item.name === from);
+    if (entry) { entry.name = to; window.mmProjectData.set("bible", bible); }
+    return count;
+  }
+  function askRename(name, after) {
+    const next = (window.prompt("Rename “" + name + "” everywhere in the manuscript to:", name) || "").replace(/\s+/g, " ").trim();
+    if (!next || next === name) return;
+    const count = renameEverywhere(name, next);
+    showToast(count ? "Renamed " + count + (count === 1 ? " mention" : " mentions") + " to “" + next + "”." : "No mentions of “" + name + "” to rename; notes moved to “" + next + "”.");
+    if (after) after();
+  }
+  window.mmRename = { everywhere: renameEverywhere, ask: askRename };
   window.mmCast = { open, render };
 })();
 
@@ -2422,6 +2467,7 @@ window.mmTidyHeadings = tidyHeadings;
       const actions = [];
       if (found.first) actions.push(el("button", { type: "button", class: "cast-button", text: "First mention", onclick: () => { closeModal(modal.backdrop); setMobilePane("writing"); jumpToOffsets(found.first.start, found.first.end); } }));
       if (found.count) actions.push(el("button", { type: "button", class: "cast-button", text: "Find all", onclick: () => { closeModal(modal.backdrop); setMobilePane("writing"); T.openFindBar(item.name, { wholeWord: true, matchCase: false }); } }));
+      actions.push(el("button", { type: "button", class: "cast-button bible-rename", text: "Rename…", title: "Rename everywhere in the manuscript", onclick: () => window.mmRename && window.mmRename.ask(item.name, render) }));
       actions.push(el("button", { type: "button", class: "cast-button", text: "Delete", onclick: () => {
         if ((item.notes || "").trim() && !window.confirm("Delete “" + item.name + "” and its notes?")) return;
         save(entries().filter((entry) => entry.id !== item.id));
