@@ -683,6 +683,22 @@
         });
       });
       container.append(table);
+      container.append(el("button", { type: "button", class: "link-button", text: "Open Characters for notes on each →", onclick: () => { closeModal($("insightsBackdrop")); window.mmCast.open(); } }));
+    }
+
+    // Phrases the writer keeps reaching for, across the whole manuscript.
+    const writing = window.writingTools;
+    if (writing && writing.repeatedPhrases) {
+      const phrases = writing.repeatedPhrases(buildTextIndex().text);
+      container.append(el("h3", { class: "tool-subhead", text: "Repeated phrases" }));
+      if (!phrases.length) container.append(el("p", { class: "tool-note", id: "phrasesNone", text: "No phrase of three or more words turns up three times or more. Nicely varied." }));
+      else {
+        container.append(el("p", { class: "tool-note", text: "Phrases used three times or more. Some are a voice; others are habits readers start to notice." }));
+        container.append(el("div", { class: "phrase-list", id: "phraseList" }, phrases.map((item) => el("button", { type: "button", class: "phrase-chip", title: "Find every “" + item.phrase + "”",
+          onclick: () => { closeModal($("insightsBackdrop")); setMobilePane("writing"); T.openFindBar(item.phrase, { wholeWord: true, matchCase: false }); } }, [
+          el("span", { text: item.phrase }), el("strong", { text: "×" + item.count }),
+        ]))));
+      }
     }
   });
 

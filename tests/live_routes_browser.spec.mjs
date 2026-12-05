@@ -208,6 +208,15 @@ try {
   await page.waitForFunction(() => Array.from(CSS.highlights.values()).some((highlight) => Array.from(highlight).some((range) => range.toString() === "TK")), null, { timeout: 3000 }).catch(() => fail("Show should highlight the placeholder"));
   await page.locator("#undoToast .undo-button").click().catch(() => {});
 
+  // Insights: repeated phrases across the manuscript, each one findable.
+  await page.evaluate(() => window.mmTools.setManuscriptHtml("<h1>Chapter One</h1><p>She took a deep breath. He took a deep breath and waited.</p><h1>Chapter Two</h1><p>They took a deep breath. The sea was calm.</p>"));
+  await page.evaluate(() => window.mmTools.showInsights());
+  await page.locator("#phraseList .phrase-chip", { hasText: "took a deep breath" }).waitFor();
+  if (await page.locator("#phraseList .phrase-chip").first().innerText() !== "took a deep breath\n×3" && (await page.locator("#phraseList .phrase-chip").first().innerText()).replace(/\s+/g, " ") !== "took a deep breath ×3") fail("Phrase chip wrong: " + await page.locator("#phraseList .phrase-chip").first().innerText());
+  await page.locator("#phraseList .phrase-chip").first().click();
+  if (await page.locator("#findInput").inputValue() !== "took a deep breath") fail("Phrase should open in Find");
+  await page.keyboard.press("Escape");
+
   // Character notes kept only in this browser by an older version are adopted
   // into the account's notes once, and the browser copy is cleared.
   await page.evaluate(() => { localStorage.setItem("mm.cast." + activeProjectId, JSON.stringify({ notes: { Mara: "Legacy note." }, hidden: [], added: [] })); document.dispatchEvent(new CustomEvent("mm:project-loaded")); });

@@ -489,3 +489,32 @@ export function pacingTip(reason) {
   const key = Object.keys(PACING_TIPS).find((prefix) => String(reason || "").startsWith(prefix));
   return key ? PACING_TIPS[key] : "";
 }
+
+// Phrases of three to five words the writer keeps reaching for ("a deep
+// breath", "for a moment", "she couldn't help but"). Phrases never cross a
+// sentence end, need at least one real content word, and a shorter phrase
+// that only ever appears inside a longer repeated one is not listed twice.
+const PHRASE_STOPWORDS = new Set(("a an the and but or nor so yet for of to in on at by with from up down out over into onto off about as than then that this these those it its it's is was were be been being am are " +
+  "i me my we us our you your he him his she her they them their there here what which who whom when where why how not no do did does had has have " +
+  "would could should will can may might must just very really too also only all any some one each every much more most such own same other " +
+  "said says say asked like get got go went if while because though although").split(" "));
+
+export function repeatedPhrases(text, { minCount = 3, limit = 15 } = {}) {
+  const sentences = String(text || "").toLowerCase().replace(/[’‘]/g, "'").split(/[.!?…\n;:]+|["“”]|\s[—–-]\s|—/);
+  const counts = new Map();
+  for (const sentence of sentences) {
+    const words = sentence.match(/[a-z]+(?:'[a-z]+)*/g) || [];
+    for (let n = 3; n <= 5; n += 1) {
+      for (let i = 0; i + n <= words.length; i += 1) {
+        const gram = words.slice(i, i + n);
+        if (!gram.some((word) => word.length >= 4 && !PHRASE_STOPWORDS.has(word))) continue;
+        const key = gram.join(" ");
+        counts.set(key, (counts.get(key) || 0) + 1);
+      }
+    }
+  }
+  const repeated = [...counts].filter(([, count]) => count >= minCount).map(([phrase, count]) => ({ phrase, count, size: phrase.split(" ").length }));
+  // Drop a phrase that is only ever part of a longer listed one.
+  const kept = repeated.filter((item) => !repeated.some((other) => other.size > item.size && other.count >= item.count && (" " + other.phrase + " ").includes(" " + item.phrase + " ")));
+  return kept.sort((a, b) => b.count * b.size - a.count * a.size || a.phrase.localeCompare(b.phrase)).slice(0, limit).map(({ phrase, count }) => ({ phrase, count }));
+}

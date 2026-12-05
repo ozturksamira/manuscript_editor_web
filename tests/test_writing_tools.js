@@ -59,3 +59,14 @@ assert.equal(stats.dialogue_share, 15);
 assert.match(pacingTip("Overlong sentence — consider splitting"), /break/);
 
 console.log("Writing tools tests passed.");
+
+// Repeated phrases.
+import { repeatedPhrases } from "../public/writing-tools.js";
+{
+  const text = "She took a deep breath. He took a deep breath and waited. They took a deep breath. For a moment, nothing. For a moment the sea was calm. For a moment she smiled. And then it was over. And then it was not. And then it was.";
+  const found = repeatedPhrases(text);
+  assert.deepEqual(found.map((item) => item.phrase + ":" + item.count), ["took a deep breath:3", "for a moment:3"]);
+  assert.deepEqual(repeatedPhrases("A deep breath. A deep breath."), [], "needs three uses");
+  assert.deepEqual(repeatedPhrases("“Took a deep” breath. took a deep breath, took a deep."), [{ phrase: "took a deep", count: 3 }], "quotes split phrases");
+  console.log("Repeated phrase tests passed.");
+}
