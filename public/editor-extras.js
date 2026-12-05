@@ -2054,7 +2054,8 @@ window.mmTidyHeadings = tidyHeadings;
     const lib = await load();
     const index = buildTextIndex();
     const comments = window.mmNotes ? window.mmNotes.openCount() : 0;
-    const report = lib.readinessReport({ title: titleInput.value, text: index.text, chapters: chapterSpans(index), openComments: comments });
+    const chapterMeta = window.mmProjectData ? window.mmProjectData.get("chapters") : {};
+    const report = lib.readinessReport({ title: titleInput.value, text: index.text, chapters: chapterSpans(index), openComments: comments, pov: Object.fromEntries(Object.entries(chapterMeta).map(([key, meta]) => [key, meta && meta.pov])) });
     score.replaceChildren(
       el("strong", { text: report.passed + " of " + report.total }),
       el("span", { text: report.passed === report.total ? " checks passed — ready to send." : " checks passed." }),

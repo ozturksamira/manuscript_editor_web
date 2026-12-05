@@ -138,7 +138,7 @@ export function nameVariants(text) {
   return found.sort((a, b) => b.commonCount - a.commonCount);
 }
 
-export function readinessReport({ title = "", text = "", chapters = [], openComments = 0 } = {}) {
+export function readinessReport({ title = "", text = "", chapters = [], openComments = 0, pov = null } = {}) {
   const checks = [];
   const check = (id, label, ok, detail, hits = [], extra = {}) => checks.push({ id, label, ok, detail, hits, ...extra });
 
@@ -188,6 +188,16 @@ export function readinessReport({ title = "", text = "", chapters = [], openComm
   check("names", "Names spelled one way", !variants.length,
     variants.length ? "“" + variants[0].rare + "” appears " + plural(variants[0].rareCount, "time") + "; elsewhere it is “" + variants[0].common + "” (" + variants[0].commonCount + "×)." + (variants.length > 1 ? " " + plural(variants.length - 1, "other name") + " too." : "") : "No near-duplicate name spellings.",
     variants.flatMap((item) => item.hits));
+
+  // Point of view: once some chapters have one on the corkboard, every
+  // chapter should, so no thread drifts without a narrator.
+  const povs = pov && typeof pov === "object" ? pov : {};
+  if (chapters.length && chapters.some((chapter) => povs[chapter.title])) {
+    const missing = chapters.filter((chapter) => !povs[chapter.title]);
+    check("pov", "Every chapter has a point of view", !missing.length,
+      missing.length ? plural(missing.length, "chapter") + " without a POV on the corkboard: " + missing.slice(0, 3).map((chapter) => "“" + chapter.title + "”").join(", ") + (missing.length > 3 ? "…" : "") + "." : "Each chapter's point of view is set.",
+      missing.map((chapter) => ({ start: chapter.start, end: chapter.start + chapter.title.length })));
+  }
 
   check("comments", "Comments resolved", !openComments,
     openComments ? plural(openComments, "open comment") + " in Notes." : "No open comments.", [], { action: openComments ? "comments" : null });

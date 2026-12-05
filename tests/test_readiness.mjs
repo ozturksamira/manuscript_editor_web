@@ -55,4 +55,15 @@ assert.deepEqual(found.map((item) => [item.rare, item.common]), [["Katharine", "
 assert.equal(names.slice(found[0].hits[0].start, found[0].hits[0].end), "Katharine");
 report = readinessReport({ title: "T", text: names, chapters: [] });
 assert.equal(report.checks.find((c) => c.id === "names").ok, false);
+
+// POV: only checked once some chapter has one; then every chapter should.
+const povText = "Chapter One\nWords.\nChapter Two\nMore.";
+const povChapters = [{ title: "Chapter One", start: 0, end: 19 }, { title: "Chapter Two", start: 19, end: povText.length }];
+assert.ok(!readinessReport({ title: "T", text: povText, chapters: povChapters }).checks.some((item) => item.id === "pov"), "no POV check without POVs");
+const povReport = readinessReport({ title: "T", text: povText, chapters: povChapters, pov: { "Chapter One": "Mara" } });
+const povCheck = povReport.checks.find((item) => item.id === "pov");
+assert.equal(povCheck.ok, false);
+assert.equal(povCheck.detail, "1 chapter without a POV on the corkboard: “Chapter Two”.");
+assert.deepEqual(povCheck.hits, [{ start: 19, end: 30 }]);
+assert.equal(readinessReport({ title: "T", text: povText, chapters: povChapters, pov: { "Chapter One": "Mara", "Chapter Two": "Jonas" } }).checks.find((item) => item.id === "pov").ok, true);
 console.log("Name variant tests passed.");
