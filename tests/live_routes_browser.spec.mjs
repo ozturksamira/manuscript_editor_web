@@ -114,6 +114,17 @@ try {
   if (tidied !== 1 || heads.join("|") !== "Chapter One|Chapter Two") fail("Tidy headings failed: " + tidied + " " + heads.join("|"));
   await page.locator("#undoToast .undo-button").click();
   if (await page.evaluate(() => editor.querySelectorAll(":scope > .mm-section").length) !== 3) fail("Tidy headings undo failed");
+  // Replace all from an issue card clears that card without a re-analyse.
+  await page.evaluate(() => window.mmTools.setManuscriptHtml("<h1>One</h1><p>" + "She looked at the sea. She looked away. She looked back. She looked down. ".repeat(3) + "</p>"));
+  await page.locator("#analyseButton").click();
+  const lookedCard = page.locator("#wordsView .issue-card", { hasText: "looked" });
+  await lookedCard.first().waitFor();
+  await lookedCard.first().locator("button", { hasText: "Replace" }).click();
+  await page.locator("#replaceInput").fill("gazed");
+  await page.locator("#replaceAll").click();
+  await page.waitForFunction(() => !/looked/.test(document.getElementById("wordsView").textContent), null, { timeout: 3000 }).catch(() => fail("The replaced word's issue card stayed: " + "looked"));
+  if (await page.locator("#staleBanner:not([hidden]), .stale-banner:not([hidden])").count()) fail("Stale banner shown after a refreshed analysis");
+  await page.keyboard.press("Escape");
   await page.evaluate(() => document.execCommand("undo"));
   await page.evaluate((html) => window.mmTools.setManuscriptHtml(html), "<h1>Chapter One</h1><p>Mara felt the cold wind.</p><h1>Chapter Two</h1><p>The lantern swung over the harbour.</p>");
 

@@ -77,7 +77,11 @@
     addSnapshot("Before " + label.toLowerCase(), before);
     notifyEdited();
     showUndoToast(label + " — " + count + " change" + (count === 1 ? "" : "s") + ".", () => {
+      const wasFresh = typeof analysisStale !== "undefined" && !analysisStale;
       setManuscriptHtml(before);
+      // Keep the issue list in step with the restored text when it was
+      // up to date before the undo (e.g. after Replace all refreshed it).
+      if (wasFresh && typeof window.refreshAnalysisQuietly === "function") window.refreshAnalysisQuietly();
       showToast(label + " undone.");
     });
     return count;
@@ -253,7 +257,13 @@
     target.select();
     if (findInput.value && findMatches.length) stepMatch(1);
   }
+  let replacedSinceOpen = false;
+  function refreshIssuesAfterReplace() {
+    replacedSinceOpen = false;
+    if (typeof window.refreshAnalysisQuietly === "function") window.refreshAnalysisQuietly();
+  }
   function closeFindBar() {
+    if (replacedSinceOpen) refreshIssuesAfterReplace();
     findBar.hidden = true;
     document.body.classList.remove("find-open");
     findMatches = [];
@@ -278,6 +288,7 @@
       range.insertNode(document.createTextNode(replaceInput.value));
       notifyEdited();
     }
+    replacedSinceOpen = true;
     const resumeAt = match.start + replaceInput.value.length;
     computeMatches();
     findCursor = findMatches.findIndex((item) => item.start >= resumeAt);
@@ -311,7 +322,7 @@
       return count;
     });
     refreshFind(false);
-    if (changed) showToast("Replaced " + changed + " match" + (changed === 1 ? "" : "es") + ".");
+    if (changed) { showToast("Replaced " + changed + " match" + (changed === 1 ? "" : "es") + "."); refreshIssuesAfterReplace(); }
   }
   findInput.addEventListener("input", () => { refreshFind(false); if (findMatches.length) stepMatch(1); });
   caseBox.addEventListener("change", () => refreshFind(false));

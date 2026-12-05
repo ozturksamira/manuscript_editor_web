@@ -1628,6 +1628,22 @@ function jumpToWord(word,progress){
   if(progress)progress.textContent='Find window opened';
 }
 
+// Re-run the local analysis after Find & Replace so issue cards for words
+// that were replaced disappear without a full re-analyse. Only refreshes a
+// whole-manuscript analysis; a chapter analysis keeps its stale banner.
+async function refreshAnalysisQuietly(){
+  if(typeof analyseTextEngine!=='function'||!hasIssues(visibleAnalysis)||visibleAnalysis!==currentAnalysis)return false;
+  const text=buildTextIndex().text;
+  const result=analyseTextEngine(text);
+  result.style=styleChecker?styleChecker.styleIssues(text):[];
+  currentAnalysis=result;visibleAnalysis=result;analysisStale=false;wordCursors={};
+  renderIssues();
+  const issueCount=Number(result.flagged_count||0)+(result.style||[]).length;
+  analysisStatus.textContent=issueCount===0?'No flagged issues':issueCount.toLocaleString()+' issue'+(issueCount===1?'':'s')+' found';
+  result.content_hash=await hashText(text);
+  return true;
+}
+window.refreshAnalysisQuietly=refreshAnalysisQuietly;
 async function analyseProject(){
   if(!activeProjectId||typeof analyseTextEngine!=='function')return;
   analyseButton.disabled=true;
