@@ -788,7 +788,7 @@
       [...povWords].sort((a, b) => b[1].words - a[1].words).forEach(([name, entry]) => box.append(el("div", { class: "rhythm-row" }, [
         el("span", { class: "rhythm-label", text: name }),
         el("span", { class: "rhythm-track" }, [el("span", { class: "rhythm-bar", style: "width:" + Math.round((entry.words / most) * 100) + "%" })]),
-        el("span", { class: "rhythm-count", text: Math.round((entry.words / total) * 100) + "% · " + entry.chapters + (entry.chapters === 1 ? " ch." : " ch.") }),
+        el("span", { class: "rhythm-count", title: entry.words.toLocaleString() + " words in " + entry.chapters + (entry.chapters === 1 ? " chapter" : " chapters"), text: Math.round((entry.words / total) * 100) + "%" }),
       ])));
       container.append(box);
     }
@@ -2430,8 +2430,8 @@ window.mmTidyHeadings = tidyHeadings;
   modal.modal.classList.add("structure-modal");
   const templateSelect = el("select", { class: "settings-field", id: "structureTemplate", "aria-label": "Beat sheet" });
   const basisSelect = el("select", { class: "settings-field", id: "structureBasis", "aria-label": "Measure against" }, [
-    el("option", { value: "current", text: "Measured against the current length" }),
-    el("option", { value: "target", text: "Measured against my target length" }),
+    el("option", { value: "current", text: "Against current length" }),
+    el("option", { value: "target", text: "Against target length" }),
   ]);
   const timeline = el("div", { class: "structure-timeline", id: "structureTimeline", "aria-hidden": "true" });
   const note = el("p", { class: "tool-note", id: "structureNote" });
@@ -2485,7 +2485,10 @@ window.mmTidyHeadings = tidyHeadings;
           // Show the sentence this point falls in, from its start.
           const before = index.text.slice(Math.max(chapter.start, at - 160), at);
           const boundary = Math.max(before.search(/[.!?…]["”’)]*\s+[^.!?…]*$/), before.lastIndexOf("\n"));
-          const start = boundary >= 0 ? at - before.length + boundary + (before[boundary] === "\n" ? 1 : (before.slice(boundary).match(/^[.!?…]["”’)]*\s+/) || [""])[0].length) : at;
+          let start = boundary >= 0 ? at - before.length + boundary + (before[boundary] === "\n" ? 1 : (before.slice(boundary).match(/^[.!?…]["”’)]*\s+/) || [""])[0].length) : at;
+          // Never start on the chapter heading itself.
+          const headingEnd = index.text.indexOf("\n", chapter.start);
+          if (spans.length && headingEnd >= 0 && headingEnd < chapter.end && start <= headingEnd) start = headingEnd + 1;
           const end = Math.min(chapter.end, start + 130);
           snippet = index.text.slice(start, end).replace(/\s+/g, " ").trim();
           if (end < chapter.end && snippet.length >= 120) snippet = snippet.replace(/\s+\S*$/, "").replace(/[\s.,;:!?…]+$/, "") + "…";
