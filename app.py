@@ -32,6 +32,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     create_engine,
+    func,
     inspect,
     select,
     text as sql_text,
@@ -149,6 +150,7 @@ class Project(Base):
     snapshots = relationship("Snapshot", cascade="all, delete-orphan", passive_deletes=True)
     notes = relationship("ProjectNotes", cascade="all, delete-orphan", passive_deletes=True)
     shares = relationship("Share", cascade="all, delete-orphan", passive_deletes=True)
+    reader_comments = relationship("ReaderComment", cascade="all, delete-orphan", passive_deletes=True)
 
 
 class Snapshot(Base):
@@ -188,6 +190,38 @@ class Share(Base):
     project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, unique=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     created_at = Column(DateTime, nullable=False, default=lambda: datetime.utcnow())
+
+
+class ReaderComment(Base):
+    """Feedback a reader left on a shared manuscript, private to the author."""
+
+    __tablename__ = "reader_comments"
+
+    id = Column(Integer, primary_key=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    reader_name = Column(String(60), nullable=False, default="")
+    quote = Column(Text, nullable=False, default="")
+    prefix = Column(String(64), nullable=False, default="")
+    suffix = Column(String(64), nullable=False, default="")
+    text = Column(Text, nullable=False, default="")
+    resolved = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, nullable=False, default=lambda: datetime.utcnow())
+
+
+MAX_READER_COMMENTS = 300
+CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def clip(value, limit):
+    return CONTROL_CHARS.sub("", "" if value is None else str(value))[:limit]
+
+
+def reader_comment_payload(row):
+    return {
+        "id": row.id, "reader_name": row.reader_name, "quote": row.quote, "prefix": row.prefix, "suffix": row.suffix,
+        "text": row.text, "resolved": bool(row.resolved), "created_at": row.created_at.isoformat() + "Z",
+    }
 
 
 def share_payload(row):
@@ -1614,6 +1648,62 @@ def read_shared(token):
         words = len(re.findall(r"[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?", html_to_text(content)))
         updated = project.updated_at.isoformat() + "Z" if project.updated_at else None
         return jsonify({"title": project.title or "Untitled manuscript", "html": reader_html(content), "words": words, "updated_at": updated}), 200, headers
+    finally:
+        db.close()
+
+
+@app.route("/api/read/<token>/comments", methods=["POST"])
+def read_shared_comment(token):
+    """Public: a reader leaves feedback on a passage of a shared manuscript."""
+    origin = request.headers.get("Origin")
+    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+        return jsonify({"error": "Cross-origin request blocked."}), 403
+    if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token or ""):
+        return jsonify({"error": "This link has been turned off or never existed."}), 404
+    db = get_db()
+    try:
+        share = db.get(Share, token)
+        if not share:
+            return jsonify({"error": "This link has been turned off or never existed."}), 404
+        body = request.get_json(silent=True) or {}
+        text = clip(body.get("text"), 2000).strip()
+        if not text:
+            return jsonify({"error": "Write a comment first."}), 400
+        count = db.execute(select(func.count(ReaderComment.id)).where(ReaderComment.project_id == share.project_id)).scalar() or 0
+        if count >= MAX_READER_COMMENTS:
+            return jsonify({"error": "This manuscript has received as many comments as it can hold. Thank you!"}), 429
+        db.add(ReaderComment(
+            project_id=share.project_id, user_id=share.user_id, reader_name=clip(body.get("name"), 60).strip(),
+            quote=clip(body.get("quote"), 500).strip(), prefix=clip(body.get("prefix"), 64), suffix=clip(body.get("suffix"), 64),
+            text=text, resolved=0, created_at=datetime.utcnow(),
+        ))
+        db.commit()
+        return jsonify({"status": "sent"}), 201
+    finally:
+        db.close()
+
+
+@app.route("/api/projects/<int:project_id>/reader-comments", methods=["GET"])
+@app.route("/api/projects/<int:project_id>/reader-comments/<int:comment_id>", methods=["PATCH", "DELETE"])
+@api_login_required
+def project_reader_comments(project_id, comment_id=None):
+    user = current_user()
+    db = get_db()
+    try:
+        project = project_for_user(db, project_id, user.id)
+        if not project:
+            return jsonify({"error": "Project not found."}), 404
+        if comment_id is None:
+            rows = db.execute(select(ReaderComment).where(ReaderComment.project_id == project.id, ReaderComment.user_id == user.id).order_by(ReaderComment.created_at)).scalars().all()
+            return jsonify({"comments": [reader_comment_payload(row) for row in rows]})
+        row = db.get(ReaderComment, comment_id)
+        if row and row.project_id == project.id and row.user_id == user.id:
+            if request.method == "PATCH":
+                row.resolved = 1 if (request.get_json(silent=True) or {}).get("resolved") else 0
+            else:
+                db.delete(row)
+            db.commit()
+        return jsonify({"status": "updated" if request.method == "PATCH" else "deleted"})
     finally:
         db.close()
 

@@ -142,8 +142,19 @@ assert public.get_json()["html"] == "<h1>Chapter One</h1>\n<p>The <em>lantern</e
 assert reader.get(f"/read/{share['token']}").status_code == 200
 assert reader.get("/api/read/not-a-real-token-at-all").status_code == 404
 assert reader.get(f"/api/projects/{project_id}/share").status_code == 401
+sent = reader.post(f"/api/read/{share['token']}/comments", json={"name": "Priya", "quote": "The lantern swung.", "text": "Loved this image.\u0007"})
+assert sent.status_code == 201, sent.get_data(as_text=True)
+assert reader.post(f"/api/read/{share['token']}/comments", json={"text": "  "}).status_code == 400
+assert reader.post(f"/api/read/{share['token']}/comments", json={"text": "x"}, headers={"Origin": "https://evil.example"}).status_code == 403
+feedback = client.get(f"/api/projects/{project_id}/reader-comments").get_json()["comments"]
+assert [(c["reader_name"], c["quote"], c["text"], c["resolved"]) for c in feedback] == [("Priya", "The lantern swung.", "Loved this image.", False)], feedback
+client.patch(f"/api/projects/{project_id}/reader-comments/{feedback[0]['id']}", json={"resolved": True})
+assert client.get(f"/api/projects/{project_id}/reader-comments").get_json()["comments"][0]["resolved"] is True
+client.delete(f"/api/projects/{project_id}/reader-comments/{feedback[0]['id']}")
+assert client.get(f"/api/projects/{project_id}/reader-comments").get_json()["comments"] == []
 assert client.delete(f"/api/projects/{project_id}/share").get_json()["share"] is None
 assert reader.get(f"/api/read/{share['token']}").status_code == 404
+assert reader.post(f"/api/read/{share['token']}/comments", json={"text": "late"}).status_code == 404
 client.post(f"/api/projects/{project_id}", json={"content": before_share, "force": True})
 
 html_export = client.get(f"/api/projects/{project_id}/export/html")

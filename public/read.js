@@ -56,7 +56,10 @@
     const end = document.createElement("p");
     end.className = "end";
     end.textContent = "— The end of the shared draft —";
-    reader.replaceChildren(cover, book, end);
+    const hint = document.createElement("p");
+    hint.className = "hint";
+    hint.textContent = "Select any passage to leave the author a comment.";
+    reader.replaceChildren(cover, hint, book, end);
 
     document.getElementById("barTitle").textContent = data.title;
     document.getElementById("bar").hidden = false;
@@ -103,5 +106,102 @@
       });
     } else onScroll();
   }
+  // Feedback: select a passage, leave a comment for the author. Comments
+  // go privately to the author; readers don't see each other's.
+  function toast(text) {
+    const node = document.createElement("div");
+    node.className = "toast";
+    node.setAttribute("role", "status");
+    node.textContent = text;
+    document.body.append(node);
+    setTimeout(() => node.remove(), 2600);
+  }
+  let fab = null;
+  let pending = null;
+  let selectionTimer = 0;
+  function hideFab() { if (fab) { fab.remove(); fab = null; } }
+  function selectionInBook() {
+    const book = document.querySelector(".book");
+    const selection = window.getSelection();
+    if (!book || !selection.rangeCount || selection.isCollapsed) return null;
+    const range = selection.getRangeAt(0);
+    if (!book.contains(range.commonAncestorContainer)) return null;
+    const quote = selection.toString().replace(/\s*\n\s*/g, "\n").trim().slice(0, 500);
+    if (quote.length < 2) return null;
+    const before = document.createRange();
+    before.setStart(book, 0);
+    before.setEnd(range.startContainer, range.startOffset);
+    const after = document.createRange();
+    after.setStart(range.endContainer, range.endOffset);
+    after.setEndAfter(book.lastChild || book);
+    return { range, quote, prefix: before.toString().slice(-32), suffix: after.toString().slice(0, 32) };
+  }
+  document.addEventListener("selectionchange", () => {
+    clearTimeout(selectionTimer);
+    selectionTimer = setTimeout(() => {
+      const found = selectionInBook();
+      if (!found || document.querySelector(".sheet")) { hideFab(); return; }
+      if (!fab) {
+        fab = document.createElement("button");
+        fab.type = "button";
+        fab.className = "comment-fab";
+        fab.id = "commentFab";
+        fab.textContent = "Comment";
+        fab.addEventListener("mousedown", (event) => event.preventDefault());
+        fab.addEventListener("click", () => { const now = selectionInBook(); if (now) openSheet(now); hideFab(); });
+        document.body.append(fab);
+      }
+      const rect = found.range.getBoundingClientRect();
+      fab.style.top = Math.round(rect.bottom + scrollY + 8) + "px";
+      fab.style.left = Math.round(Math.max(8, Math.min(innerWidth - 110, rect.left + rect.width / 2 - 45)) + scrollX) + "px";
+    }, 220);
+  });
+  function openSheet(found) {
+    pending = found;
+    const sheet = document.createElement("form");
+    sheet.className = "sheet";
+    sheet.id = "commentSheet";
+    sheet.setAttribute("role", "dialog");
+    sheet.setAttribute("aria-label", "Comment for the author");
+    const title = document.createElement("h2"); title.textContent = "A note for the author";
+    const quote = document.createElement("blockquote"); quote.textContent = found.quote;
+    const name = document.createElement("input");
+    name.id = "commentName"; name.maxLength = 60; name.placeholder = "Your name (optional)"; name.autocomplete = "name";
+    name.value = store.get("mm.readerName", "");
+    const text = document.createElement("textarea");
+    text.id = "commentText"; text.maxLength = 2000; text.placeholder = "What did you think? Confusing, loved it, a typo…"; text.required = true;
+    const actions = document.createElement("div"); actions.className = "sheet-actions";
+    const note = document.createElement("span"); note.textContent = "Only the author sees this.";
+    const cancel = document.createElement("button"); cancel.type = "button"; cancel.textContent = "Cancel";
+    const send = document.createElement("button"); send.type = "submit"; send.className = "primary"; send.id = "commentSend"; send.textContent = "Send";
+    actions.append(note, cancel, send);
+    sheet.append(title, quote, name, text, actions);
+    const close = () => { sheet.remove(); pending = null; };
+    cancel.addEventListener("click", close);
+    sheet.addEventListener("keydown", (event) => { if (event.key === "Escape") close(); });
+    sheet.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!text.value.trim()) { text.focus(); return; }
+      send.disabled = true;
+      store.set("mm.readerName", name.value.trim());
+      try {
+        const response = await fetch("/api/read/" + encodeURIComponent(token) + "/comments", {
+          method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: name.value.trim(), quote: pending.quote, prefix: pending.prefix, suffix: pending.suffix, text: text.value.trim() }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "Your comment couldn't be sent. Try again in a moment.");
+        close();
+        window.getSelection().removeAllRanges();
+        toast("Sent to the author. Thank you!");
+      } catch (error) {
+        send.disabled = false;
+        note.textContent = error.message;
+      }
+    });
+    document.body.append(sheet);
+    text.focus();
+  }
+
   load();
 })();

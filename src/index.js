@@ -304,6 +304,20 @@ async function ensureSharesTable(env) {
   await run(env, "CREATE TABLE IF NOT EXISTS shares (token TEXT PRIMARY KEY, project_id INTEGER NOT NULL UNIQUE, user_id INTEGER NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
   sharesTableReady = true;
 }
+// Feedback left by readers on a share link, private to the author.
+const MAX_READER_COMMENTS = 300;
+let readerCommentsReady = false;
+async function ensureReaderCommentsTable(env) {
+  if (readerCommentsReady) return;
+  await run(env, "CREATE TABLE IF NOT EXISTS reader_comments (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, reader_name TEXT NOT NULL DEFAULT '', quote TEXT NOT NULL DEFAULT '', prefix TEXT NOT NULL DEFAULT '', suffix TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '', resolved INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
+  await run(env, "CREATE INDEX IF NOT EXISTS idx_reader_comments_project ON reader_comments(project_id, created_at)");
+  readerCommentsReady = true;
+}
+function readerCommentPayload(row) {
+  return { id: row.id, reader_name: row.reader_name, quote: row.quote, prefix: row.prefix, suffix: row.suffix, text: row.text, resolved: Boolean(row.resolved), created_at: row.created_at };
+}
+const clip = (value, max) => String(value == null ? "" : value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").slice(0, max);
+
 function shareToken() {
   return b64url(crypto.getRandomValues(new Uint8Array(18)));
 }
@@ -365,7 +379,7 @@ function snapshotPayload(row, includeContent = false) {
 }
 
 function badMethod(message = "Method not allowed.") {
-  return json({ error: message }, 405, { Allow: "GET, POST, PUT, DELETE" });
+  return json({ error: message }, 405, { Allow: "GET, POST, PUT, PATCH, DELETE" });
 }
 
 async function handleApi(request, env) {
@@ -466,6 +480,24 @@ async function handleApi(request, env) {
       }, 503);
     }
   }
+  // Public: a reader leaves feedback on a passage of a shared manuscript.
+  const readCommentMatch = path.match(/^\/api\/read\/([A-Za-z0-9_-]{16,64})\/comments$/);
+  if (readCommentMatch) {
+    if (request.method !== "POST") return badMethod();
+    await ensureSharesTable(env);
+    await ensureReaderCommentsTable(env);
+    const share = await first(env, "SELECT project_id, user_id FROM shares WHERE token = ? LIMIT 1", readCommentMatch[1]);
+    if (!share) return json({ error: "This link has been turned off or never existed." }, 404);
+    const body = await request.json().catch(() => ({}));
+    const comment = { name: clip(body.name, 60).trim(), quote: clip(body.quote, 500).trim(), prefix: clip(body.prefix, 64), suffix: clip(body.suffix, 64), text: clip(body.text, 2000).trim() };
+    if (!comment.text) return json({ error: "Write a comment first." }, 400);
+    const count = await first(env, "SELECT COUNT(*) AS n FROM reader_comments WHERE project_id = ?", share.project_id);
+    if (Number(count && count.n) >= MAX_READER_COMMENTS) return json({ error: "This manuscript has received as many comments as it can hold. Thank you!" }, 429);
+    const now = new Date().toISOString();
+    await run(env, "INSERT INTO reader_comments (project_id, user_id, reader_name, quote, prefix, suffix, text, resolved, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)", share.project_id, share.user_id, comment.name, comment.quote, comment.prefix, comment.suffix, comment.text, now);
+    return json({ status: "sent" }, 201);
+  }
+
   // Public: a shared manuscript, rebuilt as safe HTML for the reader page.
   const readMatch = path.match(/^\/api\/read\/([A-Za-z0-9_-]{16,64})$/);
   if (readMatch && request.method === "GET") {
@@ -478,6 +510,29 @@ async function handleApi(request, env) {
 
   const user = await requireUser(request, env);
   if (!user) return json({ error: "Authentication required." }, 401);
+
+  const readerMatch = path.match(/^\/api\/projects\/(\d+)\/reader-comments(?:\/(\d+))?$/);
+  if (readerMatch) {
+    const projectId = Number(readerMatch[1]);
+    const project = await first(env, "SELECT id FROM projects WHERE id = ? AND user_id = ? LIMIT 1", projectId, user.id);
+    if (!project) return json({ error: "Project not found." }, 404);
+    await ensureReaderCommentsTable(env);
+    const commentId = readerMatch[2] ? Number(readerMatch[2]) : null;
+    if (!commentId && request.method === "GET") {
+      const rows = await all(env, "SELECT * FROM reader_comments WHERE project_id = ? AND user_id = ? ORDER BY created_at", projectId, user.id);
+      return json({ comments: rows.map(readerCommentPayload) });
+    }
+    if (commentId && request.method === "PATCH") {
+      const body = await request.json().catch(() => ({}));
+      await run(env, "UPDATE reader_comments SET resolved = ? WHERE id = ? AND project_id = ? AND user_id = ?", body.resolved ? 1 : 0, commentId, projectId, user.id);
+      return json({ status: "updated" });
+    }
+    if (commentId && request.method === "DELETE") {
+      await run(env, "DELETE FROM reader_comments WHERE id = ? AND project_id = ? AND user_id = ?", commentId, projectId, user.id);
+      return json({ status: "deleted" });
+    }
+    return badMethod();
+  }
 
   const shareMatch = path.match(/^\/api\/projects\/(\d+)\/share$/);
   if (shareMatch) {
@@ -678,6 +733,7 @@ async function handleApi(request, env) {
     await run(env, "DELETE FROM snapshots WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
     await run(env, "DELETE FROM project_notes WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
     await run(env, "DELETE FROM shares WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
+    await run(env, "DELETE FROM reader_comments WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
     await run(env, "DELETE FROM projects WHERE id = ? AND user_id = ?", projectId, user.id);
     return json({ status: "success" });
   }
@@ -747,6 +803,7 @@ async function handleApi(request, env) {
     await run(env, "DELETE FROM snapshots WHERE user_id = ?", user.id).catch(() => {});
     await run(env, "DELETE FROM project_notes WHERE user_id = ?", user.id).catch(() => {});
     await run(env, "DELETE FROM shares WHERE user_id = ?", user.id).catch(() => {});
+    await run(env, "DELETE FROM reader_comments WHERE user_id = ?", user.id).catch(() => {});
     await run(env, "DELETE FROM projects WHERE user_id = ?", user.id);
     await run(env, "DELETE FROM users WHERE id = ?", user.id);
     return json({ status: "deleted" }, 200, { "Set-Cookie": cookieHeader("", 0) });

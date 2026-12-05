@@ -325,6 +325,35 @@ try {
   await reader.locator("#larger").click();
   if (await reader.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--size").trim()) !== "21px") fail("Text size should grow");
   if (process.env.SHOTS) await reader.screenshot({ path: process.env.SHOTS + "/23-reader.png" });
+  // A reader selects a passage and leaves a comment; the author sees it in Notes.
+  await reader.evaluate(() => {
+    const node = document.querySelector(".book p").firstChild;
+    const range = document.createRange();
+    range.setStart(node, 0);
+    range.setEnd(node, node.nodeValue.length);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  });
+  await reader.locator("#commentFab").click();
+  await reader.locator("#commentName").fill("Priya");
+  await reader.locator("#commentText").fill("I'd like more of the harbour here.");
+  if (process.env.SHOTS) await reader.screenshot({ path: process.env.SHOTS + "/24-reader-comment.png" });
+  await reader.locator("#commentSend").click();
+  await reader.locator(".toast", { hasText: "Sent to the author" }).waitFor();
+  await page.evaluate(() => window.mmNotes.reloadReaderComments());
+  await page.waitForFunction(() => document.getElementById("notesBadge").textContent === "1", null, { timeout: 3000 }).catch(async () => fail("Notes badge should count the reader comment: " + await page.locator("#notesBadge").innerText()));
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.mmNotes.open());
+  await page.locator(".comment-row.reader .reader-tag", { hasText: "Reader · Priya" }).waitFor();
+  if (await page.locator(".comment-row.reader .comment-quote").innerText() !== "The harbour was quiet.") fail("Reader comment should quote the passage");
+  await page.locator(".comment-row.reader button", { hasText: "Show" }).click();
+  await page.waitForFunction(() => Array.from(CSS.highlights.values()).some((highlight) => Array.from(highlight).some((range) => range.toString() === "The harbour was quiet.")), null, { timeout: 3000 }).catch(() => fail("Show should find the reader's passage"));
+  await page.evaluate(() => window.mmNotes.open());
+  await page.locator(".comment-row.reader button", { hasText: "Resolve" }).click();
+  await page.waitForFunction(() => document.getElementById("notesBadge").hidden, null, { timeout: 3000 }).catch(() => fail("Resolving should clear the badge"));
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.mmShare.open());
+  await page.locator("#shareRevoke").waitFor();
   await page.locator("#shareRevoke").click();
   await page.locator("#shareCreate").waitFor();
   await reader.reload({ waitUntil: "domcontentloaded" });

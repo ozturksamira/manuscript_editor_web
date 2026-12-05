@@ -718,7 +718,30 @@
     },
   };
   window.mmProjectData = projectData;
-  function notesCount() { return notes.comments.filter((item) => !item.resolved).length; }
+  // Feedback from beta readers (left on a share link) lives on the server
+  // in its own list; it is shown with the comments and counted in the badge.
+  let readerComments = [];
+  const readerUrl = (id, commentId) => "/api/projects/" + encodeURIComponent(id) + "/reader-comments" + (commentId ? "/" + commentId : "");
+  async function loadReaderComments() {
+    const projectId = activeProjectId;
+    try {
+      const response = await fetch(readerUrl(projectId));
+      if (!response.ok || String(projectId) !== String(activeProjectId)) return;
+      readerComments = ((await response.json()).comments || []).map((item) => ({ ...item, reader: true }));
+    } catch { return; }
+    renderNotesBadge();
+    paintComments();
+    if (notesModal.backdrop.classList.contains("open")) renderNotes();
+  }
+  async function updateReaderComment(item, method, body) {
+    try {
+      const response = await fetch(readerUrl(activeProjectId, item.id), { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+      if (!response.ok) throw new Error("failed");
+    } catch { showToast("That change didn't reach the server. Try again."); }
+    await loadReaderComments();
+  }
+  function allComments() { return notes.comments.concat(readerComments); }
+  function notesCount() { return allComments().filter((item) => !item.resolved).length; }
   async function loadNotes() {
     const projectId = activeProjectId;
     notesProject = projectId;
@@ -764,9 +787,10 @@
       }
     }, 600);
   }
-  document.addEventListener("mm:project-loaded", () => { loadNotes(); });
+  document.addEventListener("mm:project-loaded", () => { readerComments = []; loadNotes(); loadReaderComments(); });
 
   function locateComment(comment, index) {
+    if (!comment.quote) return null;
     const text = (index || buildTextIndex()).text;
     let best = null, from = 0, found;
     while ((found = text.indexOf(comment.quote, from)) >= 0) {
@@ -783,7 +807,7 @@
   function paintComments() {
     if (!highlightsSupported()) return;
     CSS.highlights.delete("mm-comment");
-    const open = notes.comments.filter((item) => !item.resolved);
+    const open = allComments().filter((item) => !item.resolved);
     if (!open.length) return;
     const index = buildTextIndex();
     const ranges = open.map((item) => locateComment(item, index)).filter(Boolean).map((spot) => rangeForOffsets(index, spot.start, spot.end)).filter(Boolean);
@@ -859,22 +883,29 @@
     notebookArea.value = notes.notebook || "";
     commentsPane.replaceChildren();
     const index = buildTextIndex();
-    const list = notes.comments
+    const list = allComments()
       .map((item) => ({ item, spot: locateComment(item, index) }))
       .filter(({ item }) => showResolved || !item.resolved)
       .sort((a, b) => (a.spot ? a.spot.start : Infinity) - (b.spot ? b.spot.start : Infinity));
-    const resolvedCount = notes.comments.filter((item) => item.resolved).length;
-    if (!list.length) commentsPane.append(el("p", { class: "tool-note", text: notes.comments.length ? "All comments are resolved." : "No comments yet. Select a passage in the manuscript and choose “＋ Comment”." }));
+    const resolvedCount = allComments().filter((item) => item.resolved).length;
+    if (!list.length) commentsPane.append(el("p", { class: "tool-note", text: allComments().length ? "All comments are resolved." : "No comments yet. Select a passage in the manuscript and choose “＋ Comment”. Beta readers can comment too, on a share link (Project ▾ Share with beta readers)." }));
     list.forEach(({ item, spot }) => {
-      commentsPane.append(el("div", { class: "comment-row" + (item.resolved ? " resolved" : "") + (spot ? "" : " orphaned") }, [
-        el("blockquote", { class: "comment-quote", text: item.quote.length > 160 ? item.quote.slice(0, 157) + "…" : item.quote }),
+      const resolve = item.reader
+        ? () => updateReaderComment(item, "PATCH", { resolved: !item.resolved })
+        : () => { item.resolved = !item.resolved; scheduleNotesSave(); paintComments(); renderNotes(); };
+      const remove = item.reader
+        ? () => { if (window.confirm("Delete this reader's comment?")) updateReaderComment(item, "DELETE"); }
+        : () => { notes.comments = notes.comments.filter((other) => other !== item); scheduleNotesSave(); paintComments(); renderNotes(); };
+      commentsPane.append(el("div", { class: "comment-row" + (item.resolved ? " resolved" : "") + (spot ? "" : " orphaned") + (item.reader ? " reader" : "") }, [
+        item.reader ? el("span", { class: "reader-tag", text: "Reader" + (item.reader_name ? " · " + item.reader_name : "") }) : null,
+        item.quote ? el("blockquote", { class: "comment-quote", text: item.quote.length > 160 ? item.quote.slice(0, 157) + "…" : item.quote }) : null,
         el("p", { class: "comment-text", text: item.text }),
         el("div", { class: "comment-meta" }, [
-          el("span", { text: (spot ? "" : "Passage no longer found · ") + new Date(item.created_at || Date.now()).toLocaleDateString(undefined, { dateStyle: "medium" }) }),
+          el("span", { text: (spot || !item.quote ? "" : "Passage no longer found · ") + new Date(item.created_at || Date.now()).toLocaleDateString(undefined, { dateStyle: "medium" }) }),
           el("span", { class: "comment-actions" }, [
             spot ? el("button", { type: "button", class: "issue-action", text: "Show", onclick: () => { closeModal(notesModal.backdrop); jumpToOffsets(spot.start, spot.end); } }) : null,
-            el("button", { type: "button", class: "issue-action", text: item.resolved ? "Reopen" : "Resolve", onclick: () => { item.resolved = !item.resolved; scheduleNotesSave(); paintComments(); renderNotes(); } }),
-            el("button", { type: "button", class: "issue-action", text: "Delete", onclick: () => { notes.comments = notes.comments.filter((other) => other !== item); scheduleNotesSave(); paintComments(); renderNotes(); } }),
+            el("button", { type: "button", class: "issue-action", text: item.resolved ? "Reopen" : "Resolve", onclick: resolve }),
+            el("button", { type: "button", class: "issue-action", text: "Delete", onclick: remove }),
           ]),
         ]),
       ]));
@@ -966,7 +997,7 @@
     });
   }
   notesButton.addEventListener("click", () => openNotes());
-  window.mmNotes = { open: openNotes, addFromSelection: addCommentFromSelection, state: () => notes, locate: locateComment, cut: moveSelectionToCuts };
+  window.mmNotes = { open: openNotes, addFromSelection: addCommentFromSelection, state: () => notes, locate: locateComment, cut: moveSelectionToCuts, openCount: notesCount, readerComments: () => readerComments, reloadReaderComments: loadReaderComments };
   T.addShortcut(T.mod + " + Alt + X", "Move the selected passage to Cuts");
   T.addShortcut(T.mod + " + Alt + M", "Comment on the selected passage");
 
@@ -1650,7 +1681,7 @@ window.mmTidyHeadings = tidyHeadings;
   async function render() {
     const lib = await load();
     const index = buildTextIndex();
-    const comments = window.mmNotes ? window.mmNotes.state().comments.filter((item) => !item.resolved).length : 0;
+    const comments = window.mmNotes ? window.mmNotes.openCount() : 0;
     const report = lib.readinessReport({ title: titleInput.value, text: index.text, chapters: chapterSpans(index), openComments: comments });
     score.replaceChildren(
       el("strong", { text: report.passed + " of " + report.total }),
@@ -1891,7 +1922,7 @@ window.mmTidyHeadings = tidyHeadings;
   const T = window.mmTools;
   if (!T) return;
   const { el, createModal, openModal } = T;
-  const modal = createModal("share", "Share with beta readers", "A private, read-only link. Readers see the latest saved version in a clean book layout, with no account needed. They can't edit, and never see your notes or comments.");
+  const modal = createModal("share", "Share with beta readers", "A private, read-only link. Readers see the latest saved version in a clean book layout, with no account needed. They can't edit or see your notes, but they can select a passage and send you a comment: it arrives in Notes, marked as from a reader.");
   modal.modal.classList.add("share-modal");
   const body = el("div", { class: "share-body", id: "shareBody" });
   modal.body.append(body);

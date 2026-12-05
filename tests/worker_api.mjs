@@ -191,9 +191,22 @@ assert.doesNotMatch(reading.html, /script|onclick|onerror|img/);
 assert.equal((await call(`/read/${share.token}`)).status, 200, "reader page is public");
 assert.equal((await call(`/api/read/not-a-real-token-at-all`)).status, 404);
 assert.equal((await call(`/api/projects/${project.id}/share`)).status, 401, "managing links needs the owner");
+// Readers can leave feedback, which only the author sees.
+const sent = await call(`/api/read/${share.token}/comments`, { method: "POST", body: { name: "Priya", quote: "The lantern swung.", prefix: "", suffix: "", text: "Loved this image.\u0007" } });
+assert.equal(sent.status, 201);
+assert.equal((await call(`/api/read/${share.token}/comments`, { method: "POST", body: { text: "   " } })).status, 400);
+assert.equal((await call(`/api/read/${share.token}/comments`, { method: "POST", headers: { Origin: "https://evil.example" }, body: { text: "x" } })).status, 403);
+assert.equal((await call(`/api/projects/${project.id}/reader-comments`)).status, 401);
 cookie = ownerCookie;
+const feedback = (await (await call(`/api/projects/${project.id}/reader-comments`)).json()).comments;
+assert.deepEqual(feedback.map((c) => [c.reader_name, c.quote, c.text, c.resolved]), [["Priya", "The lantern swung.", "Loved this image.", false]]);
+await call(`/api/projects/${project.id}/reader-comments/${feedback[0].id}`, { method: "PATCH", body: { resolved: true } });
+assert.equal((await (await call(`/api/projects/${project.id}/reader-comments`)).json()).comments[0].resolved, true);
+await call(`/api/projects/${project.id}/reader-comments/${feedback[0].id}`, { method: "DELETE" });
+assert.deepEqual((await (await call(`/api/projects/${project.id}/reader-comments`)).json()).comments, []);
 assert.deepEqual((await (await call(`/api/projects/${project.id}/share`, { method: "DELETE" })).json()).share, null);
 assert.equal((await call(`/api/read/${share.token}`)).status, 404, "a turned-off link stops working");
+assert.equal((await call(`/api/read/${share.token}/comments`, { method: "POST", body: { text: "late" } })).status, 404, "no feedback through a turned-off link");
 await call(`/api/projects/${project.id}`, { method: "POST", body: { title: beforeShare.title, content: beforeShare.content, force: true } });
 
 
