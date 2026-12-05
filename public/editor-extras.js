@@ -1105,8 +1105,8 @@
       const remove = item.reader
         ? () => { if (window.confirm("Delete this reader's comment?")) updateReaderComment(item, "DELETE"); }
         : () => { notes.comments = notes.comments.filter((other) => other !== item); scheduleNotesSave(); paintComments(); renderNotes(); };
-      commentsPane.append(el("div", { class: "comment-row" + (item.resolved ? " resolved" : "") + (spot ? "" : " orphaned") + (item.reader ? " reader" : "") }, [
-        item.reader ? el("span", { class: "reader-tag", text: "Reader" + (item.reader_name ? " · " + item.reader_name : "") }) : null,
+      commentsPane.append(el("div", { class: "comment-row" + (item.resolved ? " resolved" : "") + (spot || !item.quote ? "" : " orphaned") + (item.reader ? " reader" : "") + (item.quote ? "" : " overall") }, [
+        item.reader ? el("span", { class: "reader-tag", text: "Reader" + (item.reader_name ? " · " + item.reader_name : "") + (item.quote ? "" : " · overall thoughts") }) : null,
         item.quote ? el("blockquote", { class: "comment-quote", text: item.quote.length > 160 ? item.quote.slice(0, 157) + "…" : item.quote }) : null,
         el("p", { class: "comment-text", text: item.text }),
         el("div", { class: "comment-meta" }, [

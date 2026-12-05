@@ -496,6 +496,20 @@ try {
   await page.locator("#clearReactions").click();
   await page.waitForFunction(() => window.mmNotes.readerReactions().length === 0 && window.mmNotes.readerProgress().length === 0, null, { timeout: 5000 }).catch(() => fail("Clearing reactions failed"));
   await page.keyboard.press("Escape");
+  // Overall thoughts at the end of the book, not tied to a passage.
+  await reader.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await reader.locator("#overallButton").click();
+  if (await reader.locator("#commentSheet h2").innerText() !== "Your overall thoughts") fail("Overall sheet title wrong");
+  if (await reader.locator("#reactionRow").isVisible()) fail("Reactions need a passage, so they're hidden for overall thoughts");
+  await reader.locator("#commentText").fill("Loved the ending; the middle dragged a little.");
+  await reader.locator("#commentSend").click();
+  await reader.locator(".toast", { hasText: "Sent to the author" }).waitFor();
+  if (!(await reader.locator("#chapterSelect option").first().innerText()).startsWith("Chapter")) fail("Chapter menu should name the current chapter");
+  await page.evaluate(() => window.mmNotes.reloadReaderComments());
+  await page.evaluate(() => window.mmNotes.open());
+  await page.locator(".comment-row.overall .reader-tag", { hasText: "Reader · Priya · overall thoughts" }).waitFor({ timeout: 5000 }).catch(() => fail("Overall thoughts missing from Notes"));
+  await page.locator(".comment-row.overall button", { hasText: "Resolve" }).click();
+  await page.keyboard.press("Escape");
   await page.evaluate(() => window.mmShare.open());
   await page.locator("#shareRevoke").waitFor();
   await page.locator("#shareRevoke").click();

@@ -62,7 +62,19 @@
     const privacy = document.createElement("p");
     privacy.className = "hint privacy";
     privacy.textContent = "The author sees how far readers get, anonymously — never who you are unless you sign a note.";
-    reader.replaceChildren(cover, hint, privacy, book, end);
+    // At the end: a place for overall thoughts, not tied to one passage.
+    const overall = document.createElement("div");
+    overall.className = "overall";
+    const overallButton = document.createElement("button");
+    overallButton.type = "button";
+    overallButton.className = "primary";
+    overallButton.id = "overallButton";
+    overallButton.textContent = "Share your overall thoughts";
+    overallButton.addEventListener("click", () => openSheet({ quote: "", prefix: "", suffix: "" }));
+    const overallNote = document.createElement("p");
+    overallNote.textContent = "What stayed with you? Where did you lose interest? Would you read on?";
+    overall.append(overallNote, overallButton);
+    reader.replaceChildren(cover, hint, privacy, book, end, overall);
 
     document.getElementById("barTitle").textContent = data.title;
     document.getElementById("bar").hidden = false;
@@ -89,6 +101,17 @@
     let size = setSize(Number(store.get(sizeKey, 20)) || 20);
     document.getElementById("smaller").addEventListener("click", () => { size = setSize(size - 1); });
     document.getElementById("larger").addEventListener("click", () => { size = setSize(size + 1); });
+
+    // The chapter menu names the chapter being read.
+    const firstOption = select.options[0];
+    const showCurrentChapter = () => {
+      if (!firstOption || !chapters.length) return;
+      let current = -1;
+      chapters.forEach((node, i) => { if (node.getBoundingClientRect().top < innerHeight * 0.35) current = i; });
+      firstOption.textContent = current >= 0 ? (chapters[current].textContent.trim().slice(0, 40) || "Chapter " + (current + 1)) : "Chapters";
+    };
+    addEventListener("scroll", showCurrentChapter, { passive: true });
+    showCurrentChapter();
 
     // Reading progress, and the place to come back to.
     const progress = document.getElementById("progress");
@@ -192,8 +215,10 @@
     sheet.id = "commentSheet";
     sheet.setAttribute("role", "dialog");
     sheet.setAttribute("aria-label", "Comment for the author");
-    const title = document.createElement("h2"); title.textContent = "A note for the author";
+    const isOverall = !found.quote;
+    const title = document.createElement("h2"); title.textContent = isOverall ? "Your overall thoughts" : "A note for the author";
     const quote = document.createElement("blockquote"); quote.textContent = found.quote;
+    quote.hidden = isOverall;
     const name = document.createElement("input");
     name.id = "commentName"; name.maxLength = 60; name.placeholder = "Your name (optional)"; name.autocomplete = "name";
     name.value = store.get("mm.readerName", "");
@@ -220,6 +245,8 @@
     const cancel = document.createElement("button"); cancel.type = "button"; cancel.textContent = "Cancel";
     const send = document.createElement("button"); send.type = "submit"; send.className = "primary"; send.id = "commentSend"; send.textContent = "Send";
     actions.append(note, cancel, send);
+    reactions.hidden = isOverall;
+    if (isOverall) text.placeholder = "The characters, the pace, the ending, anything that confused you…";
     sheet.append(title, quote, reactions, name, text, actions);
     const close = () => { sheet.remove(); pending = null; };
     cancel.addEventListener("click", close);
