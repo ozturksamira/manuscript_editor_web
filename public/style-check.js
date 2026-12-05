@@ -22,6 +22,7 @@ export const STYLE_KINDS = {
   spacing: { label: "Spacing", tip: "Extra spaces, or a space before punctuation. Easy to miss and easy to fix." },
   quote: { label: "Unclosed quotation", tip: "This paragraph opens a quotation that is never closed. If the speech continues into the next paragraph, that is fine; otherwise add the closing mark." },
   nameVariant: { label: "Name spelling", tip: "Two very similar names appear in the manuscript. If they are the same character, make the spelling consistent." },
+  usage: { label: "Usage slip", tip: "A common mix-up that spellcheckers miss. Check the suggested form." },
   watch: { label: "Watch word", tip: "You asked to be warned about this word. Keep it only where it earns its place." },
   echo: { label: "Echo", tip: "The same distinctive word appears twice in quick succession. Readers notice echoes; consider a different word or recasting one sentence." },
 };
@@ -156,6 +157,35 @@ function isAdjective(word) {
   return lower.length > 5 && ADJECTIVE_SUFFIX.test(lower) && !lower.endsWith("ly") && !/(?:ing|ed)$/.test(lower);
 }
 function escapeRegExp(value) { return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+// High-confidence usage slips: [pattern, replacement]. Each pattern is a
+// whole phrase, so ordinary uses of the words are never flagged.
+const USAGE_SLIPS = [
+  [/\b(could|should|would|must|might) of\b/gi, (m) => m[1] + " have"],
+  [/\balot\b/gi, () => "a lot"],
+  [/\birregardless\b/gi, () => "regardless"],
+  [/\bfor all intensive purposes\b/gi, () => "for all intents and purposes"],
+  [/\bper say\b/gi, () => "per se"],
+  [/\bbaited breath\b/gi, () => "bated breath"],
+  [/\bpeaked (my|his|her|their|our|your) (interest|curiosity)\b/gi, (m) => "piqued " + m[1] + " " + m[2]],
+  [/\bsneak peak\b/gi, () => "sneak peek"],
+  [/\bfree reign\b/gi, () => "free rein"],
+  [/\btow(ed|ing)? the line\b/gi, (m) => "toe" + (m[1] || "") + " the line"],
+  [/\bwreck(ed|ing|s)? havoc\b/gi, (m) => "wreak" + (m[1] === "ed" ? "ed" : m[1] || "") + " havoc"],
+  [/\bmake due\b/gi, () => "make do"],
+  [/\b(more|less|better|worse|rather|other|bigger|smaller|faster|slower|older|younger|taller|shorter|longer|stronger|harder|easier|further|farther) then\b/gi, (m) => m[1] + " than"],
+  [/\bit's own\b/gi, () => "its own"],
+  [/\bwho's (car|house|book|idea|fault|turn|name|hand|voice|room|side|job)\b/gi, (m) => "whose " + m[1]],
+  [/\bshe's self\b|\bhe's self\b/gi, (m) => /^s/i.test(m[0]) ? "herself" : "himself"],
+  [/\bthe reason why is because\b/gi, () => "the reason is that"],
+  [/\bin regards to\b/gi, () => "in regard to"],
+  [/\bscott free\b/gi, () => "scot-free"],
+  [/\bmute point\b/gi, () => "moot point"],
+  [/\bdeep[- ]seeded\b/gi, () => "deep-seated"],
+  [/\bhone in on\b/gi, () => "home in on"],
+  [/\bslight of hand\b/gi, () => "sleight of hand"],
+  [/\bstatue of limitations\b/gi, () => "statute of limitations"],
+];
+
 function matchCase(original, replacement) {
   if (original === original.toUpperCase() && original.length > 1) return replacement.toUpperCase();
   if (original[0] === original[0].toUpperCase()) return replacement[0].toUpperCase() + replacement.slice(1);
@@ -202,6 +232,16 @@ export function styleIssues(input, options = {}) {
     const fix = INTENSIFIER_FIXES[key];
     if (!fix || inSpans(quotes, match.index)) continue;
     add("intensifier", match.index, match.index + match[0].length, { replacement: matchCase(match[0], fix) });
+  }
+
+  // Usage slips, with the corrected form as a one-click fix.
+  for (const [pattern, fix] of USAGE_SLIPS) {
+    pattern.lastIndex = 0;
+    let slip;
+    while ((slip = pattern.exec(text))) {
+      const replacement = matchCase(slip[0], fix(slip).toLowerCase());
+      add("usage", slip.index, slip.index + slip[0].length, { title: "Usage: “" + slip[0] + "”", replacement });
+    }
   }
 
   // Filter words.

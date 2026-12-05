@@ -65,4 +65,8 @@ assert.deepEqual(synonymsFor("two words"), []);
 assert.deepEqual(normaliseWatchWords("just, that ,Suddenly,,just"), ["just", "that", "suddenly"]);
 assert.deepEqual(styleIssues("She just knew. Just then, justice came. That was that.", { watchWords: ["just", "that"] }).filter((i) => i.kind === "watch").map((i) => i.phrase), ["just", "Just", "That", "that"]);
 assert.equal(styleIssues("She just knew.").filter((i) => i.kind === "watch").length, 0);
+// Usage slips are fixed with the right form, in the right case.
+const slips = styleIssues("She could of left. It was more then enough. The dog wagged it's own tail. Alot happened. We waited with baited breath. Then she left, more or less.").filter((i) => i.kind === "usage").map((i) => [i.phrase, i.replacement]);
+assert.deepEqual(slips, [["could of", "could have"], ["more then", "more than"], ["it's own", "its own"], ["Alot", "A lot"], ["baited breath", "bated breath"]]);
+assert.equal(styleIssues("Then he looked at her, and then he left. Her own life was more than that.").filter((i) => i.kind === "usage").length, 0, "ordinary uses are not flagged");
 console.log("Style check and thesaurus tests passed.");
