@@ -137,6 +137,8 @@ try {
   await page.locator('.pacing-option[data-metric="sentence"]').click();
   if (!(await page.locator(".chapter-row .rhythm-count").allInnerTexts()).every((value) => /^[\d.]+ w$/.test(value))) fail("Sentence lengths should be shown");
   if (await page.locator(".chapter-row").count() !== 3) fail("Switching metric should keep every section");
+  await page.locator('.pacing-option[data-metric="ease"]').click();
+  if (!(await page.locator(".chapter-row .rhythm-count").allInnerTexts()).every((value) => /^\d{1,3}$/.test(value) && Number(value) <= 100)) fail("Reading ease should be 0–100: " + (await page.locator(".chapter-row .rhythm-count").allInnerTexts()).join(","));
   if (shots) await page.screenshot({ path: shots + "/06-insights.png" });
   await page.locator('.pacing-option[data-metric="words"]').click();
   await page.keyboard.press("Escape");

@@ -608,6 +608,7 @@
         words: (chapterText.match(/[A-Za-z](?:[A-Za-z'’-]*[A-Za-z])?/g) || []).length,
         dialogue: stats.words ? stats.dialogue_share : 0,
         sentence: stats.words ? stats.avg_sentence_length : 0,
+        ease: stats.words ? stats.flesch_reading_ease : 0,
       };
     });
     // Pacing: compare chapters by length, by how much is dialogue, or by
@@ -616,6 +617,7 @@
       words: { label: "Length", format: (item) => item.words.toLocaleString(), note: "Words per chapter." },
       dialogue: { label: "Dialogue", format: (item) => item.dialogue + "%", note: "Share of each chapter's words inside quotes. Long runs with none can feel slow; all-talk chapters can feel thin." },
       sentence: { label: "Sentence length", format: (item) => item.sentence + " w", note: "Average words per sentence. Shorter sentences quicken the pace; a chapter far above the rest may drag." },
+      ease: { label: "Reading ease", format: (item) => String(item.ease), note: "Flesch reading ease, 0–100: higher reads more easily. Most published fiction sits around 70–90; a chapter well below the rest may feel dense." },
     };
     const chosen = metrics[insightsMetric] ? insightsMetric : "words";
     const switcher = el("div", { class: "pacing-switch", role: "group", "aria-label": "Compare chapters by" }, Object.entries(metrics).map(([key, metric]) =>

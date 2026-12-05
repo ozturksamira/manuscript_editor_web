@@ -19,7 +19,9 @@ try {
     authBody = JSON.parse(route.request().postData());
     await route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "Wrong email or password." }) });
   });
-  await page.goto(`http://127.0.0.1:${port}/login.html`, { waitUntil: "domcontentloaded" });
+  // Wait for "load": the page moves focus on pageshow, which must not land
+  // in the middle of the steps below.
+  await page.goto(`http://127.0.0.1:${port}/login.html`, { waitUntil: "load" });
 
   await page.locator("#passwordInput").fill("secret-words");
   await page.locator("#passwordReveal").click();
@@ -34,7 +36,7 @@ try {
   if (!(await page.locator("#capsNote").isVisible())) fail("Caps Lock hint should show when Caps Lock is on");
   await capsKey(false);
   if (await page.locator("#capsNote").isVisible()) fail("Caps Lock hint should hide when Caps Lock is off");
-  if ((await page.locator("#passwordInput").inputValue()) !== "secret-words") fail("Password should be unchanged");
+  if ((await page.locator("#passwordInput").inputValue()) !== "secret-words") fail("Password should be unchanged: " + JSON.stringify(await page.locator("#passwordInput").inputValue()));
 
   await page.locator("#authToggle").focus();
   await page.keyboard.press("Enter");
