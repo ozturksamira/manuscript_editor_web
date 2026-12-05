@@ -185,6 +185,18 @@ try {
   await page.keyboard.press("Control+k");
   await page.locator("#paletteBackdrop.open").waitFor();
   await page.keyboard.press("Escape");
+  // Project menu: duplicate, then delete the copy.
+  const projectCount = await page.locator("#projectSelect option").count();
+  await page.locator("#projectMenuButton").click();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => /\(copy\)$/.test(document.getElementById("titleInput").value), null, { timeout: 5000 }).catch(() => fail("Duplicate from the project menu failed"));
+  if (await page.locator("#projectSelect option").count() !== projectCount + 1) fail("Duplicate should add a project: " + (await page.locator("#projectSelect option").allInnerTexts()).join("|"));
+  await page.locator("#projectMenuButton").click();
+  await page.locator('#projectMenu [data-action="delete"]').click();
+  await page.waitForFunction((count) => document.querySelectorAll("#projectSelect option").length === count, projectCount, { timeout: 5000 }).catch(() => fail("Delete from the project menu failed"));
+  if (await page.locator("#titleInput").inputValue() !== "Harbour Lights") fail("After deleting the copy, the original should open");
   if (errors.length) fail("Page errors: " + errors.join(" | "));
   await browser.close();
   console.log("Live routes browser tests passed.");

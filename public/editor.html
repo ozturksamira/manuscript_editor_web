@@ -24,7 +24,7 @@ button,input,select{font:inherit}button{cursor:pointer}a{color:inherit}
 .project-bar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:15px}
 .project-select{flex:0 1 280px;min-width:200px;border:1px solid var(--line);border-radius:15px;background:rgba(239,232,226,.62);color:var(--burgundy);padding:11px 14px;outline:none}
 .title-input{flex:1 1 320px;min-width:0;border:1px solid transparent;background:transparent;color:var(--burgundy);padding:8px 10px;border-radius:10px;outline:none;font:600 1.3rem "Playfair Display",Georgia,serif}.title-input:hover{border-color:var(--line)}.project-select:focus,.title-input:focus{border-color:var(--umber);box-shadow:0 0 0 3px rgba(123,92,75,.1)}
-.project-actions{display:flex;gap:7px;flex-wrap:wrap}.small-button,.danger{border:1px solid var(--line);background:var(--pearl);color:var(--burgundy);border-radius:11px;padding:8px 12px;font-size:12px}.small-button:hover,.danger:hover{background:var(--platinum)}.danger{color:#6d3428}.file-input{display:none}
+.project-actions{display:flex;gap:7px;flex-wrap:wrap;position:relative}.project-menu-button{border:1px solid var(--line);background:var(--pearl);color:var(--burgundy);border-radius:11px;padding:8px 12px;font-size:12px;cursor:pointer}.project-menu-button:hover,.project-menu-button[aria-expanded="true"]{background:var(--platinum)}.project-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:40;min-width:250px;padding:6px;background:var(--pearl);border:1px solid var(--tuscany);border-radius:14px;box-shadow:0 18px 50px rgba(23,20,17,.2)}.project-menu button{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--burgundy);padding:9px 11px;border-radius:9px;font:13px system-ui,sans-serif;cursor:pointer}.project-menu button:hover,.project-menu button:focus{background:var(--platinum);outline:none}.project-menu hr{border:0;border-top:1px solid var(--line);margin:5px 4px}.project-menu .danger-item{color:#8f3329}body.theme-night .project-menu{background:#221c18;border-color:#4a3c34}body.theme-night .project-menu button{color:#efe3d6}body.theme-night .project-menu button:hover,body.theme-night .project-menu button:focus{background:#2f2722}body.theme-night .project-menu .danger-item{color:#e39a8a}body.theme-night .project-menu-button{background:#2a231f;color:#efe3d6}.small-button,.danger{border:1px solid var(--line);background:var(--pearl);color:var(--burgundy);border-radius:11px;padding:8px 12px;font-size:12px}.small-button:hover,.danger:hover{background:var(--platinum)}.danger{color:#6d3428}.file-input{display:none}
 .layout{display:grid;grid-template-columns:165px minmax(0,1fr) minmax(300px,360px);gap:15px;align-items:start}
 .layout.issues-mode{grid-template-columns:1fr}
 .issues-screen{display:flex;flex-direction:column;min-height:calc(100vh - 150px);border:1px solid var(--line);background:rgba(239,232,226,.56);box-shadow:var(--shadow);border-radius:20px;overflow:hidden}
@@ -291,7 +291,16 @@ body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.them
     <select id="projectSelect" class="project-select" aria-label="Choose project"></select>
     <input id="titleInput" class="title-input" maxlength="160" aria-label="Project title" value="Untitled manuscript">
     <div class="project-actions">
-      <button class="danger" type="button" onclick="deleteProject()">Delete project</button>
+      <button class="project-menu-button" id="projectMenuButton" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="projectMenu" title="Project actions">Project ▾</button>
+      <div class="project-menu" id="projectMenu" role="menu" hidden>
+        <button type="button" role="menuitem" data-action="import">Import manuscript…</button>
+        <button type="button" role="menuitem" data-action="export">Export…</button>
+        <button type="button" role="menuitem" data-action="duplicate">Duplicate project</button>
+        <button type="button" role="menuitem" data-action="cork">Corkboard</button>
+        <button type="button" role="menuitem" data-action="all">All projects</button>
+        <hr>
+        <button type="button" role="menuitem" data-action="delete" class="danger-item">Delete project…</button>
+      </div>
       <input class="file-input" id="fileInput" type="file" accept=".docx,.pdf,.txt,.md,.markdown,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf">
     </div>
   </div>
@@ -894,11 +903,50 @@ async function createProject(){
   projects.unshift(data.project);renderProjectSelect();await loadProject(data.project.id);showToast('New project created.');
 }
 
+// Project menu: the rarely used and destructive actions live here, away
+// from the writing area.
+(function projectMenu(){
+  const button=document.getElementById('projectMenuButton'),menu=document.getElementById('projectMenu');
+  const items=function(){return Array.from(menu.querySelectorAll('[role="menuitem"]'))};
+  function close(focus){menu.hidden=true;button.setAttribute('aria-expanded','false');if(focus)button.focus()}
+  function open(){menu.hidden=false;button.setAttribute('aria-expanded','true');items()[0].focus()}
+  button.addEventListener('click',function(){menu.hidden?open():close(false)});
+  document.addEventListener('mousedown',function(event){if(!menu.hidden&&!menu.contains(event.target)&&event.target!==button)close(false)});
+  menu.addEventListener('keydown',function(event){
+    const list=items(),at=list.indexOf(document.activeElement);
+    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close(true)}
+    else if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();list[(at+(event.key==='ArrowDown'?1:-1)+list.length)%list.length].focus()}
+    else if(event.key==='Tab')close(false);
+  });
+  menu.addEventListener('click',async function(event){
+    const item=event.target.closest('[data-action]');if(!item)return;
+    close(false);
+    const action=item.dataset.action;
+    if(action==='import')fileInput.click();
+    else if(action==='export')openExportProject();
+    else if(action==='duplicate')duplicateCurrentProject();
+    else if(action==='cork'&&window.mmCorkboard)window.mmCorkboard.open();
+    else if(action==='all'){const saved=await saveProject();if(saved)location.href='/projects/'}
+    else if(action==='delete')deleteProject();
+  });
+})();
+async function duplicateCurrentProject(){
+  if(!activeProjectId)return;
+  const saved=await saveProject();
+  if(!saved){showToast('Save the current project before duplicating it.');return}
+  const response=await fetch('/api/projects/'+activeProjectId+'/duplicate',{method:'POST'});
+  const data=await response.json().catch(function(){return {}});
+  if(!response.ok||!data.project){showToast(data.error||'Could not duplicate this project.');return}
+  projects=[data.project].concat(projects);
+  renderProjectSelect();
+  await loadProject(data.project.id);
+  showToast('Duplicated — you are now in “'+data.project.title+'”.');
+}
 async function deleteProject(){
   if(!activeProjectId)return;
   const saved=await saveProject();
   if(!saved){showToast('Your current manuscript could not be saved. Delete was cancelled.');return}
-  if(!window.confirm('Delete this manuscript project? This cannot be undone.'))return;
+  if(!window.confirm('Delete “'+(titleInput.value||'this project')+'” and all its snapshots and notes? This cannot be undone.'))return;
   const response=await fetch('/api/projects/'+activeProjectId,{method:'DELETE'});
   const data=await response.json();
   if(!response.ok){showToast(data.error||'Could not delete project.');return}
