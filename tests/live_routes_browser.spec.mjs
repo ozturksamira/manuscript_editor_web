@@ -193,6 +193,11 @@ try {
     const data = await (await fetch("/api/projects/" + activeProjectId + "/notes")).json();
     return data.notes.chapters["Chapter Two"] && data.notes.chapters["Chapter Two"].pov === "Mara" && data.notes.chapters["Chapter Two"].when === "Day 3, night";
   }, null, { timeout: 6000, polling: 300 }).catch(() => fail("Chapter POV was not synced"));
+  await page.locator('.cork-card[data-chapter-index="1"] .cork-pov').press("Enter");
+  await page.locator("#corkPovFilter .cork-pov-chip", { hasText: "Mara" }).click();
+  if (!(await page.locator('.cork-card[data-chapter-index="0"]').getAttribute("class")).includes("pov-dimmed")) fail("POV filter should dim other chapters");
+  if ((await page.locator('.cork-card[data-chapter-index="1"]').getAttribute("class")).includes("pov-dimmed")) fail("POV filter should keep Mara's chapter");
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/14b-cork-pov.png" });
   await page.keyboard.press("Escape");
   await page.evaluate(() => window.mmTools.showInsights());
   await page.locator("#povBalance .rhythm-label", { hasText: "Mara" }).waitFor({ timeout: 5000 }).catch(() => fail("POV balance missing from Insights"));

@@ -1392,12 +1392,39 @@
     { key: "revising", label: "Revising" },
     { key: "done", label: "Done" },
   ];
-  const cork = createModal("cork", "Corkboard", "Each chapter as an index card. Drag cards to reorder the manuscript, jot a one-line synopsis, or tap a status to track your revision.");
+  const cork = createModal("cork", "Corkboard", "Each chapter as an index card. Drag cards to reorder the manuscript, jot a one-line synopsis, note whose point of view and when, or tap a status to track your revision.");
   cork.modal.classList.add("cork-modal");
   const corkSummary = el("div", { class: "cork-summary", id: "corkSummary", "aria-live": "polite" });
   const corkGrid = el("ol", { class: "cork-grid", id: "corkGrid" });
   const copyOutline = el("button", { type: "button", class: "cork-copy", id: "corkCopy", text: "Copy outline", title: "Copy every chapter with its synopsis, status and length" });
-  cork.body.append(el("div", { class: "cork-bar" }, [corkSummary, copyOutline]), corkGrid);
+  // Point-of-view filter: dims the other cards so one thread stands out.
+  const corkPovFilter = el("div", { class: "cork-pov-filter", id: "corkPovFilter", role: "group", "aria-label": "Show one point of view" });
+  let corkPov = "";
+  const POV_COLOURS = ["#8a5a44", "#3f6e8c", "#5d7f4a", "#9a4f73", "#b07a2a", "#4b5d99", "#3d8578", "#8c4a3b"];
+  function povColour(name) {
+    let hash = 0;
+    for (const char of String(name).toLowerCase()) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
+    return POV_COLOURS[hash % POV_COLOURS.length];
+  }
+  function renderPovFilter() {
+    const povs = [...new Set(Object.values(projectData.get("chapters")).map((meta) => meta.pov).filter(Boolean))].sort();
+    if (corkPov && !povs.includes(corkPov)) corkPov = "";
+    corkPovFilter.hidden = povs.length < 1;
+    const chip = (value, label) => {
+      const button = el("button", { type: "button", class: "cork-pov-chip", "aria-pressed": String(corkPov === value), text: label });
+      if (value) button.style.setProperty("--pov-color", povColour(value));
+      button.addEventListener("click", () => { corkPov = corkPov === value ? "" : value; renderPovFilter(); applyPovFilter(); });
+      return button;
+    };
+    corkPovFilter.replaceChildren(el("span", { class: "cork-pov-label", text: "POV" }), chip("", "All"), ...povs.map((name) => chip(name, name)));
+  }
+  function applyPovFilter() {
+    corkGrid.querySelectorAll(".cork-card").forEach((card) => {
+      const pov = card.querySelector(".cork-pov");
+      card.classList.toggle("pov-dimmed", Boolean(corkPov) && (!pov || pov.value.trim() !== corkPov));
+    });
+  }
+  cork.body.append(el("div", { class: "cork-bar" }, [corkSummary, corkPovFilter, copyOutline]), corkGrid);
   function outlineText() {
     const statuses = projectData.get("statuses");
     const synopses = projectData.get("synopses");
@@ -1506,8 +1533,14 @@
         field.addEventListener("blur", () => { card.draggable = movable; });
         field.addEventListener("mousedown", (event) => event.stopPropagation());
         field.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); field.blur(); } });
-        field.addEventListener("input", () => saveChapterMeta(title, { pov: povField.value, when: whenField.value }));
+        field.addEventListener("input", () => { saveChapterMeta(title, { pov: povField.value, when: whenField.value }); paintPov(); });
       }
+      povField.addEventListener("change", () => { renderPovFilter(); applyPovFilter(); });
+      const paintPov = () => {
+        const pov = povField.value.trim();
+        card.classList.toggle("has-pov", Boolean(pov));
+        if (pov) card.style.setProperty("--pov-color", povColour(pov)); else card.style.removeProperty("--pov-color");
+      };
       const excerptLength = synopsis ? 110 : 170;
       const card = el("li", { class: "cork-card" + (movable ? " movable" : ""), "data-chapter-index": String(index), draggable: movable ? "true" : "false" }, [
         el("div", { class: "cork-pin", "aria-hidden": "true" }),
@@ -1518,8 +1551,11 @@
         el("p", { class: "cork-excerpt", text: text ? (text.length > excerptLength ? text.slice(0, excerptLength).replace(/\s+\S*$/, "") + "…" : text) : "Nothing written yet." }),
         el("div", { class: "cork-foot" }, [el("span", { class: "cork-words", text: words.toLocaleString() + (words === 1 ? " word" : " words") }), statusButton, open]),
       ]);
+      paintPov();
       corkGrid.appendChild(card);
     });
+    renderPovFilter();
+    applyPovFilter();
     const total = list.length;
     corkSummary.textContent = total + (total === 1 ? " card" : " cards") + " · " + counts.done + " done · " + counts.revising + " revising · " + counts.draft + " in draft";
   }
