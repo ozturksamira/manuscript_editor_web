@@ -980,6 +980,7 @@
       { label: "Open project notebook", run: () => openNotes("notebook") },
       { label: "Rewrite: change tense or point of view", run: click("rewriteToolButton") },
       { label: "Manuscript insights", run: () => T.showInsights() },
+      { label: "Tidy headings: turn sentences marked as headings back into text", run: () => tidyHeadings() },
       { label: "Snapshots and history", run: () => T.openHistory() },
       { label: "Save a snapshot now", run: () => { window.mmSnapshots.add("Snapshot from command palette", undefined, { force: true }); showToast("Snapshot saved."); } },
       { label: "Start a writing sprint", run: openSprint },
@@ -1336,3 +1337,27 @@
   viewButton.classList.toggle("active", ["typewriter", "lens", "dialogue"].some((name) => viewState[name]));
   if (viewState.lens || viewState.dialogue) setTimeout(paintLenses, 300);
 })();
+
+// Projects imported before the stricter heading detection can hold sentences
+// that were turned into headings (and so into chapters). This turns them back
+// into paragraphs, with a snapshot and an Undo.
+async function tidyHeadings() {
+  let importer;
+  try { importer = await import("/importer.js"); } catch (error) { showToast("Could not load the heading checker."); return 0; }
+  const T = window.mmTools;
+  const count = T.runBulkChange("Tidy headings", () => {
+    let changed = 0;
+    for (const heading of Array.from(editor.querySelectorAll("h1,h2,h3,h4,h5,h6"))) {
+      if (!importer.headingLooksLikeProse(heading.textContent)) continue;
+      const paragraph = document.createElement("p");
+      paragraph.innerHTML = heading.innerHTML;
+      heading.replaceWith(paragraph);
+      changed += 1;
+    }
+    if (changed) { normalizeSections(true); refreshOutline(); }
+    return changed;
+  });
+  if (!count) showToast("Every heading looks like a real heading.");
+  return count;
+}
+window.mmTidyHeadings = tidyHeadings;

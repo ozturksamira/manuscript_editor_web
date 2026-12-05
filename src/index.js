@@ -571,7 +571,7 @@ async function handleApi(request, env) {
     const title = String(body.title || "Imported manuscript").trim().slice(0, 160) || "Imported manuscript";
     const content = sanitizeHtml(body.content || "");
     if (!filename || !content) return json({ error: "The manuscript file was empty." }, 400);
-    if (!/\.(txt|docx|pdf)$/i.test(filename)) return json({ error: "Unsupported file type. Please use .txt, .docx, or .pdf." }, 400);
+    if (!/\.(txt|md|markdown|docx|pdf)$/i.test(filename)) return json({ error: "Unsupported file type. Please use .docx, .pdf, .txt or .md." }, 400);
     if (contentTooLarge(content)) return json({ error: "This manuscript is too large for the free hosted database. Keep each project below about 1.5 MB." }, 413);
     const slug = await uniqueSlug(env, user.id, title);
     const now = new Date().toISOString();

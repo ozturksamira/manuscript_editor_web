@@ -192,10 +192,12 @@ export function styleIssues(input, options = {}) {
   }
 
   // Weak intensifiers with a one-word replacement.
-  const intensifierRe = /\b(very|really|extremely|so)\s+([a-z][a-z-]*)\b/gi;
+  // Repeated or stacked intensifiers ("very, very cold", "really very cold")
+  // are covered whole, so the fix does not leave a stray "very," behind.
+  const intensifierRe = /\b((?:(?:very|really|extremely|so),?\s+)*)(very|really|extremely|so)\s+([a-z][a-z-]*)\b/gi;
   let match;
   while ((match = intensifierRe.exec(text))) {
-    const key = (match[1] + " " + match[2]).toLowerCase();
+    const key = (match[2] + " " + match[3]).toLowerCase();
     const fix = INTENSIFIER_FIXES[key];
     if (!fix || inSpans(quotes, match.index)) continue;
     add("intensifier", match.index, match.index + match[0].length, { replacement: matchCase(match[0], fix) });

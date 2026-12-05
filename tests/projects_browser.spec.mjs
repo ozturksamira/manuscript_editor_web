@@ -62,6 +62,21 @@ try {
   await page.locator(".project-menu.open button", { hasText: "Duplicate" }).click();
   await page.locator(".card h2", { hasText: "Autumn Letters (copy)" }).waitFor();
   if (await page.locator(".card").count() !== 4) fail("Duplicate did not add a card");
+
+  // Import manuscript: the file is read in the browser, only real chapter
+  // headings become sections, and the new project opens.
+  let imported = null;
+  await page.route("**/api/projects/import", async (route) => {
+    imported = route.request().postDataJSON();
+    await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ project: { id: 7, url: "/project/the-quiet-harbour/" } }) });
+  });
+  await page.route("**/project/the-quiet-harbour/", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>opened</title>" }));
+  const chooser = page.waitForEvent("filechooser");
+  await page.locator("#importButton").click();
+  await (await chooser).setFiles({ name: "the_quiet_harbour.txt", mimeType: "text/plain", buffer: Buffer.from("Chapter One\n\nPart of me wanted to stay.\n\nThe Morning After\n\nShe left early.\n\nChapter Two\n\nThe ferry was late.") });
+  await page.waitForURL(/the-quiet-harbour/);
+  if (!imported || imported.filename !== "the_quiet_harbour.txt" || imported.title !== "the quiet harbour") fail("Import request wrong: " + JSON.stringify(imported && { filename: imported.filename, title: imported.title }));
+  if (imported.content !== "<h1>Chapter One</h1><p>Part of me wanted to stay.</p><p>The Morning After</p><p>She left early.</p><h1>Chapter Two</h1><p>The ferry was late.</p>") fail("Imported content wrong: " + imported.content);
   if (errors.length) fail("Page errors: " + errors.join(" | "));
   await browser.close();
   console.log("Projects page browser tests passed.");

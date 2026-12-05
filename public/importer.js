@@ -65,6 +65,19 @@ function isSentenceLike(text) {
   return words > 16 || (words > 6 && /[.,;:]$/.test(clean(text)) && !/\.\.\.$|…$/.test(clean(text)));
 }
 
+// A heading that is really prose: a sentence, a line of dialogue, or a list
+// item. Used to clean up headings in projects imported before the stricter
+// detection existed.
+export function headingLooksLikeProse(text) {
+  const value = clean(text);
+  if (!value) return true;
+  if (chapterMarker(value)) return false;
+  if (isSentenceLike(value)) return true;
+  if (/^["“‘'«]/.test(value) && wordCount(value) > 1) return true;
+  if (/^[-*•]\s/.test(value) || /^\d+[.)]\s+\S/.test(value)) return true;
+  return wordCount(value) > 5 && /[.!?]["”’']?$/.test(value) && !/\.\.\.$|…$/.test(value) && /^[A-Z]/.test(value) && /\b(?:I|he|she|they|we|it|was|were|is|had|said)\b/.test(value);
+}
+
 function spacedOut(indexes, total, minimumGap) {
   if (indexes.length < 2) return false;
   for (let i = 1; i < indexes.length; i += 1) if (indexes[i] - indexes[i - 1] < minimumGap) return false;

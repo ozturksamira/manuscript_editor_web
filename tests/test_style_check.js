@@ -26,6 +26,7 @@ assert.deepEqual(byKind("bookism").map((i) => i.phrase), ["hissed"]);
 assert.deepEqual(byKind("adverbTag").map((i) => i.phrase), ["softly"]);
 // Intensifiers in narration get a one-word fix; dialogue is left alone.
 assert.deepEqual(byKind("intensifier").map((i) => [i.phrase, i.replacement]), [["very tired", "exhausted"]]);
+assert.deepEqual(styleIssues("It was very, very cold. Really very tired, she sat.").filter((i) => i.kind === "intensifier").map((i) => [i.phrase, i.replacement]), [["very, very cold", "freezing"], ["Really very tired", "Exhausted"]], "stacked intensifiers are replaced whole");
 assert.equal(byKind("openings")[0].detail, "4 sentences start with “She”");
 assert.equal(byKind("adverbs")[0].detail, "quickly, quietly, carefully");
 // Results are in reading order.

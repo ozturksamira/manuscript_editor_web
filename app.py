@@ -1656,8 +1656,8 @@ def import_project():
         content = str(data.get("content") or "")
         if not filename or not content:
             return jsonify({"error": "Choose a manuscript file first."}), 400
-        if not re.search(r"\.(txt|docx|pdf)$", filename, re.IGNORECASE):
-            return jsonify({"error": "Unsupported file type. Please use .txt, .docx, or .pdf."}), 400
+        if not re.search(r"\.(txt|md|markdown|docx|pdf)$", filename, re.IGNORECASE):
+            return jsonify({"error": "Unsupported file type. Please use .docx, .pdf, .txt or .md."}), 400
 
     content = sanitize_html(content)
     title = str((request.get_json(silent=True) or {}).get("title") or "").strip()[:160] if not uploaded_file else ""

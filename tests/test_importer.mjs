@@ -1,7 +1,7 @@
 // Tests for the manuscript importer's heading detection (public/importer.js).
 // Usage: node tests/test_importer.mjs
 import assert from "node:assert/strict";
-import { chapterMarker, planHeadings, textToBlocks, textToHtml, pdfPagesToBlocks, blocksToHtml } from "../public/importer.js";
+import { headingLooksLikeProse, chapterMarker, planHeadings, textToBlocks, textToHtml, pdfPagesToBlocks, blocksToHtml } from "../public/importer.js";
 
 // Clear chapter and part markers.
 for (const line of ["Chapter 1", "CHAPTER ONE", "Chapter Twenty-Three", "Chapter 12: The Fall", "Chapter XIV", "chapter 3 — Lanterns", "Chapter Seven The Harbour", "Prologue", "EPILOGUE", "Epilogue: Ten Years Later", "Interlude", "Acknowledgements", "Author's Note", "Chapter 4: Who Knows?", "Chapter One."]) {
@@ -85,4 +85,7 @@ const titled = planHeadings(pdfPagesToBlocks([{ items: [item("The Harbour", 200,
 assert.deepEqual(titled.map((block) => block.tag), ["p", "p"]);
 
 assert.equal(blocksToHtml([{ tag: "h1", text: "A <b>" }, { tag: "p", text: "x", html: "<em>x</em>" }]), "<h1>A &lt;b&gt;</h1><p><em>x</em></p>");
+// Tidying headings in existing projects.
+for (const text of ["She looked at the sea and wondered whether he would ever come back to her.", "“Get out of here,” she said.", "He was not coming back, she knew it.", "1. Buy milk", "It was late and she was tired."]) assert.equal(headingLooksLikeProse(text), true, text);
+for (const text of ["Chapter One", "The Harbour", "Where the Light Falls", "What Happened?", "Epilogue: Ten Years Later", "Chapter 12: The Fall."]) assert.equal(headingLooksLikeProse(text), false, text);
 console.log("Importer tests passed.");
