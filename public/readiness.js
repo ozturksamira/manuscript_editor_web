@@ -99,6 +99,45 @@ function allMatches(text, pattern, limit = 200) {
 const words = (text) => (String(text || "").match(/[A-Za-z](?:[A-Za-z'’-]*[A-Za-z])?/g) || []).length;
 const plural = (n, one, many) => n.toLocaleString() + " " + (n === 1 ? one : many || one + "s");
 
+function editDistanceOne(a, b) {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i += 1; j += 1; continue; }
+    if (++edits > 1) return false;
+    if (a.length > b.length) i += 1;
+    else if (b.length > a.length) j += 1;
+    else if (a[i] === b[j + 1] && a[i + 1] === b[j]) { i += 2; j += 2; }
+    else { i += 1; j += 1; }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
+}
+
+// Capitalised words that are not sentence-initial, counted; then pairs one
+// edit apart where one spelling is clearly the usual one.
+export function nameVariants(text) {
+  const counts = new Map();
+  const positions = new Map();
+  const re = /(?<=[a-z,;:—–] |[a-z,;:]["“”’] )([A-Z][a-z]{3,})\b/g;
+  let match;
+  while ((match = re.exec(text))) {
+    const word = match[1];
+    counts.set(word, (counts.get(word) || 0) + 1);
+    if (!positions.has(word)) positions.set(word, []);
+    if (positions.get(word).length < 20) positions.get(word).push({ start: match.index, end: match.index + word.length });
+  }
+  const words = [...counts.keys()];
+  const found = [];
+  for (const rare of words) {
+    const rareCount = counts.get(rare);
+    if (rareCount > 2) continue;
+    const common = words.find((other) => other !== rare && counts.get(other) >= Math.max(3, rareCount * 3) && editDistanceOne(rare.toLowerCase(), other.toLowerCase())
+      && !(rare + "s" === other || other + "s" === rare));
+    if (common) found.push({ rare, common, rareCount, commonCount: counts.get(common), hits: positions.get(rare) });
+  }
+  return found.sort((a, b) => b.commonCount - a.commonCount);
+}
+
 export function readinessReport({ title = "", text = "", chapters = [], openComments = 0 } = {}) {
   const checks = [];
   const check = (id, label, ok, detail, hits = [], extra = {}) => checks.push({ id, label, ok, detail, hits, ...extra });
@@ -142,6 +181,13 @@ export function readinessReport({ title = "", text = "", chapters = [], openComm
   const spaces = allMatches(text, / {2,}| (?=[,.;:!?])/g);
   check("spacing", "Clean spacing", !spaces.length,
     spaces.length ? plural(spaces.length, "spacing slip") + " (double spaces or a space before punctuation)." : "No double spaces.", spaces, { fix: spaces.length ? "spacing" : null });
+
+  // Name spellings: a capitalised word used a few times and a near-identical
+  // one used rarely (Katherine / Katharine) is usually a typo.
+  const variants = nameVariants(text);
+  check("names", "Names spelled one way", !variants.length,
+    variants.length ? "“" + variants[0].rare + "” appears " + plural(variants[0].rareCount, "time") + "; elsewhere it is “" + variants[0].common + "” (" + variants[0].commonCount + "×)." + (variants.length > 1 ? " " + plural(variants.length - 1, "other name") + " too." : "") : "No near-duplicate name spellings.",
+    variants.flatMap((item) => item.hits));
 
   check("comments", "Comments resolved", !openComments,
     openComments ? plural(openComments, "open comment") + " in Notes." : "No open comments.", [], { action: openComments ? "comments" : null });

@@ -47,3 +47,12 @@ for (const [title, n, expected] of [["Chapter 3: The Fall", 2, "Chapter 2: The F
 assert.deepEqual(renumberTitles(["Prologue", "Chapter 1", "Chapter 3", "Interlude", "Chapter 2: Back"]), ["Prologue", "Chapter 1", "Chapter 2", "Interlude", "Chapter 3: Back"]);
 assert.equal(failed.numbering.fix, "renumber");
 console.log("Readiness tests passed.");
+
+import { nameVariants } from "../public/readiness.js";
+const names = "Then Katherine left. He saw Katherine there, and Katherine smiled. Later Katharine came. They met Marcus and Marcus. It was Mark.";
+const found = nameVariants(names);
+assert.deepEqual(found.map((item) => [item.rare, item.common]), [["Katharine", "Katherine"]]);
+assert.equal(names.slice(found[0].hits[0].start, found[0].hits[0].end), "Katharine");
+report = readinessReport({ title: "T", text: names, chapters: [] });
+assert.equal(report.checks.find((c) => c.id === "names").ok, false);
+console.log("Name variant tests passed.");
