@@ -362,6 +362,10 @@ function cleanNotes(input) {
     statuses: textMap(source.statuses, 500, 200, 20),
     synopses: textMap(source.synopses, 500, 200, 400),
     cast: { notes: textMap(cast.notes, 300, 60, 2000), hidden: textList(cast.hidden, 300, 60), added: textList(cast.added, 300, 60) },
+    // Per chapter: point-of-view character and when it happens.
+    chapters: Object.fromEntries(Object.entries(source.chapters && typeof source.chapters === "object" && !Array.isArray(source.chapters) ? source.chapters : {}).slice(0, 500)
+      .map(([key, item]) => [text(key, 200), { pov: text(item && item.pov, 60), when: text(item && item.when, 80) }])
+      .filter(([key, item]) => key && (item.pov || item.when))),
     // Pitch kit: the pieces an agent submission asks for.
     pitch: Object.fromEntries(Object.entries({ logline: 600, query: 8000, synopsis: 20000, comps: 2000, bio: 3000 }).map(([key, max]) => [key, text(source.pitch && typeof source.pitch === "object" ? source.pitch[key] : "", max)])),
     // Passages cut from the manuscript, newest first.

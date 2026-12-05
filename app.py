@@ -267,6 +267,14 @@ def clean_notes(source):
 
     cast = source.get("cast") if isinstance(source.get("cast"), dict) else {}
     pitch = source.get("pitch") if isinstance(source.get("pitch"), dict) else {}
+    chapters = {}
+    raw_chapters = source.get("chapters") if isinstance(source.get("chapters"), dict) else {}
+    for key, item in list(raw_chapters.items())[:500]:
+        item = item if isinstance(item, dict) else {}
+        clean_key = text(key, 200)
+        meta = {"pov": text(item.get("pov"), 60), "when": text(item.get("when"), 80)}
+        if clean_key and (meta["pov"] or meta["when"]):
+            chapters[clean_key] = meta
     cuts = []
     for item in (source.get("cuts") if isinstance(source.get("cuts"), list) else [])[:200]:
         item = item if isinstance(item, dict) else {}
@@ -289,6 +297,7 @@ def clean_notes(source):
             "added": text_list(cast.get("added"), 300, 60),
         },
         "cuts": cuts,
+        "chapters": chapters,
         "pitch": {key: text(pitch.get(key), limit) for key, limit in (("logline", 600), ("query", 8000), ("synopsis", 20000), ("comps", 2000), ("bio", 3000))},
     }
 

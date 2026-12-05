@@ -186,6 +186,16 @@ try {
   }, null, { timeout: 5000, polling: 300 }).catch(() => fail("Synopsis was not synced to the account"));
   await page.evaluate(() => window.mmCorkboard.open());
   if (await synopsis.inputValue() !== "The lantern reveals the smugglers.") fail("Synopsis not kept");
+  // Point of view and story time per chapter, synced and shown in Insights.
+  await page.locator('.cork-card[data-chapter-index="1"] .cork-pov').fill("Mara");
+  await page.locator('.cork-card[data-chapter-index="1"] .cork-when').fill("Day 3, night");
+  await page.waitForFunction(async () => {
+    const data = await (await fetch("/api/projects/" + activeProjectId + "/notes")).json();
+    return data.notes.chapters["Chapter Two"] && data.notes.chapters["Chapter Two"].pov === "Mara" && data.notes.chapters["Chapter Two"].when === "Day 3, night";
+  }, null, { timeout: 6000, polling: 300 }).catch(() => fail("Chapter POV was not synced"));
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.mmTools.showInsights());
+  await page.locator("#povBalance .rhythm-label", { hasText: "Mara" }).waitFor({ timeout: 5000 }).catch(() => fail("POV balance missing from Insights"));
   await page.keyboard.press("Escape");
 
   await page.keyboard.press("Control+k");

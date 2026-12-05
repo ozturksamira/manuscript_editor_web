@@ -686,6 +686,33 @@
       container.append(el("button", { type: "button", class: "link-button", text: "Open Characters for notes on each →", onclick: () => { closeModal($("insightsBackdrop")); window.mmCast.open(); } }));
     }
 
+    // Point-of-view balance, from the POV set on each corkboard card.
+    const chapterMeta = window.mmProjectData ? window.mmProjectData.get("chapters") : {};
+    const povWords = new Map();
+    sectionsList().forEach((section, index) => {
+      const first = section.firstElementChild;
+      if (!first || !/^H[1-6]$/.test(first.tagName)) return;
+      const meta = chapterMeta[sectionTitle(section, index)];
+      if (!meta || !meta.pov) return;
+      const words = (buildTextIndex(section).text.match(WORD_RE) || []).length;
+      const entry = povWords.get(meta.pov) || { words: 0, chapters: 0 };
+      entry.words += words;
+      entry.chapters += 1;
+      povWords.set(meta.pov, entry);
+    });
+    if (povWords.size) {
+      container.append(el("h3", { class: "tool-subhead", text: "Point of view" }));
+      const most = Math.max(1, ...[...povWords.values()].map((entry) => entry.words));
+      const total = [...povWords.values()].reduce((sum, entry) => sum + entry.words, 0) || 1;
+      const box = el("div", { class: "pov-balance", id: "povBalance" });
+      [...povWords].sort((a, b) => b[1].words - a[1].words).forEach(([name, entry]) => box.append(el("div", { class: "rhythm-row" }, [
+        el("span", { class: "rhythm-label", text: name }),
+        el("span", { class: "rhythm-track" }, [el("span", { class: "rhythm-bar", style: "width:" + Math.round((entry.words / most) * 100) + "%" })]),
+        el("span", { class: "rhythm-count", text: Math.round((entry.words / total) * 100) + "% · " + entry.chapters + (entry.chapters === 1 ? " ch." : " ch.") }),
+      ])));
+      container.append(box);
+    }
+
     // Phrases the writer keeps reaching for, across the whole manuscript.
     const writing = window.writingTools;
     if (writing && writing.repeatedPhrases) {
@@ -791,6 +818,7 @@
       for (const name of Object.keys(LEGACY_KEYS)) if (notes[name]) payload[name] = notes[name];
       if (notes.cuts) payload.cuts = notes.cuts;
       if (notes.pitch) payload.pitch = notes.pitch;
+      if (notes.chapters) payload.chapters = notes.chapters;
       try {
         const response = await fetch(notesUrl(projectId), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: payload }) });
         if (!response.ok) throw new Error("save failed");
@@ -1300,6 +1328,7 @@
   function outlineText() {
     const statuses = projectData.get("statuses");
     const synopses = projectData.get("synopses");
+    const chapterMeta = projectData.get("chapters");
     const min = firstMovableIndex();
     const lines = [titleInput.value || "Untitled manuscript", ""];
     headingSections().forEach(({ section, index, titled }) => {
@@ -1308,6 +1337,8 @@
       const status = (STATUSES.find((item) => item.key === statuses[title]) || {}).label;
       lines.push((titled ? (index + 1 - min) + ". " : "") + title + " (" + words.toLocaleString() + " words" + (statuses[title] ? ", " + status.toLowerCase() : "") + ")");
       if (synopses[title]) lines.push("   " + synopses[title]);
+      const meta = chapterMeta[title];
+      if (meta && (meta.pov || meta.when)) lines.push("   " + [meta.pov ? "POV: " + meta.pov : "", meta.when ? "When: " + meta.when : ""].filter(Boolean).join(" · "));
     });
     return lines.join("\n");
   }
@@ -1321,6 +1352,24 @@
     decorateOutline();
     if (cork.backdrop.classList.contains("open")) renderCork();
   });
+  function saveChapterMeta(title, value) {
+    const all = projectData.get("chapters");
+    const pov = String(value.pov || "").replace(/\s+/g, " ").trim().slice(0, 60);
+    const when = String(value.when || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (pov || when) all[title] = { pov, when }; else delete all[title];
+    projectData.set("chapters", all);
+  }
+  // Names offered in the POV field: characters the writer has added or
+  // written notes on, plus the names the analysis found.
+  function corkCastNames() {
+    const cast = projectData.get("cast");
+    const analysis = (typeof currentAnalysis !== "undefined" && currentAnalysis) || {};
+    const names = new Set([...(cast.added || []), ...Object.keys(cast.notes || {}), ...(analysis.names || []).slice(0, 12).map((item) => item.word)]);
+    Object.values(projectData.get("chapters")).forEach((meta) => { if (meta.pov) names.add(meta.pov); });
+    let list = document.getElementById("corkCastNames");
+    if (!list) { list = el("datalist", { id: "corkCastNames" }); document.body.append(list); }
+    list.replaceChildren(...[...names].filter(Boolean).sort().map((name) => el("option", { value: name })));
+  }
   function saveSynopsis(title, value) {
     const all = projectData.get("synopses");
     const clean = String(value || "").replace(/\s+/g, " ").trim().slice(0, 400);
@@ -1335,6 +1384,7 @@
     return body.replace(/\s+/g, " ").trim();
   }
   function renderCork() {
+    corkCastNames();
     const statuses = projectData.get("statuses");
     const list = headingSections();
     const min = firstMovableIndex();
@@ -1374,12 +1424,24 @@
       synopsisField.addEventListener("input", () => saveSynopsis(title, synopsisField.value));
       synopsisField.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); synopsisField.blur(); } });
       synopsisField.addEventListener("mousedown", (event) => event.stopPropagation());
+      // Point of view and story time, for multi-POV books and timelines.
+      const meta = projectData.get("chapters")[title] || {};
+      const povField = el("input", { class: "cork-meta-input cork-pov", type: "text", maxlength: "60", list: "corkCastNames", placeholder: "POV", value: meta.pov || "", "aria-label": "Point-of-view character for " + title });
+      const whenField = el("input", { class: "cork-meta-input cork-when", type: "text", maxlength: "80", placeholder: "When (e.g. Day 3, night)", value: meta.when || "", "aria-label": "When " + title + " happens" });
+      for (const field of [povField, whenField]) {
+        field.addEventListener("focus", () => { card.draggable = false; });
+        field.addEventListener("blur", () => { card.draggable = movable; });
+        field.addEventListener("mousedown", (event) => event.stopPropagation());
+        field.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); field.blur(); } });
+        field.addEventListener("input", () => saveChapterMeta(title, { pov: povField.value, when: whenField.value }));
+      }
       const excerptLength = synopsis ? 110 : 170;
       const card = el("li", { class: "cork-card" + (movable ? " movable" : ""), "data-chapter-index": String(index), draggable: movable ? "true" : "false" }, [
         el("div", { class: "cork-pin", "aria-hidden": "true" }),
         el("div", { class: "cork-number", text: titled ? "Chapter " + (index + 1 - min) : "Before chapter one" }),
         el("h3", { class: "cork-title", text: title }),
         synopsisField,
+        el("div", { class: "cork-meta-row" }, [povField, whenField]),
         el("p", { class: "cork-excerpt", text: text ? (text.length > excerptLength ? text.slice(0, excerptLength).replace(/\s+\S*$/, "") + "…" : text) : "Nothing written yet." }),
         el("div", { class: "cork-foot" }, [el("span", { class: "cork-words", text: words.toLocaleString() + (words === 1 ? " word" : " words") }), statusButton, open]),
       ]);
@@ -1746,7 +1808,7 @@ window.mmTidyHeadings = tidyHeadings;
       return changed;
     });
     if (!count) { showToast("Chapter numbers are already in order."); return 0; }
-    for (const name of ["statuses", "synopses"]) {
+    for (const name of ["statuses", "synopses", "chapters"]) {
       const map = window.mmProjectData.get(name);
       const next = {};
       for (const [title, value] of Object.entries(map)) next[renamed.has(title) ? renamed.get(title) : title] = value;
