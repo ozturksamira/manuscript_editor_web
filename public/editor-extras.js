@@ -598,6 +598,25 @@
     return { days, streak, week };
   }
 
+  // The daily log as a spreadsheet: for challenges, accountability groups
+  // or the writer's own records.
+  function activityCsv() {
+    const log = store.get(activityKey(), {});
+    const rows = [["date", "words at start", "words at end", "net words"]];
+    Object.keys(log).sort().forEach((key) => rows.push([key, log[key].start, log[key].last, log[key].last - log[key].start]));
+    return rows.map((row) => row.join(",")).join("\r\n") + "\r\n";
+  }
+  function downloadActivity() {
+    const title = titleInput.value || "manuscript";
+    const blob = new Blob([activityCsv()], { type: "text/csv;charset=utf-8" });
+    const link = el("a", { href: URL.createObjectURL(blob), download: (title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "manuscript") + "-writing-log.csv" });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+  }
+  window.mmActivity = { csv: activityCsv, download: downloadActivity };
+
   // Character tracker: how often each detected name appears in each chapter.
   function characterRows() {
     const analysis = (typeof currentAnalysis !== "undefined" && currentAnalysis) || {};
@@ -636,6 +655,7 @@
         el("div", {}, [el("strong", { text: summary.week.toLocaleString() }), el("span", { text: "words this week" })]),
       ]),
     ]));
+    container.append(el("button", { type: "button", class: "link-button", id: "activityCsv", text: "Download writing log (CSV)", onclick: () => downloadActivity() }));
     // Whole-manuscript target with a projected finish date at the recent pace.
     const targetKey = "mm.target." + String(activeProjectId || "");
     const target = Number(store.get(targetKey, 0)) || 0;

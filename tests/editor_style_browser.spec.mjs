@@ -132,6 +132,10 @@ try {
   await page.keyboard.press("Enter");
   await page.locator("#insightsBackdrop.open").waitFor();
   if (await page.locator("#activityGrid .activity-cell").count() !== 84) fail("Streak grid should show 12 weeks");
+  const csv = await page.evaluate(() => window.mmActivity.csv());
+  if (!/^date,words at start,words at end,net words\r\n\d{4}-\d{2}-\d{2},\d+,\d+,-?\d+\r\n/.test(csv)) fail("Writing log CSV wrong: " + JSON.stringify(csv));
+  const [logFile] = await Promise.all([page.waitForEvent("download"), page.locator("#activityCsv").click()]);
+  if (!logFile.suggestedFilename().endsWith("-writing-log.csv")) fail("Writing log file name: " + logFile.suggestedFilename());
   await page.locator("#targetInput").fill("1000");
   await page.locator("#targetInput").press("Enter");
   await page.locator("#targetInput").blur();
