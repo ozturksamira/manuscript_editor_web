@@ -17,7 +17,7 @@ const root = new URL("..", import.meta.url).pathname;
 const fail = (message) => { throw new Error(message); };
 
 const sqlite = new DatabaseSync(":memory:");
-for (const file of ["0001_initial.sql", "0002_snapshots_and_notes.sql"]) sqlite.exec(readFileSync(join(root, "migrations", file), "utf8"));
+for (const file of ["0001_initial.sql", "0002_snapshots_and_notes.sql", "0003_shares.sql", "0004_reader_comments.sql"]) sqlite.exec(readFileSync(join(root, "migrations", file), "utf8"));
 const DB = {
   prepare(sql) {
     let values = [];

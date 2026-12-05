@@ -8,7 +8,7 @@
     "directory": "./public",
     "binding": "ASSETS",
     "html_handling": "none",
-    "run_worker_first": ["/", "/login", "/login/", "/api/*", "/auth", "/logout", "/projects", "/projects/", "/editor", "/editor/", "/project/*"]
+    "run_worker_first": ["/", "/login", "/login/", "/api/*", "/auth", "/logout", "/projects", "/projects/", "/editor", "/editor/", "/project/*", "/read/*"]
   },
   "d1_databases": [
     {
