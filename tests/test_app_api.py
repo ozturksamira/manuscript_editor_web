@@ -50,6 +50,16 @@ assert "Imported text." in project["content"]
 
 project_id = project["id"]
 
+# Search across every manuscript, with chapter context and quote folding.
+book_one = client.post("/api/projects/import", json={"filename": "b1.txt", "title": "Book One", "content": "<h1>Chapter One</h1><p>Mara's eyes were grey as the sea.</p><h1>Chapter Two</h1><p>Her grey eyes narrowed. Grey, grey, grey.</p>"}).get_json()["project"]
+found = client.get("/api/search", query_string={"q": "mara’s eyes"}).get_json()
+assert [r["title"] for r in found["results"]] == ["Book One"], found
+assert found["results"][0]["snippets"][0] == {"before": "", "match": "Mara's eyes", "after": " were grey as the sea.", "chapter": "Chapter One"}, found
+greys = client.get("/api/search?q=grey").get_json()["results"][0]
+assert greys["count"] == 5 and len(greys["snippets"]) == 3 and greys["snippets"][1]["chapter"] == "Chapter Two", greys
+assert client.get("/api/search?q=g").get_json()["results"] == []
+client.delete(f"/api/projects/{book_one['id']}")
+
 # A save based on an older version is refused unless forced.
 first = client.post(f"/api/projects/{project_id}", json={"content": "<p>Tab A</p>", "base_updated_at": project["updated_at"]})
 assert first.status_code == 200, first.get_data(as_text=True)

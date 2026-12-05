@@ -293,6 +293,45 @@ async function ensureSnapshotTable(env) {
   await run(env, "CREATE INDEX IF NOT EXISTS idx_snapshots_project_created ON snapshots(project_id, created_at DESC)");
   snapshotTableReady = true;
 }
+// Where a query turns up in each manuscript: a count and up to three
+// snippets, each with the chapter it falls in. Curly and straight quotes
+// match each other, and case is ignored.
+const foldQuotes = (value) => value.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').toLowerCase();
+export function searchManuscripts(rows, query) {
+  const needle = foldQuotes(query);
+  const results = [];
+  for (const row of rows) {
+    const text = htmlToText(row.content || "");
+    const haystack = foldQuotes(text);
+    const headings = [];
+    let from = 0;
+    for (const match of String(row.content || "").matchAll(/<h[12][^>]*>([\s\S]*?)<\/h[12]>/gi)) {
+      const title = htmlToText(match[1]);
+      if (!title) continue;
+      const at = text.indexOf(title, from);
+      if (at < 0) continue;
+      headings.push({ title, at });
+      from = at + title.length;
+    }
+    let count = 0;
+    const snippets = [];
+    let at = haystack.indexOf(needle);
+    while (at >= 0 && count < 999) {
+      count += 1;
+      if (snippets.length < 3) {
+        const start = Math.max(0, text.lastIndexOf("\n", at) + 1, at - 70);
+        const lineEnd = text.indexOf("\n", at + needle.length);
+        const end = Math.min(lineEnd < 0 ? text.length : lineEnd, at + needle.length + 70);
+        const chapter = headings.filter((heading) => heading.at <= at).pop();
+        snippets.push({ before: (start > 0 && text[start - 1] !== "\n" ? "…" : "") + text.slice(start, at), match: text.slice(at, at + needle.length), after: text.slice(at + needle.length, end) + (end < text.length && text[end] !== "\n" ? "…" : ""), chapter: chapter ? chapter.title : "" });
+      }
+      at = haystack.indexOf(needle, at + needle.length);
+    }
+    if (count) results.push({ id: Number(row.id), title: row.title || "Untitled manuscript", url: projectUrl(row.slug), count, snippets });
+  }
+  return results.slice(0, 30);
+}
+
 function countWords(text) {
   return (String(text || "").match(/[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?/g) || []).length;
 }
@@ -629,6 +668,21 @@ async function handleApi(request, env) {
       return json({ share: null });
     }
     return badMethod();
+  }
+
+  // Search the text of every manuscript: for series writers checking what
+  // they said in an earlier book.
+  if (path === "/api/search") {
+    if (request.method !== "GET") return badMethod();
+    const query = String(url.searchParams.get("q") || "").replace(/\s+/g, " ").trim().slice(0, 100);
+    if (query.length < 2) return json({ query, results: [] });
+    // Narrow with SQL on the longest plain word, then match the real text.
+    const words = query.match(/[A-Za-z0-9]+/g) || [];
+    const probe = words.sort((a, b) => b.length - a.length)[0] || "";
+    const rows = probe
+      ? await all(env, "SELECT id, title, slug, content FROM projects WHERE user_id = ? AND content LIKE ? ESCAPE '\\' ORDER BY updated_at DESC LIMIT 60", user.id, "%" + probe.replace(/[\\%_]/g, "\\$&") + "%")
+      : await all(env, "SELECT id, title, slug, content FROM projects WHERE user_id = ? ORDER BY updated_at DESC LIMIT 60", user.id);
+    return json({ query, results: searchManuscripts(rows, query) });
   }
 
   if (path === "/api/projects" && request.method === "GET") {

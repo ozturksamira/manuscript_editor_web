@@ -53,7 +53,7 @@ try {
   if (await page.locator("#projectCount").innerText() !== "1 of 3 projects · about 85.4k words in total") fail("Count label wrong: " + await page.locator("#projectCount").innerText());
   if (await page.locator(".card .card-meta").innerText() !== "lantern.docx · about 84.2k words") fail("Card word count wrong");
   await page.locator("#projectSearch").fill("zzz");
-  if (!(await page.locator(".empty").innerText()).includes("No projects match")) fail("Empty search message missing");
+  if (!(await page.locator(".empty").innerText()).includes("No project titles match")) fail("Empty search message missing");
   await page.locator("#projectSearch").fill("");
   await page.locator("#projectSort").selectOption("longest");
   if ((await titles()).join("|") !== "The Lantern Keeper|Autumn Letters|Night Train") fail("Longest sort failed");

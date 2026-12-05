@@ -177,7 +177,9 @@
   function findPattern() {
     const query = findInput.value;
     if (!query) return null;
-    let source = escapeRegExp(query);
+    // Straight and curly quotes find each other: writers type ' while the
+    // manuscript has ’.
+    let source = escapeRegExp(query).replace(/['‘’]/g, "['‘’]").replace(/["“”]/g, '["“”]');
     if (wordBox.checked) source = "(?<![A-Za-z0-9'’])" + source + "(?![A-Za-z0-9'’])";
     return new RegExp(source, caseBox.checked ? "g" : "gi");
   }

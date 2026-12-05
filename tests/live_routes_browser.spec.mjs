@@ -467,6 +467,18 @@ try {
   await page.locator('#projectMenu [data-action="delete"]').click();
   await page.waitForFunction((count) => document.querySelectorAll("#projectSelect option").length === count, projectCount, { timeout: 5000 }).catch(() => fail("Delete from the project menu failed"));
   if (await page.locator("#titleInput").inputValue() !== "Harbour Lights") fail("After deleting the copy, the original should open");
+
+  // Search inside every manuscript from the projects page; a snippet opens
+  // the project with the passage found.
+  await page.evaluate(() => saveProject());
+  await page.goto(new URL("/projects", page.url()).toString(), { waitUntil: "domcontentloaded" });
+  await page.locator("#projectSearch").fill("ferry wa");
+  await page.locator(".text-snippet", { hasText: "ferry was late" }).waitFor({ timeout: 5000 }).catch(() => fail("Text search found nothing"));
+  if (await page.locator(".text-snippet .snippet-chapter").first().innerText() !== "CHAPTER TWO" && await page.locator(".text-snippet .snippet-chapter").first().textContent() !== "Chapter Two") fail("Snippet should name its chapter");
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/27-text-search.png" });
+  await page.locator(".text-snippet").first().click();
+  await page.waitForURL(/\/project\//);
+  await page.waitForFunction(() => { const bar = document.getElementById("findInput"); return bar && bar.value === "ferry wa" && !location.search.includes("find="); }, null, { timeout: 8000 }).catch(() => fail("Opening a search result should find the passage"));
   if (errors.length) fail("Page errors: " + errors.join(" | "));
   await browser.close();
   console.log("Live routes browser tests passed.");

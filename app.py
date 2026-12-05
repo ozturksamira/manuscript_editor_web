@@ -1505,6 +1505,64 @@ def delete_account():
     return jsonify({"status": "deleted"})
 
 
+def fold_quotes(value):
+    return value.replace("‘", "'").replace("’", "'").replace("“", '"').replace("”", '"').lower()
+
+
+def search_manuscripts(projects, query):
+    """Where a query turns up in each manuscript, with up to three snippets."""
+    needle = fold_quotes(query)
+    results = []
+    for project in projects:
+        content = project.content or ""
+        text = html_to_text(content)
+        haystack = fold_quotes(text)
+        headings, start_from = [], 0
+        for match in re.finditer(r"<h[12][^>]*>([\s\S]*?)</h[12]>", content, re.I):
+            title = html_to_text(match.group(1))
+            at = text.find(title, start_from) if title else -1
+            if at >= 0:
+                headings.append((title, at))
+                start_from = at + len(title)
+        count, snippets = 0, []
+        at = haystack.find(needle)
+        while at >= 0 and count < 999:
+            count += 1
+            if len(snippets) < 3:
+                start = max(0, text.rfind("\n", 0, at) + 1, at - 70)
+                line_end = text.find("\n", at + len(needle))
+                end = min(len(text) if line_end < 0 else line_end, at + len(needle) + 70)
+                chapter = [title for title, pos in headings if pos <= at]
+                snippets.append({
+                    "before": ("…" if start > 0 and text[start - 1] != "\n" else "") + text[start:at],
+                    "match": text[at:at + len(needle)],
+                    "after": text[at + len(needle):end] + ("…" if end < len(text) and text[end] != "\n" else ""),
+                    "chapter": chapter[-1] if chapter else "",
+                })
+            at = haystack.find(needle, at + len(needle))
+        if count:
+            results.append({"id": project.id, "title": project.title or "Untitled manuscript", "url": project_link(project), "count": count, "snippets": snippets})
+    return results[:30]
+
+
+@app.route("/api/search", methods=["GET"])
+@api_login_required
+def search_projects():
+    """Search the text of every manuscript the writer owns."""
+    query = re.sub(r"\s+", " ", request.args.get("q", "")).strip()[:100]
+    if len(query) < 2:
+        return jsonify({"query": query, "results": []})
+    user = current_user()
+    db = get_db()
+    try:
+        projects = db.execute(
+            select(Project).where(Project.user_id == user.id).order_by(Project.updated_at.desc()).limit(60)
+        ).scalars().all()
+        return jsonify({"query": query, "results": search_manuscripts(projects, query)})
+    finally:
+        db.close()
+
+
 @app.route("/api/projects", methods=["GET"])
 @api_login_required
 def list_projects():

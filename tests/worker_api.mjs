@@ -108,6 +108,20 @@ assert.equal(imported.status, 201);
 const project = (await imported.json()).project;
 assert.ok(!project.content.includes("<script"), "scripts are stripped");
 
+// Search across every manuscript, with chapter context and quote folding.
+const bookOne = (await (await call("/api/projects/import", { method: "POST", body: { filename: "b1.txt", title: "Book One", content: "<h1>Chapter One</h1><p>Mara's eyes were grey as the sea.</p><h1>Chapter Two</h1><p>Her grey eyes narrowed. Grey, grey, grey.</p>" } })).json()).project;
+const found = await (await call("/api/search?q=" + encodeURIComponent("mara’s eyes"))).json();
+assert.equal(found.results.length, 1);
+assert.equal(found.results[0].title, "Book One");
+assert.deepEqual(found.results[0].snippets[0], { before: "", match: "Mara's eyes", after: " were grey as the sea.", chapter: "Chapter One" });
+const greys = (await (await call("/api/search?q=grey")).json()).results[0];
+assert.equal(greys.count, 5);
+assert.equal(greys.snippets.length, 3);
+assert.equal(greys.snippets[1].chapter, "Chapter Two");
+assert.deepEqual((await (await call("/api/search?q=g")).json()).results, []);
+assert.deepEqual((await (await call("/api/search?q=" + encodeURIComponent("100%"))).json()).results, []);
+await call(`/api/projects/${bookOne.id}`, { method: "DELETE" });
+
 // Saving over a newer version made elsewhere is refused unless forced.
 const firstSave = await call(`/api/projects/${project.id}`, { method: "POST", body: { content: "<p>Tab A</p>", base_updated_at: project.updated_at } });
 assert.equal(firstSave.status, 200);

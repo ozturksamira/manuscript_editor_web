@@ -1897,6 +1897,16 @@ window.mmTidyHeadings = tidyHeadings;
   }
   window.mmChapterSpans = chapterSpans;
 
+  // Opened from a search on the projects page: find the passage straight away.
+  document.addEventListener("mm:project-loaded", () => {
+    const params = new URLSearchParams(location.search);
+    const query = (params.get("find") || "").slice(0, 100);
+    if (!query) return;
+    params.delete("find");
+    history.replaceState(history.state, "", location.pathname + (params.toString() ? "?" + params : "") + location.hash);
+    setTimeout(() => T.openFindBar(query, { wholeWord: false, matchCase: false }), 150);
+  });
+
   // Rewrite every text node with a function, as one undoable bulk change.
   function fixEverywhere(label, transform) {
     return T.runBulkChange(label, () => {
