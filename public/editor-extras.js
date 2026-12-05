@@ -984,6 +984,8 @@
       { label: "Rewrite: change tense or point of view", run: click("rewriteToolButton") },
       { label: "Manuscript insights", run: () => T.showInsights() },
       { label: "Submission check: is the manuscript ready to send?", run: () => window.mmReadiness.open() },
+      { label: "Split chapter here (new chapter from this paragraph)", run: () => window.mmChapterTools.split(), keepSelection: true },
+      { label: "Merge this chapter into the previous one", run: () => window.mmChapterTools.merge() },
       { label: "Renumber chapters in order", run: () => window.mmRenumberChapters() },
       { label: "Insert scene break (* * *)", run: () => { editor.focus(); insertRule(); } },
       { label: "Watch words: flag words you overuse", run: () => window.openWatchWords() },
@@ -1581,6 +1583,69 @@ window.mmTidyHeadings = tidyHeadings;
     return count;
   }
   window.mmRenumberChapters = renumberChapters;
+
+  // Split the chapter at the caret's paragraph, or merge the current chapter
+  // into the one before it. Numbered chapters are renumbered afterwards.
+  function caretBlock() {
+    const selection = window.getSelection();
+    if (!selection.rangeCount || !editor.contains(selection.anchorNode)) return null;
+    const node = selection.anchorNode.nodeType === 1 ? selection.anchorNode : selection.anchorNode.parentElement;
+    const block = node && node.closest(".mm-section > *");
+    return block && editor.contains(block) ? block : null;
+  }
+  const isNumbered = (title) => /^chapter\s+\S/i.test(title);
+  async function splitChapter() {
+    const block = caretBlock();
+    if (!block) { showToast("Put the cursor in the paragraph where the new chapter should start."); return false; }
+    const section = block.closest(".mm-section");
+    const first = section.firstElementChild;
+    if (block === first || /^H[1-6]$/.test(block.tagName)) { showToast("Put the cursor in a paragraph inside the chapter, not on its heading."); return false; }
+    const lib = await load();
+    const level = first && /^H[1-6]$/.test(first.tagName) ? first.tagName.toLowerCase() : (editor.querySelector(":scope > .mm-section > h1,:scope > .mm-section > h2") || { tagName: "H1" }).tagName.toLowerCase();
+    const currentTitle = first && /^H[1-6]$/.test(first.tagName) ? first.textContent.trim() : "";
+    const base = (currentTitle.match(/^(chapter\s+[A-Za-z0-9]+(?:-[A-Za-z]+)?)/i) || [])[1];
+    const number = base ? lib.chapterNumber(base) : null;
+    const title = base && number !== null ? lib.renumberTitle(base, number + 1) : "New chapter";
+    const heading = document.createElement(level);
+    T.runBulkChange("Split chapter", () => {
+      heading.textContent = title;
+      block.before(heading);
+      normalizeSections(true);
+      refreshOutline();
+      return 1;
+    });
+    const sections = Array.from(editor.querySelectorAll(":scope > .mm-section"));
+    const index = sections.findIndex((node) => node.contains(heading));
+    if (index >= 0) setActiveSection(index, true);
+    if (base && number !== null) await renumberChapters();
+    const range = document.createRange();
+    range.selectNodeContents(heading);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    editor.focus({ preventScroll: true });
+    showToast("New chapter started — type to rename it.");
+    return true;
+  }
+  async function mergeChapter() {
+    const sections = Array.from(editor.querySelectorAll(":scope > .mm-section"));
+    const index = sections.findIndex((node) => node.classList.contains("mm-section-active"));
+    const section = sections[index];
+    const heading = section && section.firstElementChild;
+    if (index <= 0 || !heading || !/^H[1-6]$/.test(heading.tagName)) { showToast("Open the chapter to merge into the one before it."); return false; }
+    const title = heading.textContent.trim();
+    T.runBulkChange("Merge chapters", () => {
+      heading.remove();
+      normalizeSections(true);
+      refreshOutline();
+      return 1;
+    });
+    setActiveSection(index - 1, false);
+    if (isNumbered(title)) await renumberChapters();
+    showToast("“" + title + "” merged into the chapter before it.");
+    return true;
+  }
+  window.mmChapterTools = { split: splitChapter, merge: mergeChapter };
   async function openReadiness() {
     await render();
     openModal(modal.backdrop);

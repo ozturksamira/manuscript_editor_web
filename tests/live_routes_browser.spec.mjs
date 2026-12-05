@@ -224,6 +224,16 @@ try {
   if (!kept) fail("This window's text should be kept in History");
   page.on("dialog", (dialog) => dialog.accept("Harbour Lights"));
 
+  // Split a chapter at the caret, then merge it back; numbering follows.
+  await page.evaluate(() => window.mmTools.setManuscriptHtml("<h1>Chapter 1</h1><p>Morning.</p><p>Evening.</p><h1>Chapter 2</h1><p>Night.</p>"));
+  await page.evaluate(() => { const p = editor.querySelectorAll("p")[1]; const r = document.createRange(); r.setStart(p.firstChild, 2); r.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(r); });
+  await page.evaluate(() => window.mmChapterTools.split());
+  const afterSplit = await page.evaluate(() => Array.from(editor.querySelectorAll(":scope > .mm-section")).map((s) => s.textContent).join(" | "));
+  if (afterSplit !== "Chapter 1Morning. | Chapter 2Evening. | Chapter 3Night.") fail("Split chapter wrong: " + afterSplit);
+  await page.evaluate(() => window.mmChapterTools.merge());
+  const afterMerge = await page.evaluate(() => Array.from(editor.querySelectorAll(":scope > .mm-section")).map((s) => s.textContent).join(" | "));
+  if (afterMerge !== "Chapter 1Morning.Evening. | Chapter 2Night.") fail("Merge chapter wrong: " + afterMerge);
+
   // Project menu: duplicate, then delete the copy.
   const projectCount = await page.locator("#projectSelect option").count();
   await page.locator("#projectMenuButton").click();
