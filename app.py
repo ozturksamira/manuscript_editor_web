@@ -1471,10 +1471,19 @@ def list_projects():
             .where(Project.user_id == user.id)
             .order_by(Project.updated_at.desc(), Project.id.desc())
         ).scalars().all()
+        # Which projects are shared, and how much reader feedback is still open.
+        shared = set(db.execute(select(Share.project_id).where(Share.user_id == user.id)).scalars().all())
+        feedback = dict(db.execute(
+            select(ReaderComment.project_id, func.count(ReaderComment.id))
+            .where(ReaderComment.user_id == user.id, ReaderComment.resolved == 0)
+            .group_by(ReaderComment.project_id)
+        ).all())
         payloads = []
         for project in projects:
             payload = project_payload(project)
             payload["word_count"] = approximate_word_count(project.content)
+            payload["shared"] = project.id in shared
+            payload["reader_feedback"] = int(feedback.get(project.id, 0))
             payloads.append(payload)
         return jsonify({"projects": payloads})
     finally:

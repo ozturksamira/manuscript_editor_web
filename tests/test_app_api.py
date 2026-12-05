@@ -147,6 +147,8 @@ assert sent.status_code == 201, sent.get_data(as_text=True)
 assert reader.post(f"/api/read/{share['token']}/comments", json={"text": "  "}).status_code == 400
 assert reader.post(f"/api/read/{share['token']}/comments", json={"text": "x"}, headers={"Origin": "https://evil.example"}).status_code == 403
 feedback = client.get(f"/api/projects/{project_id}/reader-comments").get_json()["comments"]
+listed = [item for item in client.get("/api/projects").get_json()["projects"] if item["id"] == project_id][0]
+assert listed["shared"] is True and listed["reader_feedback"] == 1, listed
 assert [(c["reader_name"], c["quote"], c["text"], c["resolved"]) for c in feedback] == [("Priya", "The lantern swung.", "Loved this image.", False)], feedback
 client.patch(f"/api/projects/{project_id}/reader-comments/{feedback[0]['id']}", json={"resolved": True})
 assert client.get(f"/api/projects/{project_id}/reader-comments").get_json()["comments"][0]["resolved"] is True

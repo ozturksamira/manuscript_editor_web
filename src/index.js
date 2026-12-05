@@ -566,6 +566,11 @@ async function handleApi(request, env) {
         "FROM projects WHERE user_id = ? ORDER BY updated_at DESC, id DESC",
       user.id,
     );
+    // Which projects are shared, and how much reader feedback is still open.
+    await ensureSharesTable(env);
+    await ensureReaderCommentsTable(env);
+    const shared = new Set((await all(env, "SELECT project_id FROM shares WHERE user_id = ?", user.id)).map((row) => Number(row.project_id)));
+    const feedback = new Map((await all(env, "SELECT project_id, COUNT(*) AS n FROM reader_comments WHERE user_id = ? AND resolved = 0 GROUP BY project_id", user.id)).map((row) => [Number(row.project_id), Number(row.n)]));
     return json({
       projects: rows.map((row) => ({
         id: Number(row.id),
@@ -576,6 +581,8 @@ async function handleApi(request, env) {
         updated_at: row.updated_at,
         url: projectUrl(row.slug),
         word_count: Number(row.approx_words || 0),
+        shared: shared.has(Number(row.id)),
+        reader_feedback: feedback.get(Number(row.id)) || 0,
       })),
     });
   }

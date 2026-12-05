@@ -12,7 +12,7 @@ const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString();
 
 let projects = [
   { id: 1, title: "The Lantern Keeper", slug: "the-lantern-keeper", url: "/project/the-lantern-keeper/", source_filename: "lantern.docx", updated_at: hoursAgo(2), word_count: 84213 },
-  { id: 2, title: "Autumn Letters", slug: "autumn-letters", url: "/project/autumn-letters/", source_filename: "", updated_at: hoursAgo(50), word_count: 1234 },
+  { id: 2, title: "Autumn Letters", slug: "autumn-letters", url: "/project/autumn-letters/", source_filename: "", updated_at: hoursAgo(50), word_count: 1234, shared: true, reader_feedback: 2 },
   { id: 3, title: "Night Train", slug: "night-train", url: "/project/night-train/", source_filename: "", updated_at: hoursAgo(0.1) },
 ];
 try {
@@ -61,6 +61,10 @@ try {
   if ((await spark.locator(".spark-label").innerText()) !== "1,000 words in the last 14 days") fail("Sparkline total wrong: " + await spark.innerText());
   if ((await spark.locator(".spark-bars span").count()) !== 14) fail("Sparkline should have 14 days");
   if ((await page.locator(".card", { hasText: "Autumn Letters" }).locator(".card-spark").count()) !== 0) fail("Projects without activity should have no sparkline");
+  const autumn = page.locator(".card", { hasText: "Autumn Letters" });
+  if (await autumn.locator(".card-kicker").textContent() !== "Shared with readers") fail("Shared projects should say so");
+  if (await autumn.locator(".card-feedback").innerText() !== "2 reader comments to read") fail("Open reader feedback should be shown");
+  if (await page.locator(".card", { hasText: "Night Train" }).locator(".card-feedback").count() !== 0) fail("No feedback badge without reader comments");
   if (shots) await page.screenshot({ path: shots + "/09-projects.png" });
 
   await page.locator(".card", { hasText: "Autumn Letters" }).locator(".more-button").click();

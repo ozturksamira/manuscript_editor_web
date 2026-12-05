@@ -40,6 +40,7 @@ footer{padding:55px 20px 30px;display:flex;justify-content:space-between;align-i
 body.theme-night{--pearl:#1f1a17;--platinum:#2a231f;--tuscany:#6f5b4d;--umber:#c7a68f;--burgundy:#f0e3d5;--ink:#efe4d8;--line:rgba(240,227,213,.13);background:radial-gradient(circle at top left,rgba(111,91,77,.22),transparent 35%),#1a1613;color-scheme:dark}body.theme-night .topbar{background:rgba(26,22,19,.92)}body.theme-night .intro{color:#cbb9a9}body.theme-night .card-meta{color:#b39e8d}body.theme-night .more-button{background:rgba(42,35,31,.85)}body.theme-night .card:hover{box-shadow:0 18px 42px rgba(0,0,0,.35)}
 .theme-toggle{width:34px;height:34px;border:1px solid var(--line);border-radius:50%;background:transparent;color:var(--burgundy);font:16px/1 system-ui,sans-serif;cursor:pointer;display:inline-grid;place-items:center}.theme-toggle:hover{background:var(--platinum)}.theme-toggle:focus-visible{outline:2px solid var(--umber);outline-offset:2px}
 .card-spark{display:flex;align-items:flex-end;gap:10px;margin-top:12px}.spark-bars{display:flex;align-items:flex-end;gap:2px;height:26px;width:98px;flex:none}.spark-bars span{flex:1;background:var(--umber);border-radius:2px 2px 0 0;opacity:.85}.spark-bars span.zero{opacity:.25}.spark-label{font:11px system-ui,sans-serif;color:var(--umber)}
+.card-kicker.shared{color:#4f6b3d}.card-feedback{display:inline-block;margin-top:8px;padding:3px 10px;border-radius:999px;background:#e4ecdc;color:#3d5530;font:700 11px system-ui,sans-serif}body.theme-night .card-kicker.shared{color:#b7cfa3}body.theme-night .card-feedback{background:#2c3626;color:#cfe0c0}
 </style>
 </head>
 <body>
@@ -221,7 +222,8 @@ function renderProjects(){
     const body=document.createElement('div');
     const kicker=document.createElement('div');
     kicker.className='card-kicker';
-    kicker.textContent='Project';
+    kicker.textContent=project.shared?'Shared with readers':'Project';
+    if(project.shared)kicker.classList.add('shared');
     const title=document.createElement('h2');
     title.textContent=project.title||'Untitled manuscript';
     const meta=document.createElement('div');
@@ -232,6 +234,13 @@ function renderProjects(){
     edited.textContent=project.updated_at?'Edited '+relativeTime(project.updated_at):'';
     if(project.updated_at)edited.title=new Date(project.updated_at).toLocaleString();
     body.append(kicker,title,meta,edited);
+    const feedback=Number(project.reader_feedback)||0;
+    if(feedback){
+      const badge=document.createElement('div');
+      badge.className='card-feedback';
+      badge.textContent=feedback+(feedback===1?' reader comment':' reader comments')+' to read';
+      body.append(badge);
+    }
     const spark=activitySparkline(project.id);
     if(spark)body.append(spark);
 

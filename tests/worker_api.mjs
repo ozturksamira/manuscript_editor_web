@@ -199,6 +199,9 @@ assert.equal((await call(`/api/read/${share.token}/comments`, { method: "POST", 
 assert.equal((await call(`/api/projects/${project.id}/reader-comments`)).status, 401);
 cookie = ownerCookie;
 const feedback = (await (await call(`/api/projects/${project.id}/reader-comments`)).json()).comments;
+const listedShared = (await (await call("/api/projects")).json()).projects.find((item) => item.id === project.id);
+assert.equal(listedShared.shared, true);
+assert.equal(listedShared.reader_feedback, 1);
 assert.deepEqual(feedback.map((c) => [c.reader_name, c.quote, c.text, c.resolved]), [["Priya", "The lantern swung.", "Loved this image.", false]]);
 await call(`/api/projects/${project.id}/reader-comments/${feedback[0].id}`, { method: "PATCH", body: { resolved: true } });
 assert.equal((await (await call(`/api/projects/${project.id}/reader-comments`)).json()).comments[0].resolved, true);
