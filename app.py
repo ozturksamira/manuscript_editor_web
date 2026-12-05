@@ -232,6 +232,17 @@ def clean_notes(source):
         return [entry for entry in (text(item, max_length) for item in items[:max_entries]) if entry]
 
     cast = source.get("cast") if isinstance(source.get("cast"), dict) else {}
+    cuts = []
+    for item in (source.get("cuts") if isinstance(source.get("cuts"), list) else [])[:200]:
+        item = item if isinstance(item, dict) else {}
+        cut = {
+            "id": text(item.get("id"), 40),
+            "text": text(item.get("text"), 20000),
+            "chapter": text(item.get("chapter"), 200),
+            "created_at": text(item.get("created_at"), 40),
+        }
+        if cut["id"] and cut["text"]:
+            cuts.append(cut)
     return {
         "comments": comments,
         "notebook": text(source.get("notebook"), 100000),
@@ -242,6 +253,7 @@ def clean_notes(source):
             "hidden": text_list(cast.get("hidden"), 300, 60),
             "added": text_list(cast.get("added"), 300, 60),
         },
+        "cuts": cuts,
     }
 
 

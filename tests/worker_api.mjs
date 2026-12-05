@@ -151,7 +151,7 @@ const listedOriginal = listedProjects.find((item) => item.id === project.id);
 assert.ok(listedOriginal.word_count >= 8 && listedOriginal.word_count <= 12, "approximate word count: " + listedOriginal.word_count);
 
 // Comments and notebook round-trip, with unknown fields dropped and sizes capped.
-assert.deepEqual((await (await call(`/api/projects/${project.id}/notes`)).json()).notes, { comments: [], notebook: "", statuses: {}, synopses: {}, cast: { notes: {}, hidden: [], added: [] } });
+assert.deepEqual((await (await call(`/api/projects/${project.id}/notes`)).json()).notes, { comments: [], notebook: "", statuses: {}, synopses: {}, cast: { notes: {}, hidden: [], added: [] }, cuts: [] });
 const notesSaved = await call(`/api/projects/${project.id}/notes`, { method: "PUT", body: { notes: { notebook: "Mara is left-handed.", comments: [{ id: "c1", quote: "lantern", prefix: "The ", suffix: " swung", text: "Brass or iron?", evil: "<script>" }, { id: "", quote: "dropped" }] } } });
 assert.equal(notesSaved.status, 200);
 const notesBack = (await (await call(`/api/projects/${project.id}/notes`)).json()).notes;
@@ -164,6 +164,8 @@ assert.deepEqual(synced.statuses, { "Chapter One": "done" });
 assert.equal(synced.synopses["Chapter One"], "Mara finds the lantern.");
 assert.equal(synced.synopses.Long.length, 400);
 assert.deepEqual(synced.cast, { notes: { Mara: "Left-handed." }, hidden: ["Monday", "7"], added: ["The Ferryman"] });
+await call(`/api/projects/${project.id}/notes`, { method: "PUT", body: { notes: { cuts: [{ id: "k1", text: "A darling.", chapter: "Chapter One", created_at: "2026-01-01", junk: 1 }, { id: "k2", text: "" }] } } });
+assert.deepEqual((await (await call(`/api/projects/${project.id}/notes`)).json()).notes.cuts, [{ id: "k1", text: "A darling.", chapter: "Chapter One", created_at: "2026-01-01" }]);
 assert.equal((await call(`/api/projects/99999/notes`)).status, 404);
 
 // Share links: owner creates one, anyone can read the safe reader HTML, the

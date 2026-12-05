@@ -348,6 +348,13 @@ function cleanNotes(input) {
     statuses: textMap(source.statuses, 500, 200, 20),
     synopses: textMap(source.synopses, 500, 200, 400),
     cast: { notes: textMap(cast.notes, 300, 60, 2000), hidden: textList(cast.hidden, 300, 60), added: textList(cast.added, 300, 60) },
+    // Passages cut from the manuscript, newest first.
+    cuts: (Array.isArray(source.cuts) ? source.cuts : []).slice(0, 200).map((item) => ({
+      id: text(item && item.id, 40),
+      text: text(item && item.text, 20000),
+      chapter: text(item && item.chapter, 200),
+      created_at: text(item && item.created_at, 40),
+    })).filter((item) => item.id && item.text),
   };
 }
 

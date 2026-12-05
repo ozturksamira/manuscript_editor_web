@@ -270,6 +270,40 @@ try {
   const afterMerge = await page.evaluate(() => Array.from(editor.querySelectorAll(":scope > .mm-section")).map((s) => s.textContent).join(" | "));
   if (afterMerge !== "Chapter 1Morning.Evening. | Chapter 2Night.") fail("Merge chapter wrong: " + afterMerge);
 
+  // Cuts: a selected passage leaves the manuscript, waits in Notes ▸ Cuts,
+  // and can be put back at the cursor.
+  await page.evaluate(() => window.mmTools.setManuscriptHtml("<h1>Chapter One</h1><p>Keep this. Cut this darling sentence.</p><p>Last line.</p>"));
+  await page.evaluate(() => {
+    const node = Array.from(editor.querySelectorAll("p"))[0].firstChild;
+    const start = node.nodeValue.indexOf("Cut this");
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, node.nodeValue.length);
+    editor.focus();
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  await page.keyboard.press("Control+Alt+x");
+  await page.waitForFunction(() => !editor.textContent.includes("darling"), null, { timeout: 3000 }).catch(() => fail("Cut passage should leave the manuscript"));
+  await page.evaluate(() => window.mmNotes.open("cuts"));
+  await page.locator(".cut-row .cut-text", { hasText: "Cut this darling sentence." }).waitFor();
+  if (!(await page.locator(".cut-row .comment-meta").innerText()).startsWith("From “Chapter One” · 4 words")) fail("Cut meta wrong: " + await page.locator(".cut-row .comment-meta").innerText());
+  await page.waitForFunction(async () => (await (await fetch("/api/projects/" + activeProjectId + "/notes")).json()).notes.cuts.length === 1, null, { timeout: 5000, polling: 300 }).catch(() => fail("Cut should sync to the account"));
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    const node = Array.from(editor.querySelectorAll("p"))[1].firstChild;
+    const range = document.createRange();
+    range.setStart(node, node.nodeValue.length);
+    editor.focus();
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  });
+  await page.evaluate(() => window.mmNotes.open("cuts"));
+  await page.locator(".cut-row button", { hasText: "Put back at cursor" }).click();
+  await page.waitForFunction(() => Array.from(editor.querySelectorAll("p"))[1].textContent.includes("Last line. Cut this darling sentence."), null, { timeout: 3000 }).catch(async () => fail("Put back should insert at the cursor: " + await page.evaluate(() => editor.innerHTML)));
+  if (await page.evaluate(() => window.mmNotes.state().cuts.length) !== 0) fail("Put back should remove the cut");
+
   // Share with beta readers: a read-only link that works without an account
   // and stops working when turned off.
   await page.evaluate(() => window.mmTools.setManuscriptHtml("<h1>Chapter One</h1><p>The harbour was quiet.</p><hr><p>Morning came.</p><h1>Chapter Two</h1><p>The ferry was late.</p>"));

@@ -375,6 +375,7 @@
     if (!synonyms.length && !options.comment) { hideBubble(); return; }
     bubble.replaceChildren();
     if (options.comment) bubble.append(el("button", { type: "button", class: "bubble-chip bubble-comment", id: "bubbleComment", title: "Comment on this passage (" + T.mod + "+Alt+M)", text: "＋ Comment", onclick: () => { hideBubble(); addCommentFromSelection(); } }));
+    if (options.cut) bubble.append(el("button", { type: "button", class: "bubble-chip bubble-cut", id: "bubbleCut", title: "Move this passage to Cuts, where you can get it back later (" + T.mod + "+Alt+X)", text: "✂ Cut", onclick: () => { hideBubble(); moveSelectionToCuts(); } }));
     if (synonyms.length) bubble.append(el("span", { class: "bubble-label", text: "Try" }));
     synonyms.forEach((option) => bubble.append(el("button", { type: "button", class: "bubble-chip", text: option, onclick: () => replaceSelectionWith(option) })));
     bubbleRange = range.cloneRange();
@@ -409,7 +410,7 @@
       const found = selectedWord();
       if (found) { showBubbleFor(found.range, found.word, { comment: true }); return; }
       const passage = selectedPassage();
-      if (passage) showBubbleFor(passage, null, { comment: true });
+      if (passage) showBubbleFor(passage, null, { comment: true, cut: true });
       else if (!bubble.matches(":hover")) hideBubble();
     }, 280);
   });
@@ -749,6 +750,7 @@
     notesTimer = setTimeout(async () => {
       const payload = { comments: notes.comments, notebook: notes.notebook };
       for (const name of Object.keys(LEGACY_KEYS)) if (notes[name]) payload[name] = notes[name];
+      if (notes.cuts) payload.cuts = notes.cuts;
       try {
         const response = await fetch(notesUrl(projectId), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: payload }) });
         if (!response.ok) throw new Error("save failed");
@@ -833,16 +835,19 @@
   const commentsPane = el("div", { class: "notes-pane", id: "commentsPane", role: "tabpanel" });
   const notebookArea = el("textarea", { class: "notebook", id: "notebookText", rows: "14", maxlength: "100000", placeholder: "Character names and ages, timelines, research links, ideas for later…", "aria-label": "Project notebook" });
   const notebookPane = el("div", { class: "notes-pane", id: "notebookPane", role: "tabpanel", hidden: true }, [notebookArea]);
+  const cutsPane = el("div", { class: "notes-pane", id: "cutsPane", role: "tabpanel", hidden: true });
   const notesStatus = el("p", { class: "tool-note", id: "notesStatus", "aria-live": "polite" });
   let showResolved = false;
   const tab = (id, label, pane) => el("button", { type: "button", class: "notes-tab", id, role: "tab", text: label, onclick: () => {
     notesTabs.querySelectorAll(".notes-tab").forEach((node) => { node.classList.toggle("active", node.id === id); node.setAttribute("aria-selected", String(node.id === id)); });
     commentsPane.hidden = pane !== commentsPane;
     notebookPane.hidden = pane !== notebookPane;
+    cutsPane.hidden = pane !== cutsPane;
     if (pane === notebookPane) notebookArea.focus();
+    if (pane === cutsPane) renderCuts();
   } });
-  notesTabs.append(tab("commentsTab", "Comments", commentsPane), tab("notebookTab", "Notebook", notebookPane));
-  notesModal.body.append(notesTabs, commentsPane, notebookPane, notesStatus);
+  notesTabs.append(tab("commentsTab", "Comments", commentsPane), tab("notebookTab", "Notebook", notebookPane), tab("cutsTab", "Cuts", cutsPane));
+  notesModal.body.append(notesTabs, commentsPane, notebookPane, cutsPane, notesStatus);
   notebookArea.addEventListener("input", () => { notes.notebook = notebookArea.value; scheduleNotesSave(); });
   function renderNotesBadge() {
     const count = notesCount();
@@ -880,10 +885,89 @@
     renderNotes();
     notesStatus.textContent = notes.pending ? "Saving…" : "";
     openModal(notesModal.backdrop);
-    $(which === "notebook" ? "notebookTab" : "commentsTab").click();
+    $(which === "notebook" ? "notebookTab" : which === "cuts" ? "cutsTab" : "commentsTab").click();
+  }
+
+  // ------------------------------------------------------------------ cuts
+  // Passages cut from the manuscript are kept here (and synced with the
+  // notes), so a darling can be killed without being lost.
+  let lastCaret = null;
+  document.addEventListener("selectionchange", () => {
+    const selection = window.getSelection();
+    if (selection.rangeCount && editor.contains(selection.anchorNode)) lastCaret = selection.getRangeAt(0).cloneRange();
+  });
+  function moveSelectionToCuts() {
+    const selection = window.getSelection();
+    if (!selection.rangeCount || selection.isCollapsed || !editor.contains(selection.anchorNode) || !editor.contains(selection.focusNode)) {
+      showToast("Select the passage you want to cut first.");
+      return;
+    }
+    const text = selection.toString().replace(/\n{3,}/g, "\n\n").trim().slice(0, 20000);
+    if (!text) return;
+    const anchor = selection.anchorNode.nodeType === 1 ? selection.anchorNode : selection.anchorNode.parentElement;
+    const section = anchor && anchor.closest(".mm-section");
+    const sections = sectionsList();
+    const index = section ? sections.indexOf(section) : -1;
+    const chapter = index >= 0 && section.firstElementChild && /^H[1-6]$/.test(section.firstElementChild.tagName) ? sectionTitle(section, index) : "";
+    editor.focus({ preventScroll: true });
+    if (!document.execCommand("delete")) {
+      selection.getRangeAt(0).deleteContents();
+      editor.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    notes.cuts = [{ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, chapter, created_at: new Date().toISOString() }, ...(notes.cuts || [])].slice(0, 200);
+    scheduleNotesSave();
+    showToast("Moved to Cuts. Find it in Notes ▸ Cuts.");
+  }
+  function putBack(cut) {
+    closeModal(notesModal.backdrop);
+    setMobilePane("writing");
+    editor.focus({ preventScroll: true });
+    const selection = window.getSelection();
+    if (lastCaret && editor.contains(lastCaret.startContainer)) { selection.removeAllRanges(); selection.addRange(lastCaret); }
+    const paragraphs = cut.text.split(/\n+/);
+    // Mid-paragraph after text, start with a space so sentences don't run together.
+    const at = selection.rangeCount ? selection.getRangeAt(0) : null;
+    if (at && at.collapsed && at.startContainer.nodeType === 3 && at.startOffset > 0 && /\S/.test(at.startContainer.nodeValue[at.startOffset - 1])) paragraphs[0] = " " + paragraphs[0];
+    paragraphs.forEach((part, i) => {
+      if (i > 0) document.execCommand("insertParagraph");
+      document.execCommand("insertText", false, part);
+    });
+    notes.cuts = (notes.cuts || []).filter((item) => item.id !== cut.id);
+    scheduleNotesSave();
+    showToast("Put back from Cuts.");
+  }
+  function renderCuts() {
+    cutsPane.replaceChildren();
+    const cuts = notes.cuts || [];
+    if (!cuts.length) {
+      cutsPane.append(el("p", { class: "tool-note", text: "Nothing cut yet. Select a passage and choose “✂ Cut” (or " + T.mod + "+Alt+X): it leaves the manuscript but waits here in case you want it back." }));
+      return;
+    }
+    const words = cuts.reduce((sum, item) => sum + (item.text.match(WORD_RE) || []).length, 0);
+    cutsPane.append(el("p", { class: "tool-note", id: "cutsSummary", text: cuts.length + (cuts.length === 1 ? " passage" : " passages") + " · " + words.toLocaleString() + " words kept out of the manuscript." }));
+    cuts.forEach((cut) => {
+      const count = (cut.text.match(WORD_RE) || []).length;
+      cutsPane.append(el("div", { class: "cut-row", "data-cut": cut.id }, [
+        el("p", { class: "cut-text", text: cut.text.length > 600 ? cut.text.slice(0, 597) + "…" : cut.text }),
+        el("div", { class: "comment-meta" }, [
+          el("span", { text: [cut.chapter ? "From “" + cut.chapter + "”" : "", count.toLocaleString() + (count === 1 ? " word" : " words"), new Date(cut.created_at || Date.now()).toLocaleDateString(undefined, { dateStyle: "medium" })].filter(Boolean).join(" · ") }),
+          el("span", { class: "comment-actions" }, [
+            el("button", { type: "button", class: "issue-action", text: "Put back at cursor", onclick: () => putBack(cut) }),
+            el("button", { type: "button", class: "issue-action", text: "Copy", onclick: async () => { try { await navigator.clipboard.writeText(cut.text); showToast("Copied."); } catch { window.prompt("Copy the passage:", cut.text); } } }),
+            el("button", { type: "button", class: "issue-action", text: "Delete", onclick: () => {
+              if (!window.confirm("Delete this cut for good?")) return;
+              notes.cuts = (notes.cuts || []).filter((item) => item.id !== cut.id);
+              scheduleNotesSave();
+              renderCuts();
+            } }),
+          ]),
+        ]),
+      ]));
+    });
   }
   notesButton.addEventListener("click", () => openNotes());
-  window.mmNotes = { open: openNotes, addFromSelection: addCommentFromSelection, state: () => notes, locate: locateComment };
+  window.mmNotes = { open: openNotes, addFromSelection: addCommentFromSelection, state: () => notes, locate: locateComment, cut: moveSelectionToCuts };
+  T.addShortcut(T.mod + " + Alt + X", "Move the selected passage to Cuts");
   T.addShortcut(T.mod + " + Alt + M", "Comment on the selected passage");
 
   // --------------------------------------------------- chapter reordering
@@ -1007,6 +1091,8 @@
       { label: "Find and replace", hint: T.mod + "+H", run: () => T.openFindBar("", { replace: true }) },
       { label: "Synonyms for the selected word", hint: "", run: synonymsForSelection, keepSelection: true },
       { label: "Comment on the selected passage", hint: T.mod + "+Alt+M", run: addCommentFromSelection, keepSelection: true },
+      { label: "Move the selected passage to Cuts", hint: T.mod + "+Alt+X", run: moveSelectionToCuts, keepSelection: true },
+      { label: "Open Cuts (passages you've cut)", run: () => openNotes("cuts") },
       { label: "Open comments", run: () => openNotes("comments") },
       { label: "Open project notebook", run: () => openNotes("notebook") },
       { label: "Rewrite: change tense or point of view", run: click("rewriteToolButton") },
@@ -1125,6 +1211,11 @@
     if (primaryKey(event) && event.altKey && (event.key.toLowerCase() === "m" || event.code === "KeyM")) {
       event.preventDefault();
       addCommentFromSelection();
+      return;
+    }
+    if (primaryKey(event) && event.altKey && (event.key.toLowerCase() === "x" || event.code === "KeyX")) {
+      event.preventDefault();
+      moveSelectionToCuts();
       return;
     }
     if (primaryKey(event) && !event.altKey && (event.key.toLowerCase() === "k" || (event.shiftKey && event.key.toLowerCase() === "p"))) {
