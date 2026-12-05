@@ -199,6 +199,28 @@ try {
   await page.waitForFunction(() => Array.from(CSS.highlights.values()).some((highlight) => Array.from(highlight).some((range) => range.toString() === "TK")), null, { timeout: 3000 }).catch(() => fail("Show should highlight the placeholder"));
   await page.locator("#undoToast .undo-button").click().catch(() => {});
 
+  // Two tabs: saving over a newer version asks first, keeps this window's
+  // text in History, and Cancel opens the newer version.
+  await page.keyboard.press("Control+s");
+  await page.locator("#saveStatus", { hasText: /Saved/ }).waitFor();
+  const otherContext = await browser.newContext();
+  await otherContext.addCookies(await page.context().cookies());
+  const other = await otherContext.newPage();
+  await other.goto(page.url(), { waitUntil: "domcontentloaded" });
+  await other.waitForFunction(() => window.mmTools && editor.querySelector("p"), null, { timeout: 10000 });
+  await other.evaluate(() => { window.mmTools.setManuscriptHtml("<h1>Chapter One</h1><p>Written in the other tab.</p>"); return saveProject(); });
+  await otherContext.close();
+  await page.evaluate(() => window.mmTools.setManuscriptHtml("<h1>Chapter One</h1><p>Written in this tab.</p>"));
+  let conflictMessage = "";
+  page.removeAllListeners("dialog");
+  page.once("dialog", (dialog) => { conflictMessage = dialog.message(); dialog.dismiss(); });
+  const savedHere = await page.evaluate(() => saveProject());
+  if (savedHere !== false || !conflictMessage.includes("changed in another tab")) fail("Conflict should ask before overwriting: " + conflictMessage);
+  await page.waitForFunction(() => editor.textContent.includes("Written in the other tab."), null, { timeout: 5000 }).catch(() => fail("Cancel should open the newer version"));
+  const kept = await page.evaluate(() => window.mmSnapshots.list().some((snap) => /save conflict/.test(snap.label || "") && /Written in this tab/.test(snap.content || snap.html || "")));
+  if (!kept) fail("This window's text should be kept in History");
+  page.on("dialog", (dialog) => dialog.accept("Harbour Lights"));
+
   // Project menu: duplicate, then delete the copy.
   const projectCount = await page.locator("#projectSelect option").count();
   await page.locator("#projectMenuButton").click();

@@ -478,9 +478,17 @@ async function handleApi(request, env) {
 
   if (projectMatch && request.method === "POST" && !projectMatch[2]) {
     const projectId = Number(projectMatch[1]);
-    const project = await first(env, "SELECT id, title, slug, source_filename, content, analysis_json FROM projects WHERE id = ? AND user_id = ? LIMIT 1", projectId, user.id);
+    const project = await first(env, "SELECT id, title, slug, source_filename, content, analysis_json, updated_at FROM projects WHERE id = ? AND user_id = ? LIMIT 1", projectId, user.id);
     if (!project) return json({ error: "Project not found." }, 404);
     const body = await request.json().catch(() => ({}));
+    // Saved elsewhere (another tab or device) since this copy was loaded:
+    // refuse, so the writer chooses which version to keep.
+    if (typeof body.base_updated_at === "string" && body.base_updated_at && !body.force) {
+      const base = Date.parse(body.base_updated_at), current = Date.parse(project.updated_at || "");
+      if (Number.isFinite(base) && Number.isFinite(current) && current > base) {
+        return json({ error: "This project was changed somewhere else.", conflict: true, updated_at: project.updated_at }, 409);
+      }
+    }
     const title = String(body.title || project.title).trim().slice(0, 160) || "Untitled manuscript";
     const content = sanitizeHtml(body.content !== undefined ? body.content : project.content || "");
     if (contentTooLarge(content)) return json({ error: "This manuscript is too large for the free hosted database. Keep each project below about 1.5 MB." }, 413);

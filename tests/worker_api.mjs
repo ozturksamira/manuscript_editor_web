@@ -108,6 +108,17 @@ assert.equal(imported.status, 201);
 const project = (await imported.json()).project;
 assert.ok(!project.content.includes("<script"), "scripts are stripped");
 
+// Saving over a newer version made elsewhere is refused unless forced.
+const firstSave = await call(`/api/projects/${project.id}`, { method: "POST", body: { content: "<p>Tab A</p>", base_updated_at: project.updated_at } });
+assert.equal(firstSave.status, 200);
+const { updated_at: afterA } = await firstSave.json();
+const staleBase = new Date(Date.parse(afterA) - 60000).toISOString();
+const stale = await call(`/api/projects/${project.id}`, { method: "POST", body: { content: "<p>Tab B</p>", base_updated_at: staleBase } });
+assert.equal(stale.status, 409, "stale save is a conflict");
+assert.equal((await stale.json()).conflict, true);
+assert.equal((await call(`/api/projects/${project.id}`, { method: "POST", body: { content: "<p>Tab B</p>", base_updated_at: staleBase, force: true } })).status, 200, "forced save overwrites");
+assert.equal((await call(`/api/projects/${project.id}`, { method: "POST", body: { content: project.content } })).status, 200, "saves without a base still work");
+
 const duplicate = await call(`/api/projects/${project.id}/duplicate`, { method: "POST" });
 assert.equal(duplicate.status, 201);
 const copy = (await duplicate.json()).project;

@@ -1577,6 +1577,15 @@ def save_project(project_id):
             return jsonify({"error": "Project not found."}), 404
 
         data = request.get_json(silent=True) or {}
+        base = data.get("base_updated_at")
+        if isinstance(base, str) and base and not data.get("force") and project.updated_at:
+            try:
+                base_time = datetime.fromisoformat(base.replace("Z", "+00:00")).replace(tzinfo=None)
+                current_time = project.updated_at.replace(tzinfo=None)
+                if (current_time - base_time).total_seconds() > 0.001:
+                    return jsonify({"error": "This project was changed somewhere else.", "conflict": True, "updated_at": project.updated_at.isoformat()}), 409
+            except ValueError:
+                pass
         title = (data.get("title") or project.title).strip()[:160] or "Untitled manuscript"
         content = sanitize_html(data.get("content", project.content or ""))
         analysis = data.get("analysis")

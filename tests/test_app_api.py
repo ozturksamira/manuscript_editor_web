@@ -49,6 +49,14 @@ assert project["source_filename"] == "chapter-one.txt"
 assert "Imported text." in project["content"]
 
 project_id = project["id"]
+
+# A save based on an older version is refused unless forced.
+first = client.post(f"/api/projects/{project_id}", json={"content": "<p>Tab A</p>", "base_updated_at": project["updated_at"]})
+assert first.status_code == 200, first.get_data(as_text=True)
+stale = client.post(f"/api/projects/{project_id}", json={"content": "<p>Tab B</p>", "base_updated_at": "2000-01-01T00:00:00"})
+assert stale.status_code == 409 and stale.get_json()["conflict"] is True
+forced = client.post(f"/api/projects/{project_id}", json={"content": project["content"], "base_updated_at": "2000-01-01T00:00:00", "force": True})
+assert forced.status_code == 200
 for fmt, expected_type in [
     ("txt", "text/plain"),
     ("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),

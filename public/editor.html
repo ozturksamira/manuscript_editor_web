@@ -561,6 +561,7 @@ async function loadProject(projectId){
   if(!response.ok){showToast('This project could not be opened.');return}
   const data=await response.json();const project=data.project;
   activeProjectSlug=project.slug||'';
+  projectBaseUpdatedAt=project.updated_at||'';
   if(activeProjectSlug&&location.pathname!=='/project/'+encodeURIComponent(activeProjectSlug)+'/'&&/^\/(project\/|editor\/?$)/.test(location.pathname)){try{history.replaceState(null,'','/project/'+encodeURIComponent(activeProjectSlug)+'/')}catch(error){}}
   titleInput.value=project.title||'Untitled manuscript';
   editor.innerHTML=project.content||'';
@@ -978,6 +979,21 @@ function scheduleSave(){
   saveTimer=setTimeout(function(){saveProject()},1000);
 }
 
+// The server version this copy is based on; a save made elsewhere since then
+// is a conflict, and the writer chooses which version to keep. Their own
+// version is always kept in History first.
+let projectBaseUpdatedAt='';
+async function resolveSaveConflict(conflict){
+  const mine=serializeEditorContent();
+  if(window.mmSnapshots){try{await window.mmSnapshots.add('Your version from this window (save conflict)',mine,{force:true})}catch(error){}}
+  const when=conflict&&conflict.updated_at?new Date(conflict.updated_at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'';
+  const keepMine=window.confirm('“'+(titleInput.value||'This project')+'” was changed in another tab or on another device'+(when?' at '+when:'')+'.\n\nOK: keep the version on this screen and replace the other one.\nCancel: open the newer version instead.\n\nThe version on this screen is saved in History either way.');
+  if(keepMine)return 'overwrite';
+  manuscriptDirty=false;
+  await loadProject(activeProjectId);
+  showToast('Opened the newer version. Your previous text is in History.');
+  return 'reload';
+}
 async function saveProject(keepalive){
   clearTimeout(saveTimer);
   if(!activeProjectId)return false;
@@ -985,14 +1001,22 @@ async function saveProject(keepalive){
   saveStatus.textContent='Saving…';
   saveInFlight=(async function(){try{
     let savedVersion=-1;
+    let force=false;
     do{
       savedVersion=manuscriptChangeVersion;
       const response=await fetch('/api/projects/'+activeProjectId,{
         method:'POST',headers:{'Content-Type':'application/json'},keepalive:!!keepalive,
-        body:JSON.stringify({title:titleInput.value.trim()||'Untitled manuscript',content:serializeEditorContent(),analysis:currentAnalysis})
+        body:JSON.stringify({title:titleInput.value.trim()||'Untitled manuscript',content:serializeEditorContent(),analysis:currentAnalysis,base_updated_at:projectBaseUpdatedAt||undefined,force:force||undefined})
       });
+      if(response.status===409&&!keepalive){
+        const conflict=await response.json().catch(function(){return {}});
+        const choice=await resolveSaveConflict(conflict);
+        if(choice==='overwrite'){force=true;savedVersion=-1;continue}
+        return false;
+      }
       if(!response.ok)throw new Error('Save failed');
       const data=await response.json();
+      if(data.updated_at)projectBaseUpdatedAt=data.updated_at;
       activeProjectSlug=data.slug||activeProjectSlug;
       const selected=projects.find(function(project){return project.id===activeProjectId});
       if(selected){selected.title=titleInput.value.trim()||'Untitled manuscript';selected.slug=activeProjectSlug;selected.url=data.url||selected.url}
