@@ -266,6 +266,7 @@ def clean_notes(source):
         return [entry for entry in (text(item, max_length) for item in items[:max_entries]) if entry]
 
     cast = source.get("cast") if isinstance(source.get("cast"), dict) else {}
+    pitch = source.get("pitch") if isinstance(source.get("pitch"), dict) else {}
     cuts = []
     for item in (source.get("cuts") if isinstance(source.get("cuts"), list) else [])[:200]:
         item = item if isinstance(item, dict) else {}
@@ -288,6 +289,7 @@ def clean_notes(source):
             "added": text_list(cast.get("added"), 300, 60),
         },
         "cuts": cuts,
+        "pitch": {key: text(pitch.get(key), limit) for key, limit in (("logline", 600), ("query", 8000), ("synopsis", 20000), ("comps", 2000), ("bio", 3000))},
     }
 
 

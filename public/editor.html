@@ -278,6 +278,7 @@ body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.them
 .cut-row{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 8px;background:var(--pearl)}.cut-text{margin:0 0 6px;white-space:pre-wrap;font:14px/1.55 Alice,Georgia,serif;color:#3b2b20}.bubble-cut{font-weight:700}body.theme-night .cut-row{background:#241e1a}body.theme-night .cut-text{color:#e9ddd1}
 .reader-tag{display:inline-block;margin:0 0 6px;padding:2px 9px;border-radius:999px;background:#e4ecdc;color:#3d5530;font:700 11px system-ui,sans-serif}body.theme-night .reader-tag{background:#2c3626;color:#cfe0c0}
 .phrase-list{display:flex;flex-wrap:wrap;gap:6px}.phrase-chip{display:inline-flex;gap:6px;align-items:baseline;border:1px solid var(--line);background:var(--pearl);color:var(--burgundy);border-radius:999px;padding:5px 11px;font:13px Alice,Georgia,serif;cursor:pointer}.phrase-chip strong{font:700 11px system-ui,sans-serif;color:var(--umber)}.phrase-chip:hover{background:var(--platinum)}body.theme-night .phrase-chip{background:#2a231f;color:#efe3d6}body.theme-night .phrase-chip strong{color:#c9a27e}
+.pitch-modal{width:min(720px,100%)}.pitch-top{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px}.pitch-facts{margin:0;flex:1}.pitch-field{margin:12px 0 4px}.pitch-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.pitch-label{font:600 1rem "Playfair Display",Georgia,serif;color:var(--burgundy)}.pitch-count{margin-left:auto;font:12px system-ui,sans-serif;color:var(--umber)}.pitch-count.ok{color:#3d5530}.pitch-count.over,.pitch-count.under{color:#8f3329}.pitch-help{margin:2px 0 6px}.pitch-text{width:100%;box-sizing:border-box;resize:vertical;border:1px solid var(--line);border-radius:12px;background:#fff;color:#2b211b;font:15px/1.55 Alice,Georgia,serif;padding:9px 11px}body.theme-night .pitch-label{color:#efe3d6}body.theme-night .pitch-text{background:#1d1815;color:#efe3d6}body.theme-night .pitch-count.ok{color:#b7cfa3}body.theme-night .pitch-count.over,body.theme-night .pitch-count.under{color:#f0b9a5}
 </style>
 </head>
 <body>
@@ -299,13 +300,16 @@ body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.them
     <div class="project-actions">
       <button class="project-menu-button" id="projectMenuButton" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="projectMenu" title="Project actions">Project ▾</button>
       <div class="project-menu" id="projectMenu" role="menu" hidden>
-        <button type="button" role="menuitem" data-action="import">Import manuscript…</button>
-        <button type="button" role="menuitem" data-action="readiness">Submission check…</button>
-        <button type="button" role="menuitem" data-action="export">Export…</button>
-        <button type="button" role="menuitem" data-action="share">Share with beta readers…</button>
-        <button type="button" role="menuitem" data-action="duplicate">Duplicate project</button>
         <button type="button" role="menuitem" data-action="cork">Corkboard</button>
         <button type="button" role="menuitem" data-action="cast">Characters</button>
+        <hr>
+        <button type="button" role="menuitem" data-action="readiness">Submission check…</button>
+        <button type="button" role="menuitem" data-action="pitch">Pitch kit…</button>
+        <button type="button" role="menuitem" data-action="share">Share with beta readers…</button>
+        <button type="button" role="menuitem" data-action="export">Export…</button>
+        <hr>
+        <button type="button" role="menuitem" data-action="import">Import manuscript…</button>
+        <button type="button" role="menuitem" data-action="duplicate">Duplicate project</button>
         <button type="button" role="menuitem" data-action="all">All projects</button>
         <hr>
         <button type="button" role="menuitem" data-action="delete" class="danger-item">Delete project…</button>
@@ -936,6 +940,7 @@ async function createProject(){
     if(action==='import')fileInput.click();
     else if(action==='export')openExportProject();
     else if(action==='share'&&window.mmShare)window.mmShare.open();
+    else if(action==='pitch'&&window.mmPitch)window.mmPitch.open();
     else if(action==='readiness'&&window.mmReadiness)window.mmReadiness.open();
     else if(action==='duplicate')duplicateCurrentProject();
     else if(action==='cork'&&window.mmCorkboard)window.mmCorkboard.open();

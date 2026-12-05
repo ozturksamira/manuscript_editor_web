@@ -110,7 +110,7 @@ listed = client.get("/api/projects").get_json()["projects"]
 assert all(isinstance(item.get("word_count"), int) for item in listed), listed
 assert any(item["word_count"] >= 3 for item in listed), listed
 
-assert client.get(f"/api/projects/{project_id}/notes").get_json()["notes"] == {"comments": [], "notebook": "", "statuses": {}, "synopses": {}, "cast": {"notes": {}, "hidden": [], "added": []}, "cuts": []}
+assert client.get(f"/api/projects/{project_id}/notes").get_json()["notes"] == {"comments": [], "notebook": "", "statuses": {}, "synopses": {}, "cast": {"notes": {}, "hidden": [], "added": []}, "cuts": [], "pitch": {"logline": "", "query": "", "synopsis": "", "comps": "", "bio": ""}}
 saved = client.put(f"/api/projects/{project_id}/notes", json={"notes": {"notebook": "Mara is left-handed.", "comments": [{"id": "c1", "quote": "lantern", "text": "Brass or iron?", "evil": 1}, {"id": "", "quote": "x"}]}})
 assert saved.status_code == 200, saved.get_data(as_text=True)
 notes = client.get(f"/api/projects/{project_id}/notes").get_json()["notes"]
@@ -124,6 +124,9 @@ assert len(synced["synopses"]["Long"]) == 400
 assert synced["cast"] == {"notes": {"Mara": "Left-handed."}, "hidden": ["Monday", "7"], "added": ["The Ferryman"]}, synced
 client.put(f"/api/projects/{project_id}/notes", json={"notes": {"cuts": [{"id": "k1", "text": "A darling.", "chapter": "Chapter One", "created_at": "2026-01-01", "junk": 1}, {"id": "k2", "text": ""}]}})
 assert client.get(f"/api/projects/{project_id}/notes").get_json()["notes"]["cuts"] == [{"id": "k1", "text": "A darling.", "chapter": "Chapter One", "created_at": "2026-01-01"}]
+client.put(f"/api/projects/{project_id}/notes", json={"notes": {"pitch": {"logline": "A keeper finds a lantern.", "query": "q" * 9000, "evil": "x"}}})
+pitch_back = client.get(f"/api/projects/{project_id}/notes").get_json()["notes"]["pitch"]
+assert sorted(pitch_back) == ["bio", "comps", "logline", "query", "synopsis"] and pitch_back["logline"] == "A keeper finds a lantern." and len(pitch_back["query"]) == 8000
 assert client.get("/api/projects/99999/notes").status_code == 404
 
 # Share links: owner creates one, anyone can read safe reader HTML, owner turns it off.

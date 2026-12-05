@@ -790,6 +790,7 @@
       const payload = { comments: notes.comments, notebook: notes.notebook };
       for (const name of Object.keys(LEGACY_KEYS)) if (notes[name]) payload[name] = notes[name];
       if (notes.cuts) payload.cuts = notes.cuts;
+      if (notes.pitch) payload.pitch = notes.pitch;
       try {
         const response = await fetch(notesUrl(projectId), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: payload }) });
         if (!response.ok) throw new Error("save failed");
@@ -1157,6 +1158,7 @@
       { label: "Corkboard: chapters as index cards", hint: T.mod + "+Alt+B", run: () => openCork() },
       { label: "Characters: cast list with notes", run: () => window.mmCast.open() },
       { label: "Share with beta readers (read-only link)", run: () => window.mmShare.open() },
+      { label: "Pitch kit: logline, query letter, synopsis", run: () => window.mmPitch.open() },
       { label: "Stuck? Get a writing prompt", run: () => openNudge() },
       { label: "Read aloud from here", run: startReading },
       { label: "Stop reading aloud", run: () => stopReading() },
@@ -2001,4 +2003,81 @@ window.mmTidyHeadings = tidyHeadings;
     }
   }
   window.mmShare = { open };
+})();
+
+// ------------------------------------------------------------------ pitch kit
+// Everything an agent submission asks for besides the manuscript: logline,
+// query letter, synopsis, comparable titles and a short bio. Each has a live
+// word count against the usual target, and the kit syncs with the notes.
+(function pitchKit() {
+  const T = window.mmTools;
+  if (!T) return;
+  const { el, createModal, openModal } = T;
+  const FIELDS = [
+    { key: "logline", label: "Logline", min: 15, max: 35, rows: 2, help: "One or two sentences: who the story is about, what they want, and what stands in the way.", placeholder: "When a lighthouse keeper finds a lantern that shows the drowned, she must…" },
+    { key: "query", label: "Query letter", min: 250, max: 350, rows: 9, help: "A hook, a few paragraphs on the story's opening stakes, the book's details (title, genre, length, comparable titles), and a line about you.", placeholder: "Dear [Agent],\n\n…" },
+    { key: "synopsis", label: "Synopsis", min: 500, max: 1000, rows: 9, help: "The whole story in present tense, ending included. Agents usually ask for one to two pages.", placeholder: "MARA ELLIS (34) keeps the last lighthouse on…" },
+    { key: "comps", label: "Comparable titles", min: 0, max: 80, rows: 3, help: "Two or three books from the last few years whose readers would love yours.", placeholder: "THE LIGHTHOUSE WITCHES meets THE SNOW CHILD" },
+    { key: "bio", label: "About you", min: 0, max: 100, rows: 3, help: "A few lines: anything relevant to the book, publications, where you live.", placeholder: "I live on the Cornish coast, where…" },
+  ];
+  const WORD_RE = /[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?/g;
+  const count = (text) => (String(text || "").match(WORD_RE) || []).length;
+  const modal = createModal("pitch", "Pitch kit", "The pieces an agent submission asks for, kept with this project. Word counts show where each sits against the usual length.");
+  modal.modal.classList.add("pitch-modal");
+  const facts = el("p", { class: "tool-note pitch-facts", id: "pitchFacts" });
+  const copyAll = el("button", { type: "button", class: "share-button", id: "pitchCopyAll", text: "Copy whole kit" });
+  modal.body.append(el("div", { class: "pitch-top" }, [facts, copyAll]));
+  const areas = {};
+  for (const field of FIELDS) {
+    const area = el("textarea", { class: "pitch-text", id: "pitch-" + field.key, rows: String(field.rows), maxlength: field.key === "synopsis" ? "20000" : field.key === "query" ? "8000" : "3000", placeholder: field.placeholder, "aria-label": field.label });
+    const meter = el("span", { class: "pitch-count", id: "pitchCount-" + field.key, "aria-live": "polite" });
+    const copy = el("button", { type: "button", class: "issue-action", text: "Copy", onclick: async () => {
+      try { await navigator.clipboard.writeText(area.value); showToast(field.label + " copied."); } catch { area.focus(); area.select(); }
+    } });
+    const update = () => {
+      const n = count(area.value);
+      let state = "";
+      if (n && n > field.max) state = "over";
+      else if (n && field.min && n < field.min) state = "under";
+      else if (n) state = "ok";
+      meter.className = "pitch-count" + (state ? " " + state : "");
+      meter.textContent = n.toLocaleString() + " " + (n === 1 ? "word" : "words") + " · aim for " + (field.min ? field.min + "–" + field.max : "up to " + field.max);
+    };
+    area.addEventListener("input", () => {
+      update();
+      const pitch = window.mmProjectData.get("pitch");
+      pitch[field.key] = area.value;
+      window.mmProjectData.set("pitch", pitch);
+    });
+    areas[field.key] = { area, update };
+    modal.body.append(el("section", { class: "pitch-field" }, [
+      el("div", { class: "pitch-head" }, [el("label", { class: "pitch-label", for: "pitch-" + field.key, text: field.label }), meter, copy]),
+      el("p", { class: "tool-note pitch-help", text: field.help }),
+      area,
+    ]));
+  }
+  copyAll.addEventListener("click", async () => {
+    const text = [titleInput.value.trim() || "Untitled manuscript", facts.textContent, ""].concat(FIELDS.filter((field) => areas[field.key].area.value.trim()).map((field) => field.label.toUpperCase() + "\n\n" + areas[field.key].area.value.trim() + "\n")).join("\n");
+    try { await navigator.clipboard.writeText(text); showToast("Pitch kit copied."); } catch { window.prompt("Copy the pitch kit:", text); }
+  });
+  function roundedWords(words) {
+    if (words < 1000) return Math.max(100, Math.round(words / 100) * 100);
+    if (words < 10000) return Math.round(words / 500) * 500;
+    return Math.round(words / 1000) * 1000;
+  }
+  function render() {
+    const pitch = window.mmProjectData.get("pitch");
+    for (const field of FIELDS) {
+      if (document.activeElement !== areas[field.key].area) areas[field.key].area.value = pitch[field.key] || "";
+      areas[field.key].update();
+    }
+    const words = T.currentWords();
+    facts.textContent = (titleInput.value.trim() || "Untitled manuscript") + " · complete at about " + roundedWords(words).toLocaleString() + " words (rounded the way agents expect).";
+  }
+  document.addEventListener("mm:project-data", () => { if (modal.backdrop.classList.contains("open")) render(); });
+  function open() {
+    render();
+    openModal(modal.backdrop);
+  }
+  window.mmPitch = { open };
 })();

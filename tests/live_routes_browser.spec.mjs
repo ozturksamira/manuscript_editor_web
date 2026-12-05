@@ -371,10 +371,25 @@ try {
   await readerContext.close();
   await page.keyboard.press("Escape");
 
+  // Pitch kit: word counts against the usual lengths, saved with the notes.
+  await page.locator("#projectMenuButton").click();
+  await page.locator('#projectMenu [data-action="pitch"]').click();
+  await page.locator("#pitchBackdrop.open").waitFor();
+  if (!(await page.locator("#pitchFacts").innerText()).includes("complete at about")) fail("Pitch kit should state the rounded length");
+  await page.locator("#pitch-logline").fill("When a lighthouse keeper finds a lantern that shows the drowned, she must choose between the living and the lost.");
+  if (await page.locator("#pitchCount-logline").innerText() !== "20 words · aim for 15–35") fail("Logline count wrong: " + await page.locator("#pitchCount-logline").innerText());
+  if (!(await page.locator("#pitchCount-logline").getAttribute("class")).includes("ok")) fail("A 20-word logline is in range");
+  await page.locator("#pitch-query").fill("Too short.");
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/25-pitch.png" });
+  if (!(await page.locator("#pitchCount-query").getAttribute("class")).includes("under")) fail("A two-word query is too short");
+  await page.waitForFunction(async () => (await (await fetch("/api/projects/" + activeProjectId + "/notes")).json()).notes.pitch.logline.startsWith("When a lighthouse keeper"), null, { timeout: 5000, polling: 300 }).catch(() => fail("Pitch kit should sync"));
+  await page.keyboard.press("Escape");
+
   // Project menu: duplicate, then delete the copy.
   const projectCount = await page.locator("#projectSelect option").count();
   await page.locator("#projectMenuButton").click();
-  for (let i = 0; i < 4; i += 1) await page.keyboard.press("ArrowDown");
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/26-menu.png" });
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press("ArrowDown");
   if (await page.evaluate(() => document.activeElement.dataset.action) !== "duplicate") fail("Arrow keys should move through the project menu");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => /\(copy\)$/.test(document.getElementById("titleInput").value), null, { timeout: 5000 }).catch(() => fail("Duplicate from the project menu failed"));
