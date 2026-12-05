@@ -134,10 +134,15 @@ try {
   await page.evaluate(() => document.execCommand("undo"));
   await page.evaluate((html) => window.mmTools.setManuscriptHtml(html), "<h1>Chapter One</h1><p>Mara felt the cold wind.</p><h1>Chapter Two</h1><p>The lantern swung over the harbour.</p>");
 
+  await page.locator(".outline-item", { hasText: "Chapter Two" }).click();
+  await page.waitForTimeout(800);
   await page.keyboard.press("Control+s");
   await page.locator("#saveStatus", { hasText: /Saved/ }).waitFor();
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => editor.querySelectorAll(":scope > .mm-section").length === 2, null, { timeout: 10000 });
+  // The project reopens at the chapter you were last in.
+  await page.waitForFunction(() => editor.querySelectorAll(":scope > .mm-section")[1].classList.contains("mm-section-active"), null, { timeout: 5000 }).catch(() => fail("Project should reopen at Chapter Two"));
+  await page.locator(".toast, #toast", { hasText: "Picked up where you left off — Chapter Two" }).first().waitFor({ timeout: 5000 });
   await page.keyboard.press("Control+k");
   await page.locator("#paletteBackdrop.open").waitFor();
   await page.keyboard.press("Escape");

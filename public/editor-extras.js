@@ -1361,3 +1361,57 @@ async function tidyHeadings() {
   return count;
 }
 window.mmTidyHeadings = tidyHeadings;
+
+// Pick up where you left off: remember the chapter, caret and scroll position
+// for each project in this browser, and return there when it is opened again.
+(function rememberPlace() {
+  const key = (id) => "mm.place." + id;
+  let restoring = false;
+  let timer = null;
+  function caretOffset() {
+    const selection = window.getSelection();
+    if (!selection.rangeCount || !editor.contains(selection.anchorNode)) return null;
+    const index = buildTextIndex();
+    const entry = index.nodes.find((item) => item.node === selection.anchorNode);
+    return entry ? entry.start + Math.min(selection.anchorOffset, entry.node.nodeValue.length) : null;
+  }
+  function remember() {
+    if (restoring || !activeProjectId) return;
+    const sections = Array.from(editor.querySelectorAll(":scope > .mm-section"));
+    const section = sections.findIndex((node) => node.classList.contains("mm-section-active"));
+    const previous = (() => { try { return JSON.parse(localStorage.getItem(key(activeProjectId)) || "null"); } catch { return null; } })() || {};
+    const offset = caretOffset();
+    const place = { section: Math.max(0, section), scroll: Math.round(editor.scrollTop), offset: offset === null ? previous.offset ?? null : offset, at: Date.now() };
+    try { localStorage.setItem(key(activeProjectId), JSON.stringify(place)); } catch {}
+  }
+  const later = () => { clearTimeout(timer); timer = setTimeout(remember, 600); };
+  document.addEventListener("selectionchange", () => { if (editor.contains(document.getSelection().anchorNode)) later(); });
+  editor.addEventListener("scroll", later, { passive: true });
+  window.addEventListener("pagehide", remember);
+  document.addEventListener("mm:project-loaded", (event) => {
+    let place = null;
+    try { place = JSON.parse(localStorage.getItem(key(event.detail.id)) || "null"); } catch {}
+    if (!place) return;
+    const sections = Array.from(editor.querySelectorAll(":scope > .mm-section"));
+    const target = Math.min(Number(place.section) || 0, Math.max(0, sections.length - 1));
+    if (!target && !place.scroll && !place.offset) return;
+    restoring = true;
+    setActiveSection(target);
+    requestAnimationFrame(() => {
+      editor.scrollTop = Number(place.scroll) || 0;
+      if (place.offset !== null && place.offset !== undefined) {
+        const index = buildTextIndex();
+        const range = rangeForOffsets(index, Math.min(place.offset, index.text.length), Math.min(place.offset, index.text.length));
+        if (range && sections[target] && sections[target].contains(range.startContainer)) {
+          const selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+      }
+      setTimeout(() => { restoring = false; }, 300);
+      if (target > 0 || (Number(place.scroll) || 0) > 200) {
+        showToast("Picked up where you left off" + (sections[target] ? " — " + sectionTitle(sections[target], target) : "") + ".");
+      }
+    });
+  });
+})();

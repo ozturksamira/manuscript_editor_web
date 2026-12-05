@@ -878,13 +878,14 @@
     if (!goal || !goal.target) {
       $("goalText").textContent = "Set goal";
       $("goalFill").style.width = "0%";
-      goalChip.classList.remove("done");
+      goalChip.classList.remove("done", "has-goal");
       return;
     }
     const written = Math.max(0, currentWords() - goal.baseline);
     const ratio = Math.min(1, written / goal.target);
     $("goalText").textContent = written.toLocaleString() + " / " + goal.target.toLocaleString() + " today";
     $("goalFill").style.width = Math.round(ratio * 100) + "%";
+    goalChip.classList.add("has-goal");
     goalChip.classList.toggle("done", ratio >= 1);
     if (ratio >= 1 && !goal.celebrated) {
       goal.celebrated = true;
