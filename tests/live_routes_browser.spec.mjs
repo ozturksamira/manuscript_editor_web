@@ -261,6 +261,28 @@ try {
   const [bibleFile] = await Promise.all([page.waitForEvent("download"), page.locator("#bibleDownload").click()]);
   if (bibleFile.suggestedFilename() !== "harbour-lights-story-bible.md") fail("Bible file name: " + bibleFile.suggestedFilename());
   await page.keyboard.press("Escape");
+  // Resting the pointer on a term with notes shows them.
+  await page.evaluate(() => setActiveSection(1, true));
+  const ferryBox = await page.evaluate(() => {
+    const walker = document.createTreeWalker(document.querySelector(".mm-section-active"), NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const at = node.nodeValue.indexOf("ferry");
+      if (at < 0) continue;
+      const range = document.createRange();
+      range.setStart(node, at + 1);
+      range.setEnd(node, at + 4);
+      const rect = range.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }
+    return null;
+  });
+  if (!ferryBox) fail("Could not find “ferry” to hover");
+  await page.mouse.move(ferryBox.x, ferryBox.y);
+  await page.locator("#nameNote:not([hidden])").waitFor({ timeout: 4000 }).catch(() => fail("Hovering a bible term should show its notes"));
+  if (!(await page.locator("#nameNote").innerText()).includes("Runs twice a day.")) fail("Name note text wrong: " + await page.locator("#nameNote").innerText());
+  await page.mouse.move(5, 5);
+  await page.locator("#nameNote").waitFor({ state: "hidden", timeout: 3000 }).catch(() => fail("Name note should hide when the pointer leaves"));
 
   // Story structure: beats placed on the manuscript, with notes per beat.
   await page.evaluate(() => window.mmTools.setManuscriptHtml("<h1>Chapter One</h1><p>" + "Alpha word here. ".repeat(25) + "</p><h1>Chapter Two</h1><p>" + "Beta word there. ".repeat(25) + "</p><h1>Chapter Three</h1><p>" + "Gamma word again. ".repeat(100) + "</p>"));

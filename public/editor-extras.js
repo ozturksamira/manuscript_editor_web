@@ -2672,3 +2672,81 @@ window.mmTidyHeadings = tidyHeadings;
   }
   window.mmPitch = { open };
 })();
+
+// ------------------------------------------------------------------ name notes
+// Rest the pointer on a character's name or a story-bible term in the
+// manuscript to see your notes on it, without leaving the page.
+(function nameNotes() {
+  const T = window.mmTools;
+  const editor = document.getElementById("richEditor");
+  if (!T || !editor || !window.mmProjectData) return;
+  const card = T.el("div", { class: "name-note", id: "nameNote", role: "tooltip", hidden: true });
+  document.body.append(card);
+  let timer = 0;
+  let shownFor = "";
+
+  // Every name or term the writer has notes on, keyed in lower case.
+  function lookup() {
+    const map = new Map();
+    const cast = window.mmProjectData.get("cast");
+    for (const [name, note] of Object.entries((cast && cast.notes) || {})) {
+      if (String(note).trim()) map.set(name.toLowerCase(), { name, kind: "Character", note });
+    }
+    for (const item of window.mmProjectData.get("bible", []) || []) {
+      if (!item || !item.name || !String(item.notes || "").trim()) continue;
+      const entry = { name: item.name, kind: (item.kind || "other").replace(/^./, (c) => c.toUpperCase()), note: item.notes, aliases: item.aliases };
+      for (const label of [item.name, ...String(item.aliases || "").split(/[,;]/)]) if (label.trim()) map.set(label.trim().toLowerCase(), entry);
+    }
+    return map;
+  }
+  function wordAt(x, y) {
+    let node, offset;
+    if (document.caretPositionFromPoint) { const pos = document.caretPositionFromPoint(x, y); if (!pos) return null; node = pos.offsetNode; offset = pos.offset; }
+    else if (document.caretRangeFromPoint) { const range = document.caretRangeFromPoint(x, y); if (!range) return null; node = range.startContainer; offset = range.startOffset; }
+    if (!node || node.nodeType !== Node.TEXT_NODE || !editor.contains(node)) return null;
+    const text = node.nodeValue;
+    let start = offset, end = offset;
+    while (start > 0 && /[A-Za-z0-9'’-]/.test(text[start - 1])) start -= 1;
+    while (end < text.length && /[A-Za-z0-9'’-]/.test(text[end])) end += 1;
+    if (end <= start) return null;
+    // Also try the two-word phrase around it, for names like "Salt Marsh".
+    const before = text.slice(0, start).match(/([A-Za-z0-9'’-]+)\s+$/);
+    const after = text.slice(end).match(/^\s+([A-Za-z0-9'’-]+)/);
+    const word = text.slice(start, end).replace(/['’]s$/, "");
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, end);
+    return { word, pairs: [before ? before[1] + " " + word : "", after ? word + " " + after[1] : ""].filter(Boolean), rect: range.getBoundingClientRect() };
+  }
+  function hide() { card.hidden = true; shownFor = ""; }
+  function show(entry, rect) {
+    card.replaceChildren(
+      T.el("div", { class: "name-note-head" }, [T.el("strong", { text: entry.name }), T.el("span", { text: entry.kind })]),
+      T.el("p", { text: String(entry.note).length > 360 ? String(entry.note).slice(0, 357) + "…" : String(entry.note) }),
+    );
+    card.hidden = false;
+    const width = Math.min(300, innerWidth - 16);
+    card.style.width = width + "px";
+    card.style.left = Math.round(Math.max(8, Math.min(innerWidth - width - 8, rect.left)) + scrollX) + "px";
+    const below = rect.bottom + 8;
+    card.style.top = Math.round((below + card.offsetHeight < innerHeight ? below : rect.top - card.offsetHeight - 8) + scrollY) + "px";
+  }
+  editor.addEventListener("mousemove", (event) => {
+    clearTimeout(timer);
+    const { clientX, clientY } = event;
+    timer = setTimeout(() => {
+      const found = wordAt(clientX, clientY);
+      if (!found) { hide(); return; }
+      const map = lookup();
+      const entry = [...found.pairs, found.word].map((value) => map.get(value.toLowerCase())).find(Boolean);
+      if (!entry) { hide(); return; }
+      if (shownFor === entry.name && !card.hidden) return;
+      shownFor = entry.name;
+      show(entry, found.rect);
+    }, 450);
+  });
+  editor.addEventListener("mouseleave", () => { clearTimeout(timer); hide(); });
+  editor.addEventListener("keydown", hide);
+  addEventListener("scroll", hide, { passive: true });
+  window.mmNameNotes = { lookup };
+})();
