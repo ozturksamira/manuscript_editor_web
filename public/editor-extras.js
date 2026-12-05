@@ -1454,7 +1454,15 @@
       card.classList.toggle("pov-dimmed", Boolean(corkPov) && (!pov || pov.value.trim() !== corkPov));
     });
   }
-  cork.body.append(el("div", { class: "cork-bar" }, [corkSummary, corkPovFilter, copyOutline]), corkGrid);
+  // Manuscript order (the book as written) or story order (by each card's
+  // "When", so flashbacks and parallel threads show where they really fall).
+  let corkOrder = "book";
+  const corkOrderSwitch = el("div", { class: "cork-order", id: "corkOrder", role: "group", "aria-label": "Card order" }, [["book", "Book order"], ["story", "Story order"]].map(([key, label]) => {
+    const button = el("button", { type: "button", class: "cork-order-option", "data-order": key, "aria-pressed": String(key === corkOrder), text: label });
+    button.addEventListener("click", () => { corkOrder = key; corkOrderSwitch.querySelectorAll("button").forEach((item) => item.setAttribute("aria-pressed", String(item.dataset.order === key))); renderCork(); });
+    return button;
+  }));
+  cork.body.append(el("div", { class: "cork-bar" }, [corkSummary, corkOrderSwitch, corkPovFilter, copyOutline]), corkGrid);
   function outlineText() {
     const statuses = projectData.get("statuses");
     const synopses = projectData.get("synopses");
@@ -1582,8 +1590,21 @@
         el("div", { class: "cork-foot" }, [el("span", { class: "cork-words", text: words.toLocaleString() + (words === 1 ? " word" : " words") }), statusButton, open]),
       ]);
       paintPov();
+      card.dataset.when = (meta.when || "").trim();
       corkGrid.appendChild(card);
     });
+    if (corkOrder === "story") {
+      // Natural order on the "When" text (Day 2 before Day 10); cards with no
+      // "When" keep their book order at the end. Reordering is off here.
+      const cards = Array.from(corkGrid.children);
+      cards.sort((a, b) => {
+        const aw = a.dataset.when, bw = b.dataset.when;
+        if (!aw !== !bw) return aw ? -1 : 1;
+        return (aw && bw ? aw.localeCompare(bw, undefined, { numeric: true, sensitivity: "base" }) : 0) || Number(a.dataset.chapterIndex) - Number(b.dataset.chapterIndex);
+      });
+      cards.forEach((card) => { card.draggable = false; card.classList.remove("movable"); corkGrid.appendChild(card); });
+    }
+    corkGrid.classList.toggle("story-order", corkOrder === "story");
     renderPovFilter();
     applyPovFilter();
     const total = list.length;

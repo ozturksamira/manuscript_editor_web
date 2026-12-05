@@ -198,6 +198,14 @@ try {
   if (!(await page.locator('.cork-card[data-chapter-index="0"]').getAttribute("class")).includes("pov-dimmed")) fail("POV filter should dim other chapters");
   if ((await page.locator('.cork-card[data-chapter-index="1"]').getAttribute("class")).includes("pov-dimmed")) fail("POV filter should keep Mara's chapter");
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/14b-cork-pov.png" });
+  await page.locator("#corkPovFilter .cork-pov-chip", { hasText: "Mara" }).click();
+  // Story order: cards sorted by their "When" rather than by the book.
+  await page.locator('.cork-card[data-chapter-index="0"] .cork-when').fill("Day 5");
+  await page.locator('#corkOrder [data-order="story"]').click();
+  if (await page.locator("#corkGrid .cork-card").first().getAttribute("data-chapter-index") !== "1") fail("Story order should put Day 3 before Day 5");
+  if (await page.locator("#corkGrid .cork-card.movable").count() !== 0) fail("Cards should not be draggable in story order");
+  await page.locator('#corkOrder [data-order="book"]').click();
+  if (await page.locator("#corkGrid .cork-card").first().getAttribute("data-chapter-index") !== "0") fail("Book order should come back");
   await page.keyboard.press("Escape");
   await page.evaluate(() => window.mmTools.showInsights());
   await page.locator("#povBalance .rhythm-label", { hasText: "Mara" }).waitFor({ timeout: 5000 }).catch(() => fail("POV balance missing from Insights"));
