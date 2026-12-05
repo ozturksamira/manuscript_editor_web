@@ -120,7 +120,7 @@ listed = client.get("/api/projects").get_json()["projects"]
 assert all(isinstance(item.get("word_count"), int) for item in listed), listed
 assert any(item["word_count"] >= 3 for item in listed), listed
 
-assert client.get(f"/api/projects/{project_id}/notes").get_json()["notes"] == {"comments": [], "notebook": "", "statuses": {}, "synopses": {}, "cast": {"notes": {}, "hidden": [], "added": []}, "cuts": [], "chapters": {}, "bible": [], "structure": {"template": "", "basis": "current", "notes": {}}, "pitch": {"logline": "", "query": "", "synopsis": "", "comps": "", "bio": ""}}
+assert client.get(f"/api/projects/{project_id}/notes").get_json()["notes"] == {"comments": [], "notebook": "", "statuses": {}, "synopses": {}, "cast": {"notes": {}, "hidden": [], "added": []}, "cuts": [], "chapters": {}, "bible": [], "activity": {}, "structure": {"template": "", "basis": "current", "notes": {}}, "pitch": {"logline": "", "query": "", "synopsis": "", "comps": "", "bio": ""}}
 saved = client.put(f"/api/projects/{project_id}/notes", json={"notes": {"notebook": "Mara is left-handed.", "comments": [{"id": "c1", "quote": "lantern", "text": "Brass or iron?", "evil": 1}, {"id": "", "quote": "x"}]}})
 assert saved.status_code == 200, saved.get_data(as_text=True)
 notes = client.get(f"/api/projects/{project_id}/notes").get_json()["notes"]
@@ -142,6 +142,8 @@ client.put(f"/api/projects/{project_id}/notes", json={"notes": {"bible": [{"id":
 assert client.get(f"/api/projects/{project_id}/notes").get_json()["notes"]["bible"] == [{"id": "b1", "name": "Saltmarsh", "kind": "place", "aliases": "the Marsh", "notes": "Fog."}, {"id": "b2", "name": "Oath", "kind": "other", "aliases": "", "notes": ""}]
 client.put(f"/api/projects/{project_id}/notes", json={"notes": {"structure": {"template": "hero", "basis": "target", "notes": {"midpoint": "She sees the drowned.", "Bad Key": "x", "empty": ""}}}})
 assert client.get(f"/api/projects/{project_id}/notes").get_json()["notes"]["structure"] == {"template": "hero", "basis": "target", "notes": {"midpoint": "She sees the drowned."}}
+client.put(f"/api/projects/{project_id}/notes", json={"notes": {"activity": {"2026-12-01": {"start": 100, "last": 350.6, "first": 1, "at": 2, "extra": 1}, "bad-key": {"start": 1}, "2026-12-02": "x", "2026-12-03": {"start": -5, "last": "9"}}}})
+assert client.get(f"/api/projects/{project_id}/notes").get_json()["notes"]["activity"] == {"2026-12-03": {"start": 0, "last": 9, "first": 0, "at": 0}, "2026-12-01": {"start": 100, "last": 351, "first": 1, "at": 2}}
 client.put(f"/api/projects/{project_id}/notes", json={"notes": {"structure": {"template": "nonsense"}}})
 assert client.get(f"/api/projects/{project_id}/notes").get_json()["notes"]["structure"] == {"template": "", "basis": "current", "notes": {}}
 assert sorted(pitch_back) == ["bio", "comps", "logline", "query", "synopsis"] and pitch_back["logline"] == "A keeper finds a lantern." and len(pitch_back["query"]) == 8000

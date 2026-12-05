@@ -306,6 +306,19 @@ def clean_notes(source):
     cast = source.get("cast") if isinstance(source.get("cast"), dict) else {}
     pitch = source.get("pitch") if isinstance(source.get("pitch"), dict) else {}
     structure = source.get("structure") if isinstance(source.get("structure"), dict) else {}
+    def whole(value, maximum):
+        try:
+            return max(0, min(maximum, round(float(value))))
+        except (TypeError, ValueError):
+            return 0
+    raw_activity = source.get("activity") if isinstance(source.get("activity"), dict) else {}
+    activity = {
+        key: {"start": whole(item.get("start"), 10**8), "last": whole(item.get("last"), 10**8), "first": whole(item.get("first"), 10**13), "at": whole(item.get("at"), 10**13)}
+        for key, item in sorted(
+            ((k, v) for k, v in raw_activity.items() if isinstance(k, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", k) and isinstance(v, dict)),
+            reverse=True,
+        )[:400]
+    }
     bible = []
     for item in (source.get("bible") if isinstance(source.get("bible"), list) else [])[:300]:
         item = item if isinstance(item, dict) else {}
@@ -348,6 +361,7 @@ def clean_notes(source):
         "cuts": cuts,
         "chapters": chapters,
         "bible": bible,
+        "activity": activity,
         "structure": {
             "template": structure.get("template") if structure.get("template") in STRUCTURE_TEMPLATES else "",
             "basis": "target" if structure.get("basis") == "target" else "current",

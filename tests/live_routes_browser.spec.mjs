@@ -296,6 +296,18 @@ try {
   await page.context().setOffline(false);
   await page.locator("#saveStatus", { hasText: "Saved" }).waitFor({ timeout: 8000 }).catch(async () => fail("Should save when back online: " + await page.locator("#saveStatus").innerText()));
   if (!(await page.evaluate(async () => (await (await fetch("/api/projects/" + activeProjectId)).json()).project.content || "")).includes("Written on a train.")) fail("Offline text did not reach the server");
+  // The writing log syncs with the account and merges across devices.
+  const merged = await page.evaluate(() => window.mmActivity.merge(
+    { "2026-01-02": { start: 10, last: 50, first: 100, at: 500 } },
+    { "2026-01-02": { start: 5, last: 40, first: 50, at: 900 }, "2026-01-01": { start: 0, last: 5, first: 1, at: 2 } }));
+  if (JSON.stringify(merged) !== JSON.stringify({ "2026-01-01": { start: 0, last: 5, first: 1, at: 2 }, "2026-01-02": { start: 5, last: 40, first: 50, at: 900 } })) fail("Writing log merge wrong: " + JSON.stringify(merged));
+  await page.evaluate(() => window.mmActivity.sync(true));
+  await page.waitForFunction(async () => {
+    const activity = (await (await fetch("/api/projects/" + activeProjectId + "/notes")).json()).notes.activity;
+    const d = new Date();
+    const key = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    return activity[key] && activity[key].last > 0 && activity[key].at > 0;
+  }, null, { timeout: 6000, polling: 300 }).catch(() => fail("Writing log was not synced to the account"));
 
   // Insights: repeated phrases across the manuscript, each one findable.
   await page.evaluate(() => window.mmTools.setManuscriptHtml("<h1>Chapter One</h1><p>She took a deep breath. He took a deep breath and waited.</p><h1>Chapter Two</h1><p>They took a deep breath. The sea was calm.</p>"));

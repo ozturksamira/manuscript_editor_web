@@ -352,6 +352,7 @@ async function ensureReaderCommentsTable(env) {
   await run(env, "CREATE INDEX IF NOT EXISTS idx_reader_comments_project ON reader_comments(project_id, created_at)");
   readerCommentsReady = true;
 }
+const whole = (value, max) => Math.max(0, Math.min(max, Math.round(Number(value) || 0)));
 const STRUCTURE_TEMPLATES = new Set(["three-act", "fifteen-beat", "hero", "seven-point"]);
 const BIBLE_KINDS = new Set(["place", "object", "term", "group", "event", "other"]);
 let readerReactionsReady = false;
@@ -431,6 +432,12 @@ function cleanNotes(input) {
       .map(([key, item]) => [text(key, 200), { pov: text(item && item.pov, 60), when: text(item && item.when, 80) }])
       .filter(([key, item]) => key && (item.pov || item.when))),
     // Pitch kit: the pieces an agent submission asks for.
+    // Writing log: words at the start and end of each day, with when the day
+    // was first and last recorded, so devices can be merged.
+    activity: Object.fromEntries(Object.entries(source.activity && typeof source.activity === "object" && !Array.isArray(source.activity) ? source.activity : {})
+      .filter(([key, item]) => /^\d{4}-\d{2}-\d{2}$/.test(key) && item && typeof item === "object")
+      .sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 400)
+      .map(([key, item]) => [key, { start: whole(item.start, 1e8), last: whole(item.last, 1e8), first: whole(item.first, 1e13), at: whole(item.at, 1e13) }])),
     // Story structure: the chosen beat sheet, what it is measured against,
     // and the writer's note for each beat.
     structure: {

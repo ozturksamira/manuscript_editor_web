@@ -165,7 +165,7 @@ const listedOriginal = listedProjects.find((item) => item.id === project.id);
 assert.ok(listedOriginal.word_count >= 8 && listedOriginal.word_count <= 12, "approximate word count: " + listedOriginal.word_count);
 
 // Comments and notebook round-trip, with unknown fields dropped and sizes capped.
-assert.deepEqual((await (await call(`/api/projects/${project.id}/notes`)).json()).notes, { comments: [], notebook: "", statuses: {}, synopses: {}, cast: { notes: {}, hidden: [], added: [] }, cuts: [], chapters: {}, bible: [], structure: { template: "", basis: "current", notes: {} }, pitch: { logline: "", query: "", synopsis: "", comps: "", bio: "" } });
+assert.deepEqual((await (await call(`/api/projects/${project.id}/notes`)).json()).notes, { comments: [], notebook: "", statuses: {}, synopses: {}, cast: { notes: {}, hidden: [], added: [] }, cuts: [], chapters: {}, bible: [], activity: {}, structure: { template: "", basis: "current", notes: {} }, pitch: { logline: "", query: "", synopsis: "", comps: "", bio: "" } });
 const notesSaved = await call(`/api/projects/${project.id}/notes`, { method: "PUT", body: { notes: { notebook: "Mara is left-handed.", comments: [{ id: "c1", quote: "lantern", prefix: "The ", suffix: " swung", text: "Brass or iron?", evil: "<script>" }, { id: "", quote: "dropped" }] } } });
 assert.equal(notesSaved.status, 200);
 const notesBack = (await (await call(`/api/projects/${project.id}/notes`)).json()).notes;
@@ -191,6 +191,8 @@ await call(`/api/projects/${project.id}/notes`, { method: "PUT", body: { notes: 
 assert.deepEqual((await (await call(`/api/projects/${project.id}/notes`)).json()).notes.bible, [{ id: "b1", name: "Saltmarsh", kind: "place", aliases: "the Marsh", notes: "Fog." }, { id: "b2", name: "Oath", kind: "other", aliases: "", notes: "" }]);
 await call(`/api/projects/${project.id}/notes`, { method: "PUT", body: { notes: { structure: { template: "hero", basis: "target", notes: { midpoint: "She sees the drowned.", "Bad Key": "x", empty: "" } } } } });
 assert.deepEqual((await (await call(`/api/projects/${project.id}/notes`)).json()).notes.structure, { template: "hero", basis: "target", notes: { midpoint: "She sees the drowned." } });
+await call(`/api/projects/${project.id}/notes`, { method: "PUT", body: { notes: { activity: { "2026-12-01": { start: 100, last: 350.6, first: 1, at: 2, extra: 1 }, "bad-key": { start: 1 }, "2026-12-02": "x", "2026-12-03": { start: -5, last: "9" } } } } });
+assert.deepEqual((await (await call(`/api/projects/${project.id}/notes`)).json()).notes.activity, { "2026-12-03": { start: 0, last: 9, first: 0, at: 0 }, "2026-12-01": { start: 100, last: 351, first: 1, at: 2 } });
 await call(`/api/projects/${project.id}/notes`, { method: "PUT", body: { notes: { structure: { template: "nonsense" } } } });
 assert.deepEqual((await (await call(`/api/projects/${project.id}/notes`)).json()).notes.structure, { template: "", basis: "current", notes: {} });
 assert.equal((await call(`/api/projects/99999/notes`)).status, 404);

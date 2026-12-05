@@ -569,14 +569,52 @@
     const log = store.get(activityKey(), {});
     const today = dayKey();
     const words = T.currentWords();
+    const now = Date.now();
     if (!log[today]) {
       const previous = Object.keys(log).sort().pop();
-      log[today] = { start: previous ? log[previous].last : words, last: words };
-    } else log[today].last = words;
+      log[today] = { start: previous ? log[previous].last : words, last: words, first: now, at: now };
+    } else { log[today].last = words; log[today].at = now; }
     const keys = Object.keys(log).sort();
     while (keys.length > 400) delete log[keys.shift()];
     store.set(activityKey(), log);
+    syncActivity(false);
   }
+  // The log also travels with the project's notes, so a streak kept on the
+  // laptop carries on on the tablet. Each day merges by time: the earliest
+  // record gives the day's starting count, the latest gives where it ended.
+  function mergeActivity(a, b) {
+    const out = {};
+    for (const key of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
+      const x = a && a[key], y = b && b[key];
+      if (!x || !y) { out[key] = { ...(x || y) }; continue; }
+      const xFirst = x.first || Infinity, yFirst = y.first || Infinity;
+      out[key] = {
+        start: xFirst <= yFirst ? x.start : y.start,
+        last: (x.at || 0) >= (y.at || 0) ? x.last : y.last,
+        first: Math.min(x.first || 0, y.first || 0) || x.first || y.first || 0,
+        at: Math.max(x.at || 0, y.at || 0),
+      };
+    }
+    return Object.fromEntries(Object.keys(out).sort().slice(-400).map((key) => [key, out[key]]));
+  }
+  let activitySyncedAt = 0;
+  function syncActivity(force) {
+    if (!activeProjectId || !window.mmProjectData) return;
+    if (!force && Date.now() - activitySyncedAt < 120000) return;
+    const local = store.get(activityKey(), {});
+    const remote = window.mmProjectData.get("activity");
+    const merged = mergeActivity(local, remote);
+    if (JSON.stringify(merged) === JSON.stringify(remote)) return;
+    activitySyncedAt = Date.now();
+    window.mmProjectData.set("activity", merged);
+  }
+  document.addEventListener("mm:project-data", () => {
+    const merged = mergeActivity(store.get(activityKey(), {}), window.mmProjectData.get("activity"));
+    store.set(activityKey(), merged);
+    activitySyncedAt = 0;
+    syncActivity(true);
+  });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") syncActivity(true); });
   document.addEventListener("mm:project-loaded", () => setTimeout(recordActivity, 0));
   document.addEventListener("mm:saved", recordActivity);
   function activitySummary() {
@@ -615,7 +653,7 @@
     link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 2000);
   }
-  window.mmActivity = { csv: activityCsv, download: downloadActivity };
+  window.mmActivity = { csv: activityCsv, download: downloadActivity, merge: mergeActivity, sync: syncActivity };
 
   // Character tracker: how often each detected name appears in each chapter.
   function characterRows() {
@@ -944,6 +982,7 @@
       if (notes.chapters) payload.chapters = notes.chapters;
       if (notes.bible) payload.bible = notes.bible;
       if (notes.structure) payload.structure = notes.structure;
+      if (notes.activity) payload.activity = notes.activity;
       try {
         const response = await fetch(notesUrl(projectId), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: payload }) });
         if (!response.ok) throw new Error("save failed");
