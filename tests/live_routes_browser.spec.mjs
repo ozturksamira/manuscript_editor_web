@@ -232,6 +232,12 @@ try {
   if ((await page.locator(".cast-name").allInnerTexts()).join("|") !== "Mara|Jonas") fail("Characters found: " + (await page.locator(".cast-name").allInnerTexts()).join("|"));
   if (await page.locator('.cast-card[data-name="Jonas"] .cast-cell.on').count() !== 1) fail("Jonas should be marked in one chapter");
   if (!(await page.locator('.cast-card[data-name="Mara"] .cast-meta').innerText()).startsWith("4 mentions · first in “Chapter One”")) fail("Mara meta wrong");
+  // Lines of dialogue are attributed to the character named beside them.
+  await page.evaluate(() => window.mmTools.setManuscriptHtml("<h1>Chapter One</h1><p>Then Mara left. He saw Mara at the dock, and Mara waved.</p><p>Mara set the cup down. “Not tonight.”</p><h1>Chapter Two</h1><p>The ferry was late, and Jonas waited. Later Jonas and Mara spoke. Then Jonas left.</p><p>“Why not?” Jonas asked.</p>"));
+  await page.evaluate(() => window.mmCast.render());
+  await page.locator('.cast-card[data-name="Mara"] .cast-lines-toggle', { hasText: "Their lines (1)" }).click();
+  if (await page.locator('.cast-card[data-name="Mara"] .cast-line').innerText() !== "“Not tonight.”") fail("Mara's line wrong");
+  if (!(await page.locator('.cast-card[data-name="Mara"] .cast-meta').innerText()).includes("· 1 line ·")) fail("Meta should count lines");
   await page.locator('.cast-card[data-name="Mara"] .cast-note').fill("Harbourmaster's daughter, 34.");
   await page.locator("#castAddInput").fill("The Ferryman");
   await page.keyboard.press("Enter");

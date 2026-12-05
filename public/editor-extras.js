@@ -1879,6 +1879,7 @@ window.mmTidyHeadings = tidyHeadings;
       if (current.notes[name] && !found.some((item) => item.name === name)) found.push({ ...cast.countName(index.text, chapters, name), added: true });
     }
     const visible = found.filter((item) => !current.hidden.includes(item.name));
+    const lines = cast.dialogueBy ? cast.dialogueBy(index.text, visible.map((item) => item.name)) : {};
     list.replaceChildren();
     summary.textContent = visible.length
       ? visible.length + (visible.length === 1 ? " character" : " characters") + (chapters.length ? " across " + chapters.length + (chapters.length === 1 ? " chapter." : " chapters.") : ".")
@@ -1898,11 +1899,24 @@ window.mmTidyHeadings = tidyHeadings;
           onclick: () => { closeModal(modal.backdrop); setMobilePane("writing"); setActiveSection(chapter.section, true); } }));
       });
       const firstChapter = item.first ? chapters.find((chapter) => item.first.start >= chapter.start && item.first.start < chapter.end) : null;
+      const spoken = lines[item.name] || [];
       const meta = item.count
-        ? item.count.toLocaleString() + (item.count === 1 ? " mention" : " mentions") + (firstChapter ? " · first in “" + firstChapter.title + "”" : "")
+        ? item.count.toLocaleString() + (item.count === 1 ? " mention" : " mentions") + (spoken.length ? " · " + spoken.length + (spoken.length === 1 ? " line" : " lines") : "") + (firstChapter ? " · first in “" + firstChapter.title + "”" : "")
         : "Not in the text yet";
+      // Everything this character says, to check their voice stays theirs.
+      const linesBox = el("ol", { class: "cast-lines", hidden: true });
+      spoken.slice(0, 200).forEach((quote) => linesBox.append(el("li", {}, [el("button", { type: "button", class: "cast-line", text: "“" + (quote.text.length > 220 ? quote.text.slice(0, 217) + "…" : quote.text) + "”", title: "Show in the manuscript",
+        onclick: () => { closeModal(modal.backdrop); setMobilePane("writing"); jumpToOffsets(quote.start, quote.end); } })])));
       const actions = [];
       if (item.first) actions.push(el("button", { type: "button", class: "cast-button", text: "First mention", onclick: () => { closeModal(modal.backdrop); setMobilePane("writing"); jumpToOffsets(item.first.start, item.first.end); } }));
+      if (spoken.length) {
+        const toggle = el("button", { type: "button", class: "cast-button cast-lines-toggle", "aria-expanded": "false", text: "Their lines (" + spoken.length + ")" });
+        toggle.addEventListener("click", () => {
+          linesBox.hidden = !linesBox.hidden;
+          toggle.setAttribute("aria-expanded", String(!linesBox.hidden));
+        });
+        actions.push(toggle);
+      }
       if (item.count) actions.push(el("button", { type: "button", class: "cast-button", text: "Find all", onclick: () => { closeModal(modal.backdrop); setMobilePane("writing"); T.openFindBar(item.name, { wholeWord: true, matchCase: true }); } }));
       actions.push(el("button", { type: "button", class: "cast-button", text: item.added ? "Remove" : "Hide", title: item.added ? "Remove this name from the list" : "Not a character? Hide it",
         onclick: () => {
@@ -1917,6 +1931,7 @@ window.mmTidyHeadings = tidyHeadings;
         chapters.length ? strip : null,
         note,
         el("div", { class: "cast-actions" }, actions),
+        linesBox,
       ]));
     }
     footer.replaceChildren();

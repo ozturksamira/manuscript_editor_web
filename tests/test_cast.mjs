@@ -29,3 +29,18 @@ assert.equal(added.count, 2);
 assert.deepEqual(added.chapters, [1]);
 assert.equal(countName(text, chapters, "Ann").count, 0, "whole words only");
 console.log("countName tests passed.");
+import { dialogueBy } from "../public/cast.js";
+{
+  const text = [
+    "Mara set the cup down. “No.”",
+    "“Why not?” Jonas asked.",
+    "Mara looked at Jonas. “Because,” said Mara, “it's late.”",
+    "“Who knows,” someone said.",
+    "Jonas laughed and Mara frowned. \"Fine.\"",
+  ].join("\n");
+  const lines = dialogueBy(text, ["Mara", "Jonas"]);
+  assert.deepEqual(lines.Mara.map((q) => q.text), ["No.", "Because,", "it's late."]);
+  assert.deepEqual(lines.Jonas.map((q) => q.text), ["Why not?", "Fine."]);
+  assert.equal(text.slice(lines.Jonas[0].start, lines.Jonas[0].end), "“Why not?”");
+  console.log("Dialogue attribution tests passed.");
+}

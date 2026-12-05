@@ -79,3 +79,39 @@ export function countName(text, chapters = [], name = "") {
   const inChapters = [...new Set(hits.map((hit) => chapters.findIndex((c) => hit.start >= c.start && hit.start < c.end)).filter((i) => i >= 0))].sort((a, b) => a - b);
   return { name: clean, count: hits.length, chapters: inChapters, first: hits[0] || null, added: true };
 }
+
+// Lines of dialogue attributed to each name. A paragraph's quotes go to the
+// one cast member named in its narration ("Mara set the cup down. “No.”"),
+// or, when several are named, to the one next to a speech verb ("…,” said
+// Mara). Quotes whose speaker can't be told are left out.
+const SPEECH_VERBS = "said|says|asked|asks|replied|replies|whispered|whispers|shouted|shouts|called|calls|muttered|mutters|answered|answers|added|adds|cried|cries|murmured|murmurs|snapped|snaps|told|tells|yelled|yells|breathed|laughed|sighed|began|continued|insisted|admitted|agreed|warned";
+const QUOTE_RE = /“([^”]{1,2000})”|"([^"\n]{1,2000})"/g;
+
+export function dialogueBy(text, names = []) {
+  const source = String(text || "");
+  const result = Object.fromEntries(names.map((name) => [name, []]));
+  if (!names.length) return result;
+  const escaped = names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const nameRe = new RegExp("(?<![A-Za-z])(" + escaped.join("|") + ")(?![A-Za-z])", "g");
+  const tagRe = new RegExp("(?<![A-Za-z])(" + escaped.join("|") + ")\\s+(?:" + SPEECH_VERBS + ")\\b|\\b(?:" + SPEECH_VERBS + ")\\s+(" + escaped.join("|") + ")(?![A-Za-z])");
+  let offset = 0;
+  for (const paragraph of source.split("\n")) {
+    const quotes = [];
+    let match;
+    QUOTE_RE.lastIndex = 0;
+    while ((match = QUOTE_RE.exec(paragraph))) quotes.push({ text: (match[1] || match[2]).trim(), start: offset + match.index, end: offset + match.index + match[0].length });
+    if (quotes.length) {
+      const narration = paragraph.replace(QUOTE_RE, " ¶ ");
+      const named = [...new Set((narration.match(nameRe) || []))];
+      let speaker = null;
+      if (named.length === 1) speaker = named[0];
+      else if (named.length > 1) {
+        const tag = narration.match(tagRe);
+        if (tag) speaker = tag[1] || tag[2];
+      }
+      if (speaker) for (const quote of quotes) if (quote.text) result[speaker].push(quote);
+    }
+    offset += paragraph.length + 1;
+  }
+  return result;
+}
