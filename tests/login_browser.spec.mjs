@@ -28,13 +28,13 @@ try {
   await page.locator("#passwordReveal").click();
   if ((await page.locator("#passwordInput").getAttribute("type")) !== "password") fail("Hide should mask the password again");
 
-  await page.locator("#passwordInput").focus();
-  await page.keyboard.press("CapsLock");
-  await page.keyboard.press("a");
-  const capsShown = await page.locator("#capsNote").isVisible();
-  await page.keyboard.press("CapsLock");
-  await page.keyboard.press("Backspace");
-  if (capsShown && await page.locator("#capsNote").isVisible()) fail("Caps Lock hint should hide when Caps Lock is off");
+  // Simulate Caps Lock with key events: the real key is unreliable on CI machines.
+  const capsKey = (on) => page.locator("#passwordInput").evaluate((field, state) => field.dispatchEvent(new KeyboardEvent("keyup", { key: "a", modifierCapsLock: state, bubbles: true })), on);
+  await capsKey(true);
+  if (!(await page.locator("#capsNote").isVisible())) fail("Caps Lock hint should show when Caps Lock is on");
+  await capsKey(false);
+  if (await page.locator("#capsNote").isVisible()) fail("Caps Lock hint should hide when Caps Lock is off");
+  if ((await page.locator("#passwordInput").inputValue()) !== "secret-words") fail("Password should be unchanged");
 
   await page.locator("#authToggle").focus();
   await page.keyboard.press("Enter");
