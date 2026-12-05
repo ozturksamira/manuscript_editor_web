@@ -137,6 +137,11 @@ try {
   await page.locator("#targetInput").blur();
   await page.waitForFunction(() => document.getElementById("targetLine") && /of 1,000 words \(\d+%\)/.test(document.getElementById("targetLine").textContent));
   if (await page.evaluate(() => localStorage.getItem("mm.target.1")) !== "1000") fail("Manuscript target should be saved");
+  // A deadline turns the target into words per day.
+  const inTen = await page.evaluate(() => { const d = new Date(Date.now() + 9 * 86400000); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); });
+  await page.locator("#deadlineInput").fill(inTen);
+  await page.locator("#deadlinePlan").waitFor({ timeout: 3000 }).catch(() => fail("Deadline plan missing"));
+  if (!/words a day for (9|10) days/.test(await page.locator("#deadlinePlan").innerText())) fail("Deadline plan wrong: " + await page.locator("#deadlinePlan").innerText());
   for (let i = 0; i < 25; i += 1) await page.keyboard.press("Tab");
   if (!await page.evaluate(() => document.getElementById("insightsBackdrop").contains(document.activeElement))) fail("Tab should stay inside the open dialog: " + await page.evaluate(() => { const a = document.activeElement; return a.tagName + "#" + a.id + "." + a.className + " | open: " + Array.from(document.querySelectorAll(".modal-backdrop.open,.palette-backdrop.open")).map((n) => n.id).join(",") + " | parent: " + (a.closest("[id]") || {}).id; }));
   await page.keyboard.press("Shift+Tab");

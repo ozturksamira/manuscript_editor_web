@@ -639,6 +639,7 @@
     // Whole-manuscript target with a projected finish date at the recent pace.
     const targetKey = "mm.target." + String(activeProjectId || "");
     const target = Number(store.get(targetKey, 0)) || 0;
+    const deadlineKey = "mm.deadline." + String(activeProjectId || "");
     const wordsNow = T.currentWords();
     const recent = summary.days.slice(-14);
     const pace = recent.reduce((sum, day) => sum + Math.max(0, day.words), 0) / 14;
@@ -655,18 +656,39 @@
         const when = new Date(Date.now() + days * 86400000);
         forecast = "At your recent pace of " + Math.round(pace).toLocaleString() + " words a day, you'll reach it around " + when.toLocaleDateString(undefined, { dateStyle: "long" }) + ".";
       }
+      // Deadline: the words a day needed to finish in time.
+      const deadline = store.get(deadlineKey, "");
+      let plan = null;
+      if (deadline && left > 0) {
+        const end = new Date(deadline + "T23:59:59");
+        const daysLeft = Math.ceil((end.getTime() - Date.now()) / 86400000);
+        if (Number.isFinite(daysLeft)) {
+          if (daysLeft <= 0) plan = { text: "The deadline has passed — set a new date to replan.", state: "late" };
+          else {
+            const needed = Math.ceil(left / daysLeft);
+            const onTrack = pace >= needed;
+            plan = { text: "To finish by " + end.toLocaleDateString(undefined, { dateStyle: "long" }) + ": " + needed.toLocaleString() + " words a day for " + daysLeft + (daysLeft === 1 ? " day" : " days") + (pace >= 1 ? (onTrack ? " — you're on track." : " — about " + Math.round(needed - pace).toLocaleString() + " more a day than your recent pace.") : "."), state: onTrack ? "ok" : "behind" };
+          }
+        }
+      }
       targetOut.append(
         el("div", { class: "target-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(share) }, [el("span", { style: "width:" + share + "%" })]),
         el("p", { class: "target-line", id: "targetLine", text: wordsNow.toLocaleString() + " of " + value.toLocaleString() + " words (" + share + "%) · " + left.toLocaleString() + " to go" }),
         el("p", { class: "tool-note", id: "targetForecast", text: forecast }),
       );
+      if (plan) targetOut.append(el("p", { class: "deadline-plan " + plan.state, id: "deadlinePlan", text: plan.text }));
     };
     targetInput.addEventListener("change", () => {
       const value = Math.max(0, Math.round(Number(targetInput.value) || 0));
       store.set(targetKey, value);
       renderTarget(value);
     });
-    container.append(el("h3", { class: "tool-subhead", text: "Manuscript target" }), el("div", { class: "target-row" }, [targetInput, el("span", { class: "tool-note", text: "words" })]), targetOut);
+    const deadlineInput = el("input", { type: "date", class: "settings-field target-input", id: "deadlineInput", value: store.get(deadlineKey, "") || "", "aria-label": "Deadline" });
+    deadlineInput.addEventListener("change", () => {
+      store.set(deadlineKey, /^\d{4}-\d{2}-\d{2}$/.test(deadlineInput.value) ? deadlineInput.value : "");
+      renderTarget(Math.max(0, Math.round(Number(targetInput.value) || 0)));
+    });
+    container.append(el("h3", { class: "tool-subhead", text: "Manuscript target" }), el("div", { class: "target-row" }, [targetInput, el("span", { class: "tool-note", text: "words by" }), deadlineInput]), targetOut);
     renderTarget(target);
 
     const characters = characterRows();
