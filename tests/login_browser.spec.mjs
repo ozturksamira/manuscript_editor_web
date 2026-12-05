@@ -28,13 +28,13 @@ try {
   await page.locator("#passwordReveal").click();
   if ((await page.locator("#passwordInput").getAttribute("type")) !== "password") fail("Hide should mask the password again");
 
-  await page.locator("#passwordInput").focus();
-  await page.keyboard.press("CapsLock");
-  await page.keyboard.press("a");
-  const capsShown = await page.locator("#capsNote").isVisible();
-  await page.keyboard.press("CapsLock");
-  await page.keyboard.press("Backspace");
-  if (capsShown && await page.locator("#capsNote").isVisible()) fail("Caps Lock hint should hide when Caps Lock is off");
+  // Simulate Caps Lock with key events: the real key is unreliable on CI machines.
+  const capsKey = (on) => page.locator("#passwordInput").evaluate((field, state) => field.dispatchEvent(new KeyboardEvent("keyup", { key: "a", modifierCapsLock: state, bubbles: true })), on);
+  await capsKey(true);
+  if (!(await page.locator("#capsNote").isVisible())) fail("Caps Lock hint should show when Caps Lock is on");
+  await capsKey(false);
+  if (await page.locator("#capsNote").isVisible()) fail("Caps Lock hint should hide when Caps Lock is off");
+  if ((await page.locator("#passwordInput").inputValue()) !== "secret-words") fail("Password should be unchanged");
 
   await page.locator("#authToggle").focus();
   await page.keyboard.press("Enter");
@@ -44,6 +44,13 @@ try {
   await page.locator("#authSubmit").click();
   await page.locator("#message", { hasText: "Wrong email" }).waitFor();
   if (!authBody || authBody.action !== "register" || authBody.password !== "secret-words") fail("Form should submit the register action");
+  // A server that signs in with a cookie only (the Flask app) still gets you in.
+  await page.unroute("**/auth");
+  await page.route("**/auth", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "success" }) }));
+  await page.route("**/projects/", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>Projects</title>" }));
+  await page.locator("#authSubmit").click();
+  await page.waitForURL(/\/projects\/$/);
+  await page.goto(`http://127.0.0.1:${port}/login.html`, { waitUntil: "domcontentloaded" });
   await page.locator("[data-theme-toggle]").click();
   if (!(await page.evaluate(() => document.body.classList.contains("theme-night")))) fail("Theme toggle should switch to night");
   await page.reload({ waitUntil: "domcontentloaded" });

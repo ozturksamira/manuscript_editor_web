@@ -47,6 +47,15 @@ async function call(path, { method = "GET", body, headers = {} } = {}) {
   return response;
 }
 
+// Static scripts are served as files, even when their names start like a page route.
+for (const file of ["/editor-tools.js", "/editor-extras.js", "/theme.js", "/style-check.js"]) {
+  assert.equal(await (await call(file)).text(), "asset:" + file, file + " should be served as a static file");
+}
+assert.equal(await (await call("/editor")).text(), "asset:/editor.html");
+assert.equal(await (await call("/project/my-novel/")).text(), "asset:/editor.html");
+assert.equal(await (await call("/projects")).text(), "asset:/projects.html");
+assert.equal(await (await call("/somewhere")).text(), "asset:/index.html");
+
 // Health and registration.
 assert.equal((await call("/api/health")).status, 200);
 const register = await call("/auth", { method: "POST", body: { action: "register", email: "writer@example.test", password: "a-long-password" } });

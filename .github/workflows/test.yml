@@ -58,6 +58,7 @@ jobs:
           node tests/projects_browser.spec.mjs
           node tests/editor_style_browser.spec.mjs
           node tests/login_browser.spec.mjs
+          node --no-warnings tests/live_routes_browser.spec.mjs
 
       - name: Check Cloudflare Worker and editor tools JavaScript
         run: |

@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Writing Room — Magnolia Margin</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%237b5c4b%27/%3E%3Ctext x=%2732%27 y=%2745%27 font-family=%27Georgia,serif%27 font-size=%2738%27 text-anchor=%27middle%27 fill=%27%23f7f5f2%27%3EM%3C/text%3E%3C/svg%3E">
 <link href="https://fonts.googleapis.com/css2?family=Alice&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -32,8 +33,8 @@ button,input,select{font:inherit}button{cursor:pointer}a{color:inherit}
 .editor-pane-tabs{display:none;grid-template-columns:1fr 1fr;gap:4px;margin:0 0 12px;padding:4px;border:1px solid var(--line);border-radius:14px;background:var(--platinum)}
 .editor-pane-tab{border:0;border-radius:10px;background:transparent;color:var(--umber);padding:9px 10px;font:700 11px system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase}
 .editor-pane-tab.active{background:var(--pearl);color:var(--burgundy);box-shadow:0 2px 8px rgba(23,20,17,.06)}
-.editor-fixed-jumps{position:fixed;right:24px;top:50%;transform:translateY(-50%);z-index:80;display:flex;flex-direction:column;gap:7px}
-.editor-fixed-jump{width:42px;height:42px;border:1px solid var(--line);border-radius:50%;background:rgba(247,245,242,.96);color:var(--burgundy);box-shadow:0 8px 22px rgba(23,20,17,.16);font:700 20px/1 system-ui,sans-serif;backdrop-filter:blur(10px)}
+.editor-fixed-jumps{position:fixed;right:18px;bottom:18px;z-index:80;display:flex;flex-direction:column;gap:7px}
+.editor-fixed-jump{width:38px;height:38px;border:1px solid var(--line);border-radius:50%;background:rgba(247,245,242,.96);color:var(--burgundy);box-shadow:0 8px 22px rgba(23,20,17,.16);font:700 18px/1 system-ui,sans-serif;backdrop-filter:blur(10px)}
 .editor-fixed-jump:hover{background:var(--tuscany)}
 
 .outline-panel,.manuscript-panel{border:1px solid var(--line);background:rgba(239,232,226,.56);box-shadow:var(--shadow)}
@@ -188,7 +189,7 @@ body.theme-night .word-search-context,body.theme-night .issue-suggestion{backgro
 body.theme-night .synonym-chip{background:#2b2522;color:#efe3d6;border-color:#5b4a42}body.theme-night .style-filter{color:#d8c6b6;border-color:#5b4a42}body.theme-night .style-filter.active{background:#c9a27e;color:#1f1a17}
 .snapshot-badge{display:inline-block;margin-left:7px;padding:1px 7px;border-radius:999px;font:700 9px system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;background:rgba(116,82,72,.12);color:var(--umber);vertical-align:middle}.snapshot-badge.synced{background:rgba(79,122,138,.16);color:#3d6573}
 .compare-body{max-height:55vh;overflow:auto;padding:4px 2px;font:15px/1.65 Georgia,serif;color:var(--burgundy)}.compare-para{margin:0 0 12px;padding:8px 12px;border-radius:10px;background:rgba(239,232,226,.5)}.compare-para ins{background:rgba(122,160,96,.28);text-decoration:none;border-radius:3px}.compare-para del{background:rgba(179,86,63,.18);color:#8a3f2e;border-radius:3px}.compare-para.added{border-left:3px solid #7aa060}.compare-para.removed{border-left:3px solid #b3563f}.compare-para.changed{border-left:3px solid #c9a27e}
-body.theme-night .compare-body{color:#efe3d6}body.theme-night .compare-para{background:#2b2522}body.theme-night .snapshot-badge{background:#3a302b;color:#d8c6b6}
+body.theme-night .compare-body{color:#efe3d6}body.theme-night .compare-para{background:#2b2522}body.theme-night .snapshot-row{background:rgba(31,26,23,.75)}body.theme-night .snapshot-badge{background:#3a302b;color:#d8c6b6}
 /* v2 extras: view menu, lenses, read aloud, synonyms bubble, sprints, insights, palette */
 .view-menu{position:absolute;z-index:120;width:300px;background:var(--pearl);border:1px solid var(--tuscany);border-radius:16px;box-shadow:0 18px 50px rgba(23,20,17,.18);padding:8px}
 .view-option{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-radius:10px;cursor:pointer;color:var(--burgundy)}.view-option:hover{background:var(--platinum)}.view-option input{margin-top:3px;accent-color:var(--umber)}
@@ -260,6 +261,7 @@ body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.them
 @media (prefers-reduced-motion:reduce){.cork-card,.cork-card:nth-child(n){transform:none;transition:none}}
 .nudge-card{margin:4px 0 18px;padding:26px 28px;border-left:4px solid var(--tuscany);border-radius:4px 16px 16px 4px;background:var(--pearl);font:1.25rem/1.6 'Playfair Display',Georgia,serif;color:var(--burgundy)}.nudge-actions{display:flex;gap:10px;flex-wrap:wrap}
 .outline-item[data-status]::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;vertical-align:middle;background:#e0b46a}.outline-item[data-status="revising"]::before{background:#6f9bd1}.outline-item[data-status="done"]::before{background:#5fae63}
+@media(max-width:560px){.snapshot-row{flex-wrap:wrap}.snapshot-row>div:first-child{flex:1 1 100%}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/mammoth@1.13.0/mammoth.browser.min.js"></script>
 </head>
@@ -447,6 +449,7 @@ body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.them
 </script>
 <script>
 const editor=document.getElementById('richEditor');
+try{document.execCommand('defaultParagraphSeparator',false,'p')}catch(error){}
 const projectSelect=document.getElementById('projectSelect');
 const titleInput=document.getElementById('titleInput');
 const saveStatus=document.getElementById('saveStatus');
@@ -517,6 +520,7 @@ async function loadProject(projectId){
   if(!response.ok){showToast('This project could not be opened.');return}
   const data=await response.json();const project=data.project;
   activeProjectSlug=project.slug||'';
+  if(activeProjectSlug&&location.pathname!=='/project/'+encodeURIComponent(activeProjectSlug)+'/'&&/^\/(project\/|editor\/?$)/.test(location.pathname)){try{history.replaceState(null,'','/project/'+encodeURIComponent(activeProjectSlug)+'/')}catch(error){}}
   titleInput.value=project.title||'Untitled manuscript';
   editor.innerHTML=project.content||'';
   normalizeSections(true);
@@ -591,7 +595,7 @@ async function hashText(value){
 
 async function fileToHtml(file){
   const name=file.name.toLowerCase();
-  if(name.endsWith('.txt')) return textToHtml(await file.text());
+  if(name.endsWith('.txt')) return promoteImportedHeadings(textToHtml(await file.text()));
   if(name.endsWith('.docx')){
     if(!window.mammoth) throw new Error('DOCX import engine could not be loaded.');
     const result=await window.mammoth.convertToHtml({
@@ -629,7 +633,7 @@ async function fileToHtml(file){
       const text=await page.getTextContent();
       pages.push(text.items.map(function(item){return item.str||''}).join(' '));
     }
-    return textToHtml(pages.join('\n\n'));
+    return promoteImportedHeadings(textToHtml(pages.join('\n\n')));
   }
   throw new Error('Unsupported file type. Please use .txt, .docx, or .pdf.');
 }
@@ -821,6 +825,14 @@ function rebuildSections(){
     return item.contains(headingsAfter[activeHeadingIndex]);
   }):0;
   if(preferred<0)preferred=0;
+  // Keep the caret's chapter on screen: when a new heading splits the text,
+  // the caret is now in the new chapter, and a hidden chapter cannot hold it.
+  if(selectionOffsets){
+    const caretRange=rangeForOffsets(buildTextIndex(),selectionOffsets.start,selectionOffsets.start);
+    const caretSection=caretRange&&caretRange.startContainer&&(caretRange.startContainer.nodeType===1?caretRange.startContainer:caretRange.startContainer.parentElement).closest('.mm-section');
+    const caretIndex=caretSection?sections.indexOf(caretSection):-1;
+    if(caretIndex>=0)preferred=caretIndex;
+  }
   setActiveSection(preferred,false);
   lastSectionStructureSignature=sectionStructureSignature();
   restoreSelectionOffsets(selectionOffsets);
@@ -1723,7 +1735,7 @@ async function analyseProject(){
     refreshOutline();
     updateWordCount();
     const saved=await saveProject();
-    const issueCount=Number(currentAnalysis.flagged_count||0);
+    const issueCount=Number(currentAnalysis.flagged_count||0)+(currentAnalysis.style||[]).length;
     if(!saved)throw new Error('The analysis was calculated, but the manuscript could not be saved.');
     analysisStatus.textContent=issueCount===0?'No flagged issues':issueCount.toLocaleString()+' issue'+(issueCount===1?'':'s')+' found';
     saveStatus.textContent='Analysis saved';
@@ -1759,7 +1771,7 @@ async function analyseChapter(){
     result.pacing=(result.pacing||[]).map(function(item){return Object.assign({},item,{start:Number(item.start||0)+globalStart,end:Number(item.end||0)+globalStart})});
     result.style=(styleChecker?styleChecker.styleIssues(localIndex.text):[]).map(function(item){return Object.assign({},item,{start:item.start+globalStart,end:item.end+globalStart,phrase_start:item.phrase_start+globalStart,phrase_end:item.phrase_end+globalStart})});
     visibleAnalysis=result;analysisStale=false;wordCursors={};renderIssues();
-    const issueCount=Number(result.flagged_count||0);
+    const issueCount=Number(result.flagged_count||0)+(result.style||[]).length;
     analysisStatus.textContent=issueCount===0?'No chapter issues':issueCount.toLocaleString()+' chapter issue'+(issueCount===1?'':'s')+' found';
     setMobilePane('writing');
   }catch(error){
