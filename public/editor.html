@@ -39,7 +39,7 @@ button,input,select{font:inherit}button{cursor:pointer}a{color:inherit}
 
 .outline-panel,.manuscript-panel{border:1px solid var(--line);background:rgba(239,232,226,.56);box-shadow:var(--shadow)}
 .outline-panel{position:sticky;top:92px;height:calc(100vh - 115px);overflow:hidden;border-radius:18px;padding:14px 10px}
-.outline-title{margin:0 5px 9px;font:600 1.02rem "Playfair Display",Georgia,serif;color:var(--burgundy)}.outline-list{height:calc(100% - 32px);overflow:auto;padding-right:2px}.outline-empty{padding:9px 5px;color:var(--umber);font-size:11px;line-height:1.6}.outline-item{display:block;width:100%;border:0;background:transparent;text-align:left;color:var(--umber);padding:8px 8px;margin:1px 0;border-radius:9px;font-size:11px;line-height:1.35}.outline-item:hover{background:var(--pearl);color:var(--burgundy)}.outline-item.level-1{font-family:"Playfair Display",Georgia,serif;font-weight:700;color:var(--burgundy);font-size:12px}.outline-item.level-2{padding-left:16px}.outline-item.level-3,.outline-item.level-4{padding-left:24px;font-size:10px}
+.outline-title{margin:0 5px 9px;font:600 1.02rem "Playfair Display",Georgia,serif;color:var(--burgundy)}.outline-list{height:calc(100% - 32px);overflow:auto;padding-right:2px}.outline-empty{padding:9px 5px;color:var(--umber);font-size:11px;line-height:1.6}.outline-item{display:block;width:100%;border:0;background:transparent;text-align:left;color:var(--umber);padding:8px 8px;margin:1px 0;border-radius:9px;font-size:11px;line-height:1.35}.outline-item:hover{background:var(--pearl);color:var(--burgundy)}.outline-item.level-1{font-family:"Playfair Display",Georgia,serif;font-weight:700;color:var(--burgundy);font-size:12px}.outline-item.level-2{padding-left:16px}.outline-item{position:relative}.outline-words{float:right;margin-left:6px;font:600 9.5px system-ui,sans-serif;color:var(--umber);opacity:.65;font-variant-numeric:tabular-nums}.outline-item.level-3,.outline-item.level-4{padding-left:24px;font-size:10px}
 .manuscript-panel{min-height:calc(100vh - 150px);border-radius:20px;overflow:hidden}
 .manuscript-head{padding:15px 16px 0;border-bottom:1px solid var(--line)}
 .editor-toolbar{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding-bottom:10px}.tool-label{font:600 10px system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--umber);margin-right:2px}.tool{min-width:34px;height:33px;padding:0 9px;border:1px solid var(--line);border-radius:9px;background:var(--pearl);color:var(--burgundy)}.tool:hover{background:var(--tuscany)}.analysis-status{margin-left:auto;font:11px system-ui,sans-serif;color:var(--umber)}
@@ -1051,6 +1051,16 @@ function refreshOutline(){
     button.dataset.headingIndex=String(index);
     button.textContent=String(heading.textContent||'').trim()||('Section '+(index+1));
     button.title=button.textContent;
+    // Chapter length beside each chapter heading.
+    const owner=heading.parentElement;
+    if(owner&&owner.classList.contains('mm-section')&&owner.firstElementChild===heading){
+      const count=Math.max(0,countWords(owner.textContent)-countWords(heading.textContent));
+      const badge=document.createElement('span');
+      badge.className='outline-words';
+      badge.setAttribute('aria-label',count.toLocaleString()+' words');
+      badge.textContent=count>=1000?(Math.round(count/100)/10)+'k':String(count);
+      button.appendChild(badge);
+    }
     button.addEventListener('click',function(){
       setMobilePane('writing');
       const currentHeadings=Array.from(editor.querySelectorAll('h1,h2,h3,h4,h5,h6'));

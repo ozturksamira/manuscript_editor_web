@@ -903,7 +903,7 @@
         const status = outlineStatuses[chapterTitle] || "";
         if (status) button.dataset.status = status; else delete button.dataset.status;
         const synopsis = store.get("mm.synopsis." + String((typeof activeProjectId !== "undefined" && activeProjectId) || ""), {})[chapterTitle];
-        if (synopsis) button.title = chapterTitle + " — " + synopsis; else button.removeAttribute("title");
+        if (synopsis) button.title = chapterTitle + " — " + synopsis; else button.title = chapterTitle;
       }
       if (chapter === undefined || chapter < min || list.length - min < 2) return;
       button.dataset.chapterIndex = String(chapter);

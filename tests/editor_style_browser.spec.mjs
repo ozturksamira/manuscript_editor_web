@@ -219,17 +219,18 @@ try {
   if (!await page.locator("#sprintChip").isHidden()) fail("Sprint chip should hide after the sprint");
 
   // Chapters can be dragged into a new order in Contents, and moved back with Undo.
-  const outlineOrder = () => page.locator(".outline-item").allInnerTexts();
+  // The word-count badge sits inside each item; compare the titles only.
+  const outlineOrder = () => page.locator(".outline-item").evaluateAll((items) => items.map((item) => [...item.childNodes].filter((node) => !(node.classList && node.classList.contains("outline-words"))).map((node) => node.textContent).join("").trim()));
   if ((await outlineOrder()).join("|") !== "Chapter One|Chapter Two") fail("Unexpected outline: " + (await outlineOrder()).join("|"));
   await page.locator(".outline-item", { hasText: "Chapter Two" }).dragTo(page.locator(".outline-item", { hasText: "Chapter One" }));
-  await page.waitForFunction(() => Array.from(document.querySelectorAll(".outline-item")).map((n) => n.textContent).join("|") === "Chapter Two|Chapter One");
+  await page.waitForFunction(() => Array.from(document.querySelectorAll(".outline-item")).map((n) => { const c = n.cloneNode(true); c.querySelectorAll(".outline-words").forEach((b) => b.remove()); return c.textContent.trim(); }).join("|") === "Chapter Two|Chapter One");
   const firstSection = await page.locator(".mm-section").first().innerText();
   if (!firstSection.startsWith("Chapter Two") || firstSection.includes("Chapter One")) fail("Chapter Two should now be its own first section");
   await page.locator("#undoToast .undo-button").click();
-  await page.waitForFunction(() => Array.from(document.querySelectorAll(".outline-item")).map((n) => n.textContent).join("|") === "Chapter One|Chapter Two");
+  await page.waitForFunction(() => Array.from(document.querySelectorAll(".outline-item")).map((n) => { const c = n.cloneNode(true); c.querySelectorAll(".outline-words").forEach((b) => b.remove()); return c.textContent.trim(); }).join("|") === "Chapter One|Chapter Two");
   await page.locator(".outline-item", { hasText: "Chapter One" }).focus();
   await page.keyboard.press("Alt+Shift+ArrowDown");
-  await page.waitForFunction(() => Array.from(document.querySelectorAll(".outline-item")).map((n) => n.textContent).join("|") === "Chapter Two|Chapter One");
+  await page.waitForFunction(() => Array.from(document.querySelectorAll(".outline-item")).map((n) => { const c = n.cloneNode(true); c.querySelectorAll(".outline-words").forEach((b) => b.remove()); return c.textContent.trim(); }).join("|") === "Chapter Two|Chapter One");
   if (!(await page.evaluate(() => document.activeElement.textContent)).includes("Chapter One")) fail("Focus should follow the moved chapter");
 
   // Comments: select a passage, comment on it, see it highlighted, synced and listed.

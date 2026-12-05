@@ -22,6 +22,7 @@ export const STYLE_KINDS = {
   spacing: { label: "Spacing", tip: "Extra spaces, or a space before punctuation. Easy to miss and easy to fix." },
   quote: { label: "Unclosed quotation", tip: "This paragraph opens a quotation that is never closed. If the speech continues into the next paragraph, that is fine; otherwise add the closing mark." },
   nameVariant: { label: "Name spelling", tip: "Two very similar names appear in the manuscript. If they are the same character, make the spelling consistent." },
+  dialoguePunct: { label: "Dialogue punctuation", tip: "When a dialogue tag follows the speech, the speech ends with a comma (or ? or !) inside the quote, and the tag starts in lower case." },
   usage: { label: "Usage slip", tip: "A common mix-up that spellcheckers miss. Check the suggested form." },
   watch: { label: "Watch word", tip: "You asked to be warned about this word. Keep it only where it earns its place." },
   echo: { label: "Echo", tip: "The same distinctive word appears twice in quick succession. Readers notice echoes; consider a different word or recasting one sentence." },
@@ -232,6 +233,22 @@ export function styleIssues(input, options = {}) {
     const fix = INTENSIFIER_FIXES[key];
     if (!fix || inSpans(quotes, match.index)) continue;
     add("intensifier", match.index, match.index + match[0].length, { replacement: matchCase(match[0], fix) });
+  }
+
+  // Dialogue punctuation: “Hello.” she said -> “Hello,” she said, and
+  // “Hello,” She said -> “Hello,” she said.
+  const TAG_VERBS = "said|asked|whispered|replied|shouted|called|muttered|added|answered|murmured|cried|yelled|snapped|told|began|continued|admitted|explained";
+  const periodTag = new RegExp("\\.([”\"])(\\s+)(he|she|they|I|we|you|it|[A-Z][a-z]+)\\s+(" + TAG_VERBS + ")\\b", "g");
+  while ((match = periodTag.exec(text))) {
+    const speaker = match[3];
+    if (/^(He|She|They|We|You|It)$/.test(speaker)) continue; // capital pronoun after a full stop starts a new sentence
+    add("dialoguePunct", match.index, match.index + 2, { title: "Dialogue: full stop before the tag", replacement: "," + match[1] });
+  }
+  const capitalTag = new RegExp("([,?!])([”\"])(\\s+)(He|She|They|We|You)\\s+(" + TAG_VERBS + ")\\b", "g");
+  while ((match = capitalTag.exec(text))) {
+    const start = match.index + match[1].length + match[2].length + match[3].length;
+    if (match[1] !== ",") continue; // after ? or ! a capital can be a new sentence only rarely; leave it
+    add("dialoguePunct", start, start + match[4].length, { title: "Dialogue: capital after the comma", replacement: match[4].toLowerCase() });
   }
 
   // Usage slips, with the corrected form as a one-click fix.

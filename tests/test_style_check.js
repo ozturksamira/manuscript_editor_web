@@ -69,4 +69,7 @@ assert.equal(styleIssues("She just knew.").filter((i) => i.kind === "watch").len
 const slips = styleIssues("She could of left. It was more then enough. The dog wagged it's own tail. Alot happened. We waited with baited breath. Then she left, more or less.").filter((i) => i.kind === "usage").map((i) => [i.phrase, i.replacement]);
 assert.deepEqual(slips, [["could of", "could have"], ["more then", "more than"], ["it's own", "its own"], ["Alot", "A lot"], ["baited breath", "bated breath"]]);
 assert.equal(styleIssues("Then he looked at her, and then he left. Her own life was more than that.").filter((i) => i.kind === "usage").length, 0, "ordinary uses are not flagged");
+// Dialogue punctuation.
+const dialogue = styleIssues("“Come here.” she said. “No,” She said. “Fine,” he said. “Go.” He left. “Why?” she asked. “Stay.” Mara said.").filter((i) => i.kind === "dialoguePunct").map((i) => [i.phrase, i.replacement]);
+assert.deepEqual(dialogue, [[".”", ",”"], ["She", "she"], [".”", ",”"]]);
 console.log("Style check and thesaurus tests passed.");
