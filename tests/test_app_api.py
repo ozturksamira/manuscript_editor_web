@@ -110,12 +110,18 @@ listed = client.get("/api/projects").get_json()["projects"]
 assert all(isinstance(item.get("word_count"), int) for item in listed), listed
 assert any(item["word_count"] >= 3 for item in listed), listed
 
-assert client.get(f"/api/projects/{project_id}/notes").get_json()["notes"] == {"comments": [], "notebook": ""}
+assert client.get(f"/api/projects/{project_id}/notes").get_json()["notes"] == {"comments": [], "notebook": "", "statuses": {}, "synopses": {}, "cast": {"notes": {}, "hidden": [], "added": []}}
 saved = client.put(f"/api/projects/{project_id}/notes", json={"notes": {"notebook": "Mara is left-handed.", "comments": [{"id": "c1", "quote": "lantern", "text": "Brass or iron?", "evil": 1}, {"id": "", "quote": "x"}]}})
 assert saved.status_code == 200, saved.get_data(as_text=True)
 notes = client.get(f"/api/projects/{project_id}/notes").get_json()["notes"]
 assert notes["notebook"] == "Mara is left-handed."
 assert [(c["id"], c["quote"], c["text"], c["resolved"], "evil" in c) for c in notes["comments"]] == [("c1", "lantern", "Brass or iron?", False, False)], notes
+client.put(f"/api/projects/{project_id}/notes", json={"notes": {"notebook": "x", "comments": [], "statuses": {"Chapter One": "done", "": "draft"}, "synopses": {"Chapter One": "Mara finds the lantern.", "Long": "y" * 900}, "cast": {"notes": {"Mara": "Left-handed."}, "hidden": ["Monday", 7, ""], "added": ["The Ferryman"], "extra": 1}}})
+synced = client.get(f"/api/projects/{project_id}/notes").get_json()["notes"]
+assert synced["statuses"] == {"Chapter One": "done"}, synced
+assert synced["synopses"]["Chapter One"] == "Mara finds the lantern."
+assert len(synced["synopses"]["Long"]) == 400
+assert synced["cast"] == {"notes": {"Mara": "Left-handed."}, "hidden": ["Monday", "7"], "added": ["The Ferryman"]}, synced
 assert client.get("/api/projects/99999/notes").status_code == 404
 
 html_export = client.get(f"/api/projects/{project_id}/export/html")

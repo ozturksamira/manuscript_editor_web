@@ -694,6 +694,29 @@
   let notesTimer = 0;
   const notesKey = (id) => "mm.notes." + String(id || "");
   const notesUrl = (id) => "/api/projects/" + encodeURIComponent(id) + "/notes";
+  // Chapter statuses and synopses (corkboard) and the cast list travel with
+  // the notes, so they follow the writer to any device. They used to live
+  // only in this browser: adopt those copies the first time.
+  const LEGACY_KEYS = { statuses: "mm.cork.", synopses: "mm.synopsis.", cast: "mm.cast." };
+  const isEmpty = (value) => !value || (typeof value === "object" && !Object.keys(value).length);
+  function adoptLegacyData(projectId) {
+    let adopted = false;
+    for (const [name, prefix] of Object.entries(LEGACY_KEYS)) {
+      const legacy = store.get(prefix + String(projectId || ""), null);
+      if (isEmpty(notes[name]) && !isEmpty(legacy)) { notes[name] = legacy; adopted = true; }
+      if (legacy) { try { localStorage.removeItem(prefix + String(projectId || "")); } catch {} }
+    }
+    return adopted;
+  }
+  const projectData = {
+    get(name, fallback = {}) { const value = notes[name]; return value == null ? JSON.parse(JSON.stringify(fallback)) : JSON.parse(JSON.stringify(value)); },
+    set(name, value) {
+      if (String(notesProject) !== String(activeProjectId)) return;
+      notes[name] = value;
+      scheduleNotesSave();
+    },
+  };
+  window.mmProjectData = projectData;
   function notesCount() { return notes.comments.filter((item) => !item.resolved).length; }
   async function loadNotes() {
     const projectId = activeProjectId;
@@ -709,7 +732,9 @@
       // Keep a newer unsynced browser copy (e.g. written offline) and push it up.
       if (local && local.pending) { notes = local; scheduleNotesSave(); }
       else { notes = server; store.set(notesKey(projectId), notes); }
+      if (adoptLegacyData(projectId)) scheduleNotesSave();
     } catch {}
+    document.dispatchEvent(new CustomEvent("mm:project-data"));
     renderNotesBadge();
     paintComments();
     if (!notesModal.backdrop.classList.contains("open")) return;
@@ -723,6 +748,7 @@
     clearTimeout(notesTimer);
     notesTimer = setTimeout(async () => {
       const payload = { comments: notes.comments, notebook: notes.notebook };
+      for (const name of Object.keys(LEGACY_KEYS)) if (notes[name]) payload[name] = notes[name];
       try {
         const response = await fetch(notesUrl(projectId), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: payload }) });
         if (!response.ok) throw new Error("save failed");
@@ -892,7 +918,7 @@
     return true;
   }
   function decorateOutline() {
-    const outlineStatuses = store.get("mm.cork." + String((typeof activeProjectId !== "undefined" && activeProjectId) || ""), {});
+    const outlineStatuses = projectData.get("statuses");
     const list = headingSections();
     const min = firstMovableIndex();
     const starters = new Map(list.filter((item) => item.titled).map((item) => [item.section.firstElementChild, item.index]));
@@ -904,7 +930,7 @@
         const chapterTitle = sectionTitle(list[chapter].section, chapter);
         const status = outlineStatuses[chapterTitle] || "";
         if (status) button.dataset.status = status; else delete button.dataset.status;
-        const synopsis = store.get("mm.synopsis." + String((typeof activeProjectId !== "undefined" && activeProjectId) || ""), {})[chapterTitle];
+        const synopsis = projectData.get("synopses")[chapterTitle];
         if (synopsis) button.title = chapterTitle + " — " + synopsis; else button.title = chapterTitle;
       }
       if (chapter === undefined || chapter < min || list.length - min < 2) return;
@@ -1124,8 +1150,6 @@
     { key: "revising", label: "Revising" },
     { key: "done", label: "Done" },
   ];
-  const corkKey = () => "mm.cork." + String(activeProjectId || "");
-  const synopsisKey = () => "mm.synopsis." + String(activeProjectId || "");
   const cork = createModal("cork", "Corkboard", "Each chapter as an index card. Drag cards to reorder the manuscript, jot a one-line synopsis, or tap a status to track your revision.");
   cork.modal.classList.add("cork-modal");
   const corkSummary = el("div", { class: "cork-summary", id: "corkSummary", "aria-live": "polite" });
@@ -1133,8 +1157,8 @@
   const copyOutline = el("button", { type: "button", class: "cork-copy", id: "corkCopy", text: "Copy outline", title: "Copy every chapter with its synopsis, status and length" });
   cork.body.append(el("div", { class: "cork-bar" }, [corkSummary, copyOutline]), corkGrid);
   function outlineText() {
-    const statuses = store.get(corkKey(), {});
-    const synopses = store.get(synopsisKey(), {});
+    const statuses = projectData.get("statuses");
+    const synopses = projectData.get("synopses");
     const min = firstMovableIndex();
     const lines = [titleInput.value || "Untitled manuscript", ""];
     headingSections().forEach(({ section, index, titled }) => {
@@ -1151,11 +1175,16 @@
     try { await navigator.clipboard.writeText(text); showToast("Outline copied — paste it into your notes or a synopsis."); }
     catch { window.prompt("Copy the outline:", text); }
   });
+  // Statuses and synopses arrive with the project's notes from the server.
+  document.addEventListener("mm:project-data", () => {
+    decorateOutline();
+    if (cork.backdrop.classList.contains("open")) renderCork();
+  });
   function saveSynopsis(title, value) {
-    const all = store.get(synopsisKey(), {});
+    const all = projectData.get("synopses");
     const clean = String(value || "").replace(/\s+/g, " ").trim().slice(0, 400);
     if (clean) all[title] = clean; else delete all[title];
-    store.set(synopsisKey(), all);
+    projectData.set("synopses", all);
     decorateOutline();
   }
   function chapterText(section) {
@@ -1165,7 +1194,7 @@
     return body.replace(/\s+/g, " ").trim();
   }
   function renderCork() {
-    const statuses = store.get(corkKey(), {});
+    const statuses = projectData.get("statuses");
     const list = headingSections();
     const min = firstMovableIndex();
     const counts = { draft: 0, revising: 0, done: 0 };
@@ -1181,9 +1210,9 @@
       statusButton.addEventListener("click", (event) => {
         event.stopPropagation();
         const next = STATUSES[(STATUSES.findIndex((item) => item.key === status) + 1) % STATUSES.length].key;
-        const all = store.get(corkKey(), {});
+        const all = projectData.get("statuses");
         if (next) all[title] = next; else delete all[title];
-        store.set(corkKey(), all);
+        projectData.set("statuses", all);
         renderCork();
         decorateOutline();
         const again = corkGrid.querySelector('.cork-card[data-chapter-index="' + index + '"] .cork-status');
@@ -1196,7 +1225,7 @@
         setActiveSection(index, true);
       });
       // One-line synopsis: what happens in this chapter, in the writer's words.
-      const synopsis = store.get(synopsisKey(), {})[title] || "";
+      const synopsis = projectData.get("synopses")[title] || "";
       const synopsisField = el("textarea", { class: "cork-synopsis", rows: "2", maxlength: "400", placeholder: "What happens here? Add a one-line synopsis…", "aria-label": "Synopsis for " + title });
       synopsisField.value = synopsis;
       synopsisField.addEventListener("focus", () => { card.draggable = false; });
@@ -1576,13 +1605,11 @@ window.mmTidyHeadings = tidyHeadings;
       return changed;
     });
     if (!count) { showToast("Chapter numbers are already in order."); return 0; }
-    for (const prefix of ["mm.cork.", "mm.synopsis."]) {
-      const key = prefix + String(activeProjectId || "");
-      let map = {};
-      try { map = JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch {}
+    for (const name of ["statuses", "synopses"]) {
+      const map = window.mmProjectData.get(name);
       const next = {};
       for (const [title, value] of Object.entries(map)) next[renamed.has(title) ? renamed.get(title) : title] = value;
-      try { localStorage.setItem(key, JSON.stringify(next)); } catch {}
+      window.mmProjectData.set(name, next);
     }
     if (window.mmCorkboard) window.mmCorkboard.render();
     return count;
@@ -1666,13 +1693,9 @@ window.mmTidyHeadings = tidyHeadings;
   const T = window.mmTools;
   if (!T) return;
   const { el, createModal, openModal, closeModal } = T;
-  const store = {
-    get(key, fallback) { try { const value = localStorage.getItem(key); return value == null ? fallback : JSON.parse(value); } catch { return fallback; } },
-    set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} },
-  };
-  const key = () => "mm.cast." + String(activeProjectId || "");
-  const state = () => Object.assign({ notes: {}, hidden: [], added: [] }, store.get(key(), {}));
-  const save = (value) => store.set(key(), value);
+  // Kept with the project's notes, so it syncs to the account.
+  const state = () => Object.assign({ notes: {}, hidden: [], added: [] }, window.mmProjectData.get("cast"));
+  const save = (value) => window.mmProjectData.set("cast", value);
 
   const modal = createModal("cast", "Characters", "Everyone the manuscript names, where they appear, and your notes on each. Found automatically: hide anything that isn't a character, or add a name it missed.");
   modal.modal.classList.add("cast-modal");

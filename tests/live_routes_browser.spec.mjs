@@ -178,6 +178,12 @@ try {
   await synopsis.fill("The lantern reveals the smugglers.");
   await synopsis.press("Enter");
   if ((await page.locator(".outline-item", { hasText: "Chapter Two" }).getAttribute("title")) !== "Chapter Two — The lantern reveals the smugglers.") fail("Synopsis not shown in Contents");
+  // Synopses are saved to the account with the project's notes.
+  await page.waitForFunction(async () => {
+    const response = await fetch("/api/projects/" + activeProjectId + "/notes");
+    const data = await response.json();
+    return data.notes.synopses["Chapter Two"] === "The lantern reveals the smugglers.";
+  }, null, { timeout: 5000, polling: 300 }).catch(() => fail("Synopsis was not synced to the account"));
   await page.evaluate(() => window.mmCorkboard.open());
   if (await synopsis.inputValue() !== "The lantern reveals the smugglers.") fail("Synopsis not kept");
   await page.keyboard.press("Escape");
@@ -202,6 +208,13 @@ try {
   await page.waitForFunction(() => Array.from(CSS.highlights.values()).some((highlight) => Array.from(highlight).some((range) => range.toString() === "TK")), null, { timeout: 3000 }).catch(() => fail("Show should highlight the placeholder"));
   await page.locator("#undoToast .undo-button").click().catch(() => {});
 
+  // Character notes kept only in this browser by an older version are adopted
+  // into the account's notes once, and the browser copy is cleared.
+  await page.evaluate(() => { localStorage.setItem("mm.cast." + activeProjectId, JSON.stringify({ notes: { Mara: "Legacy note." }, hidden: [], added: [] })); document.dispatchEvent(new CustomEvent("mm:project-loaded")); });
+  await page.waitForFunction(async () => {
+    const data = await (await fetch("/api/projects/" + activeProjectId + "/notes")).json();
+    return data.notes.cast.notes.Mara === "Legacy note." && localStorage.getItem("mm.cast." + activeProjectId) === null;
+  }, null, { timeout: 5000, polling: 300 }).catch(() => fail("Browser-only character notes were not adopted"));
   // Characters: names found in the text, notes kept per character, hide and add.
   await page.evaluate(() => window.mmTools.setManuscriptHtml("<h1>Chapter One</h1><p>Then Mara left. He saw Mara at the dock, and Mara waved.</p><h1>Chapter Two</h1><p>The ferry was late, and Jonas waited. Later Jonas and Mara spoke. Then Jonas left.</p>"));
   await page.locator("#projectMenuButton").click();

@@ -315,7 +315,26 @@ function cleanNotes(input) {
     created_at: text(item && item.created_at, 40),
     resolved: Boolean(item && item.resolved),
   })).filter((item) => item.id && item.quote);
-  return { comments, notebook: text(source.notebook, 100000) };
+  // Maps of short keys (chapter titles, names) to bounded text.
+  const textMap = (value, maxEntries, maxKey, maxValue) => {
+    const out = {};
+    if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+    for (const [key, item] of Object.entries(value).slice(0, maxEntries)) {
+      const cleanKey = text(key, maxKey);
+      const cleanValue = text(item, maxValue);
+      if (cleanKey && cleanValue) out[cleanKey] = cleanValue;
+    }
+    return out;
+  };
+  const textList = (value, maxEntries, maxLength) => (Array.isArray(value) ? value : []).slice(0, maxEntries).map((item) => text(item, maxLength)).filter(Boolean);
+  const cast = source.cast && typeof source.cast === "object" ? source.cast : {};
+  return {
+    comments,
+    notebook: text(source.notebook, 100000),
+    statuses: textMap(source.statuses, 500, 200, 20),
+    synopses: textMap(source.synopses, 500, 200, 400),
+    cast: { notes: textMap(cast.notes, 300, 60, 2000), hidden: textList(cast.hidden, 300, 60), added: textList(cast.added, 300, 60) },
+  };
 }
 
 function snapshotPayload(row, includeContent = false) {

@@ -107,7 +107,8 @@
   function openModal(backdrop) {
     backdrop.classList.add("open");
     const focusable = backdrop.querySelector("input,select,button:not(.tool-modal-close)");
-    if (focusable) setTimeout(() => focusable.focus(), 30);
+    // Don't take focus back if the writer has already moved into the dialog.
+    if (focusable) setTimeout(() => { if (!backdrop.contains(document.activeElement)) focusable.focus(); }, 30);
   }
   function closeModal(backdrop) { backdrop.classList.remove("open"); }
   function openModals() { return Array.from(document.querySelectorAll(".modal-backdrop.open")); }

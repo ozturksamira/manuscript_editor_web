@@ -197,7 +197,32 @@ def clean_notes(source):
         }
         if comment["id"] and comment["quote"]:
             comments.append(comment)
-    return {"comments": comments, "notebook": text(source.get("notebook"), 100000)}
+    def text_map(value, max_entries, max_key, max_value):
+        out = {}
+        if not isinstance(value, dict):
+            return out
+        for key, item in list(value.items())[:max_entries]:
+            clean_key, clean_value = text(key, max_key), text(item, max_value)
+            if clean_key and clean_value:
+                out[clean_key] = clean_value
+        return out
+
+    def text_list(value, max_entries, max_length):
+        items = value if isinstance(value, list) else []
+        return [entry for entry in (text(item, max_length) for item in items[:max_entries]) if entry]
+
+    cast = source.get("cast") if isinstance(source.get("cast"), dict) else {}
+    return {
+        "comments": comments,
+        "notebook": text(source.get("notebook"), 100000),
+        "statuses": text_map(source.get("statuses"), 500, 200, 20),
+        "synopses": text_map(source.get("synopses"), 500, 200, 400),
+        "cast": {
+            "notes": text_map(cast.get("notes"), 300, 60, 2000),
+            "hidden": text_list(cast.get("hidden"), 300, 60),
+            "added": text_list(cast.get("added"), 300, 60),
+        },
+    }
 
 
 ALLOWED_HTML_TAGS = {
