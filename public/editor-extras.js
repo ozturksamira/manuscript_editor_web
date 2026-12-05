@@ -1,6 +1,8 @@
 // Magnolia Margin editor extras: command palette, synonym bubble, writing
 // sprints, typewriter scrolling, reading lenses (long sentences, dialogue),
 // read aloud, writing streaks, character tracker and dialog focus handling.
+// Further down: picking up where you left off, the submission check and the
+// Characters panel (cast list with notes).
 //
 // Loaded after editor-tools.js and uses its helpers (window.mmTools) as well
 // as the editor's globals (editor, buildTextIndex, rangeForOffsets, …).
@@ -994,6 +996,7 @@
       { label: "Save a snapshot now", run: () => { window.mmSnapshots.add("Snapshot from command palette", undefined, { force: true }); showToast("Snapshot saved."); } },
       { label: "Start a writing sprint", run: openSprint },
       { label: "Corkboard: chapters as index cards", hint: T.mod + "+Alt+B", run: () => openCork() },
+      { label: "Characters: cast list with notes", run: () => window.mmCast.open() },
       { label: "Stuck? Get a writing prompt", run: () => openNudge() },
       { label: "Read aloud from here", run: startReading },
       { label: "Stop reading aloud", run: () => stopReading() },
@@ -1496,10 +1499,11 @@ window.mmTidyHeadings = tidyHeadings;
       const first = section.firstElementChild;
       if (!first || !/^H[1-6]$/.test(first.tagName) || starts[i] === null) return;
       const next = starts.slice(i + 1).find((value) => value !== null);
-      spans.push({ title: first.textContent.trim(), start: starts[i], end: next === undefined ? index.text.length : next });
+      spans.push({ title: first.textContent.trim(), start: starts[i], end: next === undefined ? index.text.length : next, section: i });
     });
     return spans;
   }
+  window.mmChapterSpans = chapterSpans;
 
   // Rewrite every text node with a function, as one undoable bulk change.
   function fixEverywhere(label, transform) {
@@ -1652,4 +1656,115 @@ window.mmTidyHeadings = tidyHeadings;
     openModal(modal.backdrop);
   }
   window.mmReadiness = { open: openReadiness };
+})();
+
+// ------------------------------------------------------------------ characters
+// A cast list built from the manuscript itself: every name, how often and
+// where it appears, and a note per character (age, look, voice, wants). Names
+// can be hidden when the finder is wrong, or added by hand.
+(function characters() {
+  const T = window.mmTools;
+  if (!T) return;
+  const { el, createModal, openModal, closeModal } = T;
+  const store = {
+    get(key, fallback) { try { const value = localStorage.getItem(key); return value == null ? fallback : JSON.parse(value); } catch { return fallback; } },
+    set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} },
+  };
+  const key = () => "mm.cast." + String(activeProjectId || "");
+  const state = () => Object.assign({ notes: {}, hidden: [], added: [] }, store.get(key(), {}));
+  const save = (value) => store.set(key(), value);
+
+  const modal = createModal("cast", "Characters", "Everyone the manuscript names, where they appear, and your notes on each. Found automatically: hide anything that isn't a character, or add a name it missed.");
+  modal.modal.classList.add("cast-modal");
+  const addInput = el("input", { class: "settings-field cast-add-input", id: "castAddInput", type: "text", maxlength: "60", placeholder: "Add a name…", "aria-label": "Add a character name" });
+  const addButton = el("button", { type: "button", class: "cast-button primary", id: "castAddButton", text: "Add" });
+  const summary = el("p", { class: "tool-note cast-summary", id: "castSummary" });
+  const list = el("div", { class: "cast-list", id: "castList" });
+  const footer = el("div", { class: "cast-footer" });
+  modal.body.append(el("div", { class: "cast-add" }, [addInput, addButton]), summary, list, footer);
+  let lib = null;
+  const load = async () => lib || (lib = await import("/cast.js"));
+
+  function addName() {
+    const name = addInput.value.trim();
+    if (!name) return;
+    const current = state();
+    if (!current.added.includes(name)) current.added.push(name);
+    current.hidden = current.hidden.filter((item) => item !== name);
+    save(current);
+    addInput.value = "";
+    render();
+  }
+  addButton.addEventListener("click", addName);
+  addInput.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); addName(); } });
+
+  async function render() {
+    const cast = await load();
+    const index = buildTextIndex();
+    const chapters = window.mmChapterSpans ? window.mmChapterSpans(index) : [];
+    const current = state();
+    const found = cast.findCast(index.text, chapters);
+    const names = new Set(found.map((item) => item.name));
+    for (const name of current.added) {
+      if (names.has(name)) continue;
+      const item = cast.countName(index.text, chapters, name);
+      if (item) found.unshift(item);
+    }
+    // Characters with notes stay listed even if they drop out of the text.
+    for (const name of Object.keys(current.notes)) {
+      if (current.notes[name] && !found.some((item) => item.name === name)) found.push({ ...cast.countName(index.text, chapters, name), added: true });
+    }
+    const visible = found.filter((item) => !current.hidden.includes(item.name));
+    list.replaceChildren();
+    summary.textContent = visible.length
+      ? visible.length + (visible.length === 1 ? " character" : " characters") + (chapters.length ? " across " + chapters.length + (chapters.length === 1 ? " chapter." : " chapters.") : ".")
+      : "No names found yet. Names show up once they appear a few times mid-sentence, or add one above.";
+    for (const item of visible) {
+      const note = el("textarea", { class: "cast-note", rows: "2", maxlength: "2000", placeholder: "Age, look, voice, what they want…", "aria-label": "Notes on " + item.name });
+      note.value = current.notes[item.name] || "";
+      note.addEventListener("input", () => {
+        const latest = state();
+        if (note.value.trim()) latest.notes[item.name] = note.value; else delete latest.notes[item.name];
+        save(latest);
+      });
+      const strip = el("div", { class: "cast-strip", role: "img", "aria-label": item.name + " appears in " + item.chapters.length + " of " + chapters.length + " chapters" });
+      chapters.forEach((chapter, i) => {
+        const present = item.chapters.includes(i);
+        strip.append(el("button", { type: "button", tabindex: "-1", class: "cast-cell" + (present ? " on" : ""), title: chapter.title + (present ? "" : " (not mentioned)"),
+          onclick: () => { closeModal(modal.backdrop); setMobilePane("writing"); setActiveSection(chapter.section, true); } }));
+      });
+      const firstChapter = item.first ? chapters.find((chapter) => item.first.start >= chapter.start && item.first.start < chapter.end) : null;
+      const meta = item.count
+        ? item.count.toLocaleString() + (item.count === 1 ? " mention" : " mentions") + (firstChapter ? " · first in “" + firstChapter.title + "”" : "")
+        : "Not in the text yet";
+      const actions = [];
+      if (item.first) actions.push(el("button", { type: "button", class: "cast-button", text: "First mention", onclick: () => { closeModal(modal.backdrop); setMobilePane("writing"); jumpToOffsets(item.first.start, item.first.end); } }));
+      if (item.count) actions.push(el("button", { type: "button", class: "cast-button", text: "Find all", onclick: () => { closeModal(modal.backdrop); setMobilePane("writing"); T.openFindBar(item.name, { wholeWord: true, matchCase: true }); } }));
+      actions.push(el("button", { type: "button", class: "cast-button", text: item.added ? "Remove" : "Hide", title: item.added ? "Remove this name from the list" : "Not a character? Hide it",
+        onclick: () => {
+          const latest = state();
+          if (item.added) { latest.added = latest.added.filter((name) => name !== item.name); delete latest.notes[item.name]; }
+          else latest.hidden.push(item.name);
+          save(latest);
+          render();
+        } }));
+      list.append(el("article", { class: "cast-card", "data-name": item.name }, [
+        el("div", { class: "cast-head" }, [el("strong", { class: "cast-name", text: item.name }), el("span", { class: "cast-meta", text: meta })]),
+        chapters.length ? strip : null,
+        note,
+        el("div", { class: "cast-actions" }, actions),
+      ]));
+    }
+    footer.replaceChildren();
+    if (current.hidden.length) {
+      footer.append(el("button", { type: "button", class: "cast-button", id: "castShowHidden", text: "Show " + current.hidden.length + " hidden " + (current.hidden.length === 1 ? "name" : "names"),
+        onclick: () => { const latest = state(); latest.hidden = []; save(latest); render(); } }));
+    }
+  }
+
+  async function open() {
+    await render();
+    openModal(modal.backdrop);
+  }
+  window.mmCast = { open, render };
 })();

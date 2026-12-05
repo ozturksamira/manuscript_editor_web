@@ -202,6 +202,29 @@ try {
   await page.waitForFunction(() => Array.from(CSS.highlights.values()).some((highlight) => Array.from(highlight).some((range) => range.toString() === "TK")), null, { timeout: 3000 }).catch(() => fail("Show should highlight the placeholder"));
   await page.locator("#undoToast .undo-button").click().catch(() => {});
 
+  // Characters: names found in the text, notes kept per character, hide and add.
+  await page.evaluate(() => window.mmTools.setManuscriptHtml("<h1>Chapter One</h1><p>Then Mara left. He saw Mara at the dock, and Mara waved.</p><h1>Chapter Two</h1><p>The ferry was late, and Jonas waited. Later Jonas and Mara spoke. Then Jonas left.</p>"));
+  await page.locator("#projectMenuButton").click();
+  await page.locator('#projectMenu [data-action="cast"]').click();
+  await page.locator("#castBackdrop.open").waitFor();
+  if ((await page.locator(".cast-name").allInnerTexts()).join("|") !== "Mara|Jonas") fail("Characters found: " + (await page.locator(".cast-name").allInnerTexts()).join("|"));
+  if (await page.locator('.cast-card[data-name="Jonas"] .cast-cell.on').count() !== 1) fail("Jonas should be marked in one chapter");
+  if (!(await page.locator('.cast-card[data-name="Mara"] .cast-meta').innerText()).startsWith("4 mentions · first in “Chapter One”")) fail("Mara meta wrong");
+  await page.locator('.cast-card[data-name="Mara"] .cast-note').fill("Harbourmaster's daughter, 34.");
+  await page.locator("#castAddInput").fill("The Ferryman");
+  await page.keyboard.press("Enter");
+  await page.locator('.cast-card[data-name="The Ferryman"]').waitFor();
+  await page.locator('.cast-card[data-name="Jonas"] button', { hasText: "Hide" }).click();
+  await page.locator("#castShowHidden", { hasText: "Show 1 hidden name" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.mmCast.open());
+  if (await page.locator('.cast-card[data-name="Mara"] .cast-note').inputValue() !== "Harbourmaster's daughter, 34.") fail("Character note should be kept");
+  if (await page.locator('.cast-card[data-name="Jonas"]').count() !== 0) fail("Hidden name should stay hidden");
+  await page.locator('.cast-card[data-name="Mara"] button', { hasText: "First mention" }).click();
+  await page.waitForFunction(() => Array.from(CSS.highlights.values()).some((highlight) => Array.from(highlight).some((range) => range.toString() === "Mara")), null, { timeout: 3000 }).catch(() => fail("First mention should highlight the name"));
+  if (process.env.SHOTS) { await page.evaluate(() => window.mmCast.open()); await page.locator("#castBackdrop.open").waitFor(); await page.screenshot({ path: process.env.SHOTS + "/22-characters.png" }); }
+  await page.keyboard.press("Escape");
+
   // Two tabs: saving over a newer version asks first, keeps this window's
   // text in History, and Cancel opens the newer version.
   await page.keyboard.press("Control+s");
