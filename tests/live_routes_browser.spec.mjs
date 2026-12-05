@@ -172,6 +172,16 @@ try {
   // The project reopens at the chapter you were last in.
   await page.waitForFunction(() => editor.querySelectorAll(":scope > .mm-section")[1].classList.contains("mm-section-active"), null, { timeout: 5000 }).catch(() => fail("Project should reopen at Chapter Two"));
   await page.locator(".toast, #toast", { hasText: "Picked up where you left off — Chapter Two" }).first().waitFor({ timeout: 5000 });
+  // Corkboard synopsis: saved per chapter and shown in Contents.
+  await page.evaluate(() => window.mmCorkboard.open());
+  const synopsis = page.locator('.cork-card[data-chapter-index="1"] .cork-synopsis');
+  await synopsis.fill("The lantern reveals the smugglers.");
+  await synopsis.press("Enter");
+  if ((await page.locator(".outline-item", { hasText: "Chapter Two" }).getAttribute("title")) !== "Chapter Two — The lantern reveals the smugglers.") fail("Synopsis not shown in Contents");
+  await page.evaluate(() => window.mmCorkboard.open());
+  if (await synopsis.inputValue() !== "The lantern reveals the smugglers.") fail("Synopsis not kept");
+  await page.keyboard.press("Escape");
+
   await page.keyboard.press("Control+k");
   await page.locator("#paletteBackdrop.open").waitFor();
   await page.keyboard.press("Escape");

@@ -899,8 +899,11 @@
       const heading = headings[Number(button.dataset.headingIndex)];
       const chapter = starters.get(heading);
       if (chapter !== undefined) {
-        const status = outlineStatuses[sectionTitle(list[chapter].section, chapter)] || "";
+        const chapterTitle = sectionTitle(list[chapter].section, chapter);
+        const status = outlineStatuses[chapterTitle] || "";
         if (status) button.dataset.status = status; else delete button.dataset.status;
+        const synopsis = store.get("mm.synopsis." + String((typeof activeProjectId !== "undefined" && activeProjectId) || ""), {})[chapterTitle];
+        if (synopsis) button.title = chapterTitle + " — " + synopsis; else button.removeAttribute("title");
       }
       if (chapter === undefined || chapter < min || list.length - min < 2) return;
       button.dataset.chapterIndex = String(chapter);
@@ -1114,11 +1117,39 @@
     { key: "done", label: "Done" },
   ];
   const corkKey = () => "mm.cork." + String(activeProjectId || "");
-  const cork = createModal("cork", "Corkboard", "Each chapter as an index card. Drag cards to reorder the manuscript, or tap a status to track your revision.");
+  const synopsisKey = () => "mm.synopsis." + String(activeProjectId || "");
+  const cork = createModal("cork", "Corkboard", "Each chapter as an index card. Drag cards to reorder the manuscript, jot a one-line synopsis, or tap a status to track your revision.");
   cork.modal.classList.add("cork-modal");
   const corkSummary = el("div", { class: "cork-summary", id: "corkSummary", "aria-live": "polite" });
   const corkGrid = el("ol", { class: "cork-grid", id: "corkGrid" });
-  cork.body.append(corkSummary, corkGrid);
+  const copyOutline = el("button", { type: "button", class: "cork-copy", id: "corkCopy", text: "Copy outline", title: "Copy every chapter with its synopsis, status and length" });
+  cork.body.append(el("div", { class: "cork-bar" }, [corkSummary, copyOutline]), corkGrid);
+  function outlineText() {
+    const statuses = store.get(corkKey(), {});
+    const synopses = store.get(synopsisKey(), {});
+    const min = firstMovableIndex();
+    const lines = [titleInput.value || "Untitled manuscript", ""];
+    headingSections().forEach(({ section, index, titled }) => {
+      const title = titled ? sectionTitle(section, index) : "Opening";
+      const words = (chapterText(section).match(WORD_RE) || []).length;
+      const status = (STATUSES.find((item) => item.key === statuses[title]) || {}).label;
+      lines.push((titled ? (index + 1 - min) + ". " : "") + title + " (" + words.toLocaleString() + " words" + (statuses[title] ? ", " + status.toLowerCase() : "") + ")");
+      if (synopses[title]) lines.push("   " + synopses[title]);
+    });
+    return lines.join("\n");
+  }
+  copyOutline.addEventListener("click", async () => {
+    const text = outlineText();
+    try { await navigator.clipboard.writeText(text); showToast("Outline copied — paste it into your notes or a synopsis."); }
+    catch { window.prompt("Copy the outline:", text); }
+  });
+  function saveSynopsis(title, value) {
+    const all = store.get(synopsisKey(), {});
+    const clean = String(value || "").replace(/\s+/g, " ").trim().slice(0, 400);
+    if (clean) all[title] = clean; else delete all[title];
+    store.set(synopsisKey(), all);
+    decorateOutline();
+  }
   function chapterText(section) {
     const first = section.firstElementChild;
     const heading = first && /^H[1-6]$/.test(first.tagName);
@@ -1156,11 +1187,22 @@
         setMobilePane("writing");
         setActiveSection(index, true);
       });
+      // One-line synopsis: what happens in this chapter, in the writer's words.
+      const synopsis = store.get(synopsisKey(), {})[title] || "";
+      const synopsisField = el("textarea", { class: "cork-synopsis", rows: "2", maxlength: "400", placeholder: "What happens here? Add a one-line synopsis…", "aria-label": "Synopsis for " + title });
+      synopsisField.value = synopsis;
+      synopsisField.addEventListener("focus", () => { card.draggable = false; });
+      synopsisField.addEventListener("blur", () => { card.draggable = movable; saveSynopsis(title, synopsisField.value); });
+      synopsisField.addEventListener("input", () => saveSynopsis(title, synopsisField.value));
+      synopsisField.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); synopsisField.blur(); } });
+      synopsisField.addEventListener("mousedown", (event) => event.stopPropagation());
+      const excerptLength = synopsis ? 110 : 170;
       const card = el("li", { class: "cork-card" + (movable ? " movable" : ""), "data-chapter-index": String(index), draggable: movable ? "true" : "false" }, [
         el("div", { class: "cork-pin", "aria-hidden": "true" }),
         el("div", { class: "cork-number", text: titled ? "Chapter " + (index + 1 - min) : "Before chapter one" }),
         el("h3", { class: "cork-title", text: title }),
-        el("p", { class: "cork-excerpt", text: text ? (text.length > 170 ? text.slice(0, 170).replace(/\s+\S*$/, "") + "…" : text) : "Nothing written yet." }),
+        synopsisField,
+        el("p", { class: "cork-excerpt", text: text ? (text.length > excerptLength ? text.slice(0, excerptLength).replace(/\s+\S*$/, "") + "…" : text) : "Nothing written yet." }),
         el("div", { class: "cork-foot" }, [el("span", { class: "cork-words", text: words.toLocaleString() + (words === 1 ? " word" : " words") }), statusButton, open]),
       ]);
       corkGrid.appendChild(card);
