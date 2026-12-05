@@ -80,6 +80,7 @@ python -m unittest discover -s tests -p "test_*.py"
 node tests/test_analysis.js
 node tests/test_writing_tools.js
 node tests/test_style_check.js
+node tests/test_importer.mjs
 node --no-warnings tests/worker_api.mjs          # Worker against an in-memory D1
 node tests/editor_browser.spec.mjs               # browser tests (Playwright)
 node tests/editor_features_browser.spec.mjs

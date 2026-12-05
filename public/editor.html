@@ -263,7 +263,6 @@ body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.them
 .outline-item[data-status]::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;vertical-align:middle;background:#e0b46a}.outline-item[data-status="revising"]::before{background:#6f9bd1}.outline-item[data-status="done"]::before{background:#5fae63}
 @media(max-width:560px){.snapshot-row{flex-wrap:wrap}.snapshot-row>div:first-child{flex:1 1 100%}}
 </style>
-<script src="https://cdn.jsdelivr.net/npm/mammoth@1.13.0/mammoth.browser.min.js"></script>
 </head>
 <body>
 <header class="topbar">
@@ -283,7 +282,7 @@ body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.them
     <input id="titleInput" class="title-input" maxlength="160" aria-label="Project title" value="Untitled manuscript">
     <div class="project-actions">
       <button class="danger" type="button" onclick="deleteProject()">Delete project</button>
-      <input class="file-input" id="fileInput" type="file" accept=".txt,.docx,.pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf">
+      <input class="file-input" id="fileInput" type="file" accept=".docx,.pdf,.txt,.md,.markdown,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf">
     </div>
   </div>
 
@@ -593,113 +592,10 @@ async function hashText(value){
   return Array.from(new Uint8Array(digest)).map(function(byte){return byte.toString(16).padStart(2,'0')}).join('');
 }
 
-async function fileToHtml(file){
-  const name=file.name.toLowerCase();
-  if(name.endsWith('.txt')) return promoteImportedHeadings(textToHtml(await file.text()));
-  if(name.endsWith('.docx')){
-    if(!window.mammoth) throw new Error('DOCX import engine could not be loaded.');
-    const result=await window.mammoth.convertToHtml({
-      arrayBuffer:await file.arrayBuffer(),
-      includeDefaultStyleMap:true,
-      styleMap:[
-        "p[style-name='Title'] => h1:fresh",
-        "p[style-name='Subtitle'] => h2:fresh",
-        "p[style-name='Heading 1'] => h1:fresh",
-        "p[style-name='Heading 2'] => h2:fresh",
-        "p[style-name='Heading 3'] => h3:fresh",
-        "p[style-name='Heading 4'] => h4:fresh",
-        "p[style-name='Heading 5'] => h5:fresh",
-        "p[style-name='Heading 6'] => h6:fresh",
-        "p[style-name='Heading1'] => h1:fresh",
-        "p[style-name='Heading2'] => h2:fresh",
-        "p[style-name='Heading3'] => h3:fresh",
-        "p[style-name='Chapter'] => h1:fresh",
-        "p[style-name='Chapter Title'] => h1:fresh",
-        "p[style-name='Chapter Heading'] => h1:fresh",
-        "p[style-name='Section Heading'] => h2:fresh",
-        "p[style-name='Section Title'] => h2:fresh",
-        "p[style-name='Subheading'] => h3:fresh"
-      ]
-    });
-    return promoteImportedHeadings(result.value);
-  }
-  if(name.endsWith('.pdf')){
-    const pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@6.3.289/build/pdf.mjs');
-    pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@6.3.289/build/pdf.worker.mjs';
-    const pdf=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
-    const pages=[];
-    for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++){
-      const page=await pdf.getPage(pageNumber);
-      const text=await page.getTextContent();
-      pages.push(text.items.map(function(item){return item.str||''}).join(' '));
-    }
-    return promoteImportedHeadings(textToHtml(pages.join('\n\n')));
-  }
-  throw new Error('Unsupported file type. Please use .txt, .docx, or .pdf.');
-}
-function headingLevelForElement(element){
-  if(!element||!element.tagName)return 0;
-  const tag=String(element.tagName).toUpperCase();
-  if(/^H[1-6]$/.test(tag))return Number(tag.substring(1));
-  const text=String(element.textContent||'').trim();
-  if(!text||text.length>120||/[.!?]$/.test(text))return 0;
-  const style=String(element.getAttribute('style')||'').toLowerCase();
-  const className=String(element.className||'').toLowerCase();
-  const metadata=style+' '+className;
-  const headingStyle=metadata.match(/heading\s*([1-6])|heading([1-6])/i);
-  const outlineStyle=metadata.match(/(?:mso-)?outline-level\s*[:=]\s*([1-6])/i);
-  const dataLevel=String(element.getAttribute('data-heading-level')||element.getAttribute('aria-level')||'').match(/^[1-6]$/);
-  if(headingStyle)return Number(headingStyle[1]||headingStyle[2]);
-  if(outlineStyle)return Number(outlineStyle[1]);
-  if(String(element.getAttribute('role')||'').toLowerCase()==='heading'&&dataLevel)return Number(dataLevel[0]);
-  const looksStyled=/heading|title|subtitle|chapter|section/.test(metadata);
-  const looksLikeLabel=/^(chapter|part|section|prologue|epilogue|introduction|conclusion|appendix)\b/i.test(text);
-  const allCaps=text===text.toUpperCase()&&/[A-Z]/.test(text)&&text.length<=80;
-  const numbered=/^(?:chapter\s+)?(?:\d+|[ivxlcdm]+)[\s:.)-]+[A-Za-z]/i.test(text);
-  const hasOnlyBoldText=Array.from(element.children||[]).some(function(child){
-    return /^(STRONG|B)$/.test(child.tagName||'')&&String(child.textContent||'').trim()===text;
-  });
-  const centered=/text-align\s*:\s*center/.test(style);
-  const titleWords=text.split(/\s+/).filter(Boolean);
-  const titleCase=titleWords.length>=2&&titleWords.length<=8&&titleWords.every(function(word,index){
-    if(index===0)return /^[A-Z][A-Za-z'’-]*$/.test(word);
-    return /^(?:[A-Z][A-Za-z'’-]*|[IVXLCDM]+|[A-Z]{2,})$/.test(word);
-  });
-  if(looksLikeLabel||allCaps||numbered)return 1;
-  if(looksStyled||hasOnlyBoldText||centered||titleCase)return 2;
-  return 0;
-}
-function createHeadingFromElement(element,level){
-  const heading=document.createElement('h'+level);
-  while(element.firstChild)heading.appendChild(element.firstChild);
-  element.replaceWith(heading);
-  return heading;
-}
-function promoteHeadingCandidates(value){
-  const template=document.createElement('template');
-  template.innerHTML=String(value||'');
-  const paragraphs=Array.from(template.content.querySelectorAll('p'));
-  paragraphs.forEach(function(paragraph){
-    const level=headingLevelForElement(paragraph);
-    if(level>0)createHeadingFromElement(paragraph,level);
-  });
-  return template.innerHTML;
-}
-function promoteEditorHeadingCandidates(){
-  let changed=false;
-  Array.from(editor.querySelectorAll('p')).forEach(function(paragraph){
-    const level=headingLevelForElement(paragraph);
-    if(level>0){createHeadingFromElement(paragraph,level);changed=true}
-  });
-  return changed;
-}
-function promoteImportedHeadings(value){
-  return promoteHeadingCandidates(value);
-}
-function textToHtml(value){
-  const paragraphs=String(value||'').split(/\n\s*\n/);
-  if(paragraphs.length===1 && !paragraphs[0].trim())return '<p><br></p>';
-  return paragraphs.map(function(paragraph){return '<p>'+escapeHtml(paragraph).replace(/\n/g,'<br>')+'</p>'}).join('');
+let importerModule=null;
+async function loadImporter(){
+  if(!importerModule)importerModule=await import('/importer.js');
+  return importerModule;
 }
 function setMobilePane(name){
   const layout=document.querySelector('.layout');
@@ -753,7 +649,17 @@ function sectionStructureSignature(){
   return headings.length+'#'+sections.length+'#'+headingSignature;
 }
 function headingLevel(heading){return Number(String(heading.tagName||'').substring(1))||0}
-// Only the highest heading level present starts a new section page; lower
+// Chapters are the highest heading level used more than once: a lone title
+// heading above H2 chapters, or H2/H3 subheads inside H1 chapters, never
+// split the manuscript. With only single headings, the highest level wins.
+function sectionHeadingLevel(headings){
+  const counts={};
+  headings.forEach(function(heading){const level=headingLevel(heading);counts[level]=(counts[level]||0)+1});
+  const levels=Object.keys(counts).map(Number).sort(function(a,b){return a-b});
+  const repeated=levels.filter(function(level){return counts[level]>=2});
+  return repeated.length?repeated[0]:levels[0];
+}
+// Only headings at the section level start a new section page; lower
 // headings (H2 inside an H1 chapter, H3 inside an H2…) continue their parent.
 function sectionStarterHeadings(){
   const topLevel=Array.from(editor.querySelectorAll('h1,h2,h3,h4,h5,h6')).filter(function(heading){
@@ -761,8 +667,8 @@ function sectionStarterHeadings(){
     return parent===editor||(parent&&parent.classList.contains('mm-section')&&parent.parentElement===editor);
   });
   if(!topLevel.length)return [];
-  const top=Math.min.apply(null,topLevel.map(headingLevel));
-  return topLevel.filter(function(heading){return headingLevel(heading)<=top});
+  const level=sectionHeadingLevel(topLevel);
+  return topLevel.filter(function(heading){return headingLevel(heading)===level});
 }
 function sectionStructureNeedsSync(){
   const headings=sectionStarterHeadings();
@@ -793,7 +699,7 @@ function rebuildSections(){
 
   const children=Array.from(editor.childNodes);
   const headings=children.filter(function(node){return node.nodeType===1&&/^H[1-6]$/.test(node.tagName)});
-  const topLevel=headings.length?Math.min.apply(null,headings.map(headingLevel)):0;
+  const topLevel=headings.length?sectionHeadingLevel(headings):0;
   if(!headings.length){
     editor.classList.remove('has-sections');
     lastSectionStructureSignature=sectionStructureSignature();
@@ -805,7 +711,7 @@ function rebuildSections(){
   const fragment=document.createDocumentFragment();
   let section=null,index=0;
   children.forEach(function(node){
-    const isHeading=node.nodeType===1&&/^H[1-6]$/.test(node.tagName)&&headingLevel(node)<=topLevel;
+    const isHeading=node.nodeType===1&&/^H[1-6]$/.test(node.tagName)&&headingLevel(node)===topLevel;
     if(isHeading||!section){
       section=document.createElement('div');
       section.className='mm-section';
@@ -848,7 +754,6 @@ function normalizeSections(force){
   return sections;
 }
 function refreshEditorialStructure(checkHeadingCandidates){
-  if(checkHeadingCandidates)promoteEditorHeadingCandidates();
   const needsSync=checkHeadingCandidates||sectionStructureNeedsSync();
   const sections=normalizeSections(needsSync);
   refreshOutline();
@@ -903,27 +808,48 @@ function sectionTitle(section,index){
 fileInput.addEventListener('change',async function(){
   if(!fileInput.files.length)return;
   const file=fileInput.files[0];
-  saveStatus.textContent='Importing manuscript…';
+  fileInput.value='';
+  await importIntoOpenProject(file);
+});
+// Import a file into the project that is open. The current text is kept as a
+// snapshot first (History), and Undo restores it straight away.
+async function importIntoOpenProject(file){
+  if(!activeProjectId){showToast('Open a project first, then import into it.');return false}
+  let importer;
+  try{importer=await loadImporter()}catch(error){showToast('The importer could not be loaded. Check your connection and try again.');return false}
+  if(!importer.SUPPORTED_EXTENSIONS.test(file.name)){showToast('Please choose a .docx, .pdf, .txt or .md file.');return false}
+  const projectTitle=titleInput.value.trim()||'Untitled manuscript';
+  const hasText=Boolean(buildTextIndex().text.trim());
+  if(hasText&&!window.confirm('Replace the text of “'+projectTitle+'” with “'+file.name+'”?\n\nYour current text is saved as a snapshot first, so you can get it back from History.'))return false;
+  saveStatus.textContent='Importing '+file.name+'…';
   try{
+    const result=await importer.importFile(file);
+    const before=serializeEditorContent();
+    if(hasText&&window.mmSnapshots)await window.mmSnapshots.add('Before importing '+file.name,before,{force:true});
+    editor.innerHTML=result.html;
+    normalizeSections(true);
+    setActiveSection(0,false);
+    refreshOutline();
+    if(/^untitled manuscript$/i.test(projectTitle))titleInput.value=result.title;
+    currentAnalysis={word_count:0,words:[],passive:[],pacing:[],style:[],flagged_count:0};
+    visibleAnalysis=currentAnalysis;
+    dismissedIssues=new Set();
+    editor.dispatchEvent(new Event('input',{bubbles:true}));
     const saved=await saveProject();
-    if(!saved)throw new Error('Your current manuscript could not be saved. Import was cancelled.');
-    const content=await fileToHtml(file);
-    const title=(file.name.replace(/\.[^.]+$/,'').trim()||'Imported manuscript').slice(0,160);
-    const response=await fetch('/api/projects/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:file.name,title:title,content:content})});
-    const data=await response.json();
-    if(!response.ok)throw new Error(data.error||'Import failed.');
-    projects.unshift(data.project);
-    renderProjectSelect();
-    await loadProject(data.project.id);
-    showToast('Imported manuscript and saved it to your cloud account.');
+    if(!saved)throw new Error('The file was imported, but it could not be saved. Your previous text is in History.');
+    const chapters=result.chapters;
+    const message='Imported '+file.name+(chapters>1?' — '+chapters+' chapters found.':chapters===1?' — 1 chapter heading found.':' — no chapter headings found, so it is one section. Use H1 to split chapters.');
+    if(hasText&&window.mmTools)window.mmTools.showUndoToast(message,function(){window.mmTools.setManuscriptHtml(before);showToast('Import undone.')});
+    else showToast(message);
     await analyseProject();
+    return true;
   }catch(error){
     showToast(error.message||'Import failed.');
     saveStatus.textContent='Import failed';
-  }finally{
-    fileInput.value='';
+    return false;
   }
-});
+}
+window.importIntoOpenProject=importIntoOpenProject;
 
 async function createProject(){
   const title=window.prompt('Project name','Untitled manuscript');if(title===null)return;

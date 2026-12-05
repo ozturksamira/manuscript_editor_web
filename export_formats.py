@@ -203,7 +203,9 @@ def _blocks_to_xhtml(blocks):
 
 def split_chapters(blocks):
     levels = [int(block["type"][1]) for block in blocks if re.fullmatch(r"h[1-6]", block["type"])]
-    top = min(levels) if levels else 0
+    # Same rule as the editor: the highest heading level used more than once.
+    repeated = [level for level in set(levels) if levels.count(level) >= 2]
+    top = min(repeated) if repeated else (min(levels) if levels else 0)
     chapters = []
     current = None
     for block in blocks:

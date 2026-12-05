@@ -67,8 +67,9 @@ class FrontendRegressionTest(unittest.TestCase):
         self.assertIn("wordPrev", html)
         self.assertIn("writingJumpBottom", html)
         self.assertIn("manuscript-footer').scrollIntoView", html)
-        self.assertIn("function promoteImportedHeadings(value)", html)
-        self.assertIn("includeDefaultStyleMap:true", html)
+        self.assertIn("import('/importer.js')", html)
+        importer = (ROOT / "public" / "importer.js").read_text(encoding="utf-8")
+        self.assertIn("includeDefaultStyleMap: true", importer)
 
     def test_issue_text_removes_literal_newline_markers(self):
         html = (ROOT / "public" / "editor.html").read_text(encoding="utf-8")
@@ -77,9 +78,10 @@ class FrontendRegressionTest(unittest.TestCase):
 
     def test_editor_imports_pdf_and_keeps_actions_at_top(self):
         html = (ROOT / "public" / "editor.html").read_text(encoding="utf-8")
-        self.assertIn('accept=".txt,.docx,.pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf"', html)
-        self.assertIn("if(name.endsWith('.pdf'))", html)
-        self.assertIn("pdfjs-dist@6.3.289", html)
+        self.assertIn('accept=".docx,.pdf,.txt,.md,.markdown,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf"', html)
+        importer = (ROOT / "public" / "importer.js").read_text(encoding="utf-8")
+        self.assertIn('lower.endsWith(".pdf")', importer)
+        self.assertIn("pdfjs-dist@6.3.289", importer)
         self.assertIn('class="editor-top-actions"', html)
         self.assertIn('id="analyseButton"', html)
         self.assertIn('id="writingJumpBottom"', html)
@@ -107,12 +109,14 @@ class FrontendRegressionTest(unittest.TestCase):
 
     def test_analysis_refreshes_headings_and_contents(self):
         html = (ROOT / "public" / "editor.html").read_text(encoding="utf-8")
-        self.assertIn("function promoteEditorHeadingCandidates()", html)
+        # Analysis never turns paragraphs into headings; only import does,
+        # and only for clear chapter markers (see tests/test_importer.mjs).
+        self.assertNotIn("promoteEditorHeadingCandidates", html)
+        self.assertIn("function sectionHeadingLevel(headings)", html)
         self.assertIn("function refreshEditorialStructure(checkHeadingCandidates)", html)
         self.assertIn("refreshEditorialStructure(false);", html)
         self.assertIn("Checking headings and refreshing Contents…", html)
         self.assertIn("refreshOutline();", html)
-        self.assertIn("const numbered=/^(?:chapter\\s+)?(?:\\d+|[ivxlcdm]+)[\\s:.)-]+[A-Za-z]/i.test(text);", html)
 
     def test_overused_word_navigation_re_resolves_target_range(self):
         html = (ROOT / "public" / "editor.html").read_text(encoding="utf-8")
@@ -137,10 +141,9 @@ class FrontendRegressionTest(unittest.TestCase):
         self.assertIn("function rebuildSections()", html)
         self.assertIn("function getSelectionOffsets()", html)
         self.assertIn("function restoreSelectionOffsets(offsets)", html)
-        self.assertIn("mso-)?outline-level", html)
-        self.assertIn("const titleCase=titleWords.length>=2&&titleWords.length<=8", html)
-        self.assertIn("hasOnlyBoldText", html)
-        self.assertIn("text-align\\s*:\\s*center", html)
+        importer = (ROOT / "public" / "importer.js").read_text(encoding="utf-8")
+        self.assertIn("export function chapterMarker", importer)
+        self.assertNotIn("titleCase", importer)
         self.assertIn("refreshEditorialStructure(false);", html)
         self.assertIn("Checking headings and refreshing Contents…", html)
         self.assertNotIn("refreshEditorialStructure(true);", html[html.index("async function analyseProject()"):])
@@ -210,7 +213,8 @@ class FrontendRegressionTest(unittest.TestCase):
         html = (ROOT / "public" / "editor.html").read_text(encoding="utf-8")
         self.assertIn("const saved=await saveProject();if(!saved){renderProjectSelect();return}", html)
         self.assertIn("const saved=await saveProject();\n  if(!saved){showToast('Your current manuscript could not be saved. New project was cancelled.');return}", html)
-        self.assertIn("const saved=await saveProject();\n    if(!saved)throw new Error('Your current manuscript could not be saved. Import was cancelled.');", html)
+        self.assertIn("if(hasText&&window.mmSnapshots)await window.mmSnapshots.add('Before importing '+file.name,before,{force:true});", html)
+        self.assertIn("if(!saved)throw new Error('The file was imported, but it could not be saved. Your previous text is in History.');", html)
         self.assertIn("document.getElementById('projectsLink').addEventListener", html)
 
     def test_analysis_is_bound_to_current_manuscript(self):

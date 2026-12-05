@@ -63,16 +63,47 @@
       if (node.nodeType === 1 && (node.classList.contains("modal-backdrop") || node.classList.contains("palette-backdrop"))) watchDialog(node);
     }
   }).observe(document.body, { childList: true });
+  // When part of an open dialog re-renders and removes the focused control,
+  // put focus back on its replacement (same id) or the dialog's first control
+  // instead of letting it drop to the page behind.
+  let lastDialogFocus = null;
+  document.addEventListener("focusin", (event) => {
+    const dialog = topDialog();
+    lastDialogFocus = dialog && dialog.contains(event.target) ? event.target : null;
+  });
+  new MutationObserver(() => {
+    if (!lastDialogFocus || lastDialogFocus.isConnected) return;
+    const dialog = topDialog();
+    if (!dialog) { lastDialogFocus = null; return; }
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const replacement = lastDialogFocus.id ? dialog.querySelector("#" + CSS.escape(lastDialogFocus.id)) : null;
+    const target = replacement || visibleFocusables(dialog)[0];
+    lastDialogFocus = null;
+    if (target) target.focus({ preventScroll: true });
+  }).observe(document.body, { childList: true, subtree: true });
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Tab") return;
     const dialog = topDialog();
     if (!dialog) return;
     const items = visibleFocusables(dialog);
     if (!items.length) { event.preventDefault(); return; }
-    const first = items[0], last = items[items.length - 1];
-    if (!dialog.contains(document.activeElement)) { event.preventDefault(); first.focus(); return; }
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    // Move focus ourselves rather than letting the browser pick the next
+    // stop: dialogs re-render parts of themselves, and a re-rendered control
+    // would otherwise let focus slip out to the page behind.
+    event.preventDefault();
+    const active = document.activeElement;
+    let index = items.indexOf(active);
+    if (index < 0 && dialog.contains(active)) {
+      // Focus is on something not in the list (e.g. the dialog itself): find
+      // the nearest control after it in document order.
+      const following = items.findIndex((item) => active.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (following < 0) index = event.shiftKey ? items.length : items.length - 1;
+      else index = event.shiftKey ? following : following - 1;
+    }
+    let next;
+    if (index < 0 && !dialog.contains(active)) next = event.shiftKey ? items[items.length - 1] : items[0];
+    else next = items[(index + (event.shiftKey ? -1 : 1) + items.length) % items.length];
+    next.focus();
   }, true);
 
   // ------------------------------------------------------------ view menu
@@ -1267,7 +1298,7 @@
 
   // Drop a manuscript file anywhere on the editor to import it.
   const dropZone = T.el("div", { class: "drop-overlay", id: "dropOverlay", hidden: true });
-  dropZone.innerHTML = '<div class="drop-card"><strong>Drop to import</strong><span>.docx, .pdf or .txt</span></div>';
+  dropZone.innerHTML = '<div class="drop-card"><strong>Drop to import into this project</strong><span>.docx, .pdf, .txt or .md</span></div>';
   document.body.appendChild(dropZone);
   const fileField = document.getElementById("fileInput");
   let dragDepth = 0;
@@ -1294,11 +1325,8 @@
     dropZone.hidden = true;
     const file = event.dataTransfer.files[0];
     if (!file) return;
-    if (!/\.(docx|pdf|txt)$/i.test(file.name)) { showToast("Drop a .docx, .pdf or .txt file to import it."); return; }
-    const transfer = new DataTransfer();
-    transfer.items.add(file);
-    fileField.files = transfer.files;
-    fileField.dispatchEvent(new Event("change"));
+    if (!/\.(docx|pdf|txt|md|markdown)$/i.test(file.name)) { showToast("Drop a .docx, .pdf, .txt or .md file to import it."); return; }
+    window.importIntoOpenProject(file);
   });
 
   if (typeof activeProjectId !== "undefined" && activeProjectId) loadNotes();

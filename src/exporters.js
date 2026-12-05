@@ -557,7 +557,9 @@ function blockText(block) {
 // Split a manuscript into chapters at its top-level headings.
 export function splitChapters(blocks) {
   const levels = blocks.map((block) => (/^h([1-6])$/.exec(block.type) || [])[1]).filter(Boolean).map(Number);
-  const top = levels.length ? Math.min(...levels) : 0;
+  // Same rule as the editor: the highest heading level used more than once.
+  const repeated = [...new Set(levels)].filter((level) => levels.filter((value) => value === level).length >= 2);
+  const top = repeated.length ? Math.min(...repeated) : levels.length ? Math.min(...levels) : 0;
   const chapters = [];
   let current = null;
   for (const block of blocks) {

@@ -100,6 +100,16 @@ try {
   const chapters = await page.evaluate(() => Array.from(editor.querySelectorAll(":scope > .mm-section")).map((section) => Array.from(section.children).map((node) => node.tagName + ":" + node.textContent).join("|")));
   if (chapters.join(" / ") !== "H1:Chapter One|P:Mara felt the cold wind. / H1:Chapter Two|P:The lantern swung over the harbour.") fail("Chapters built wrongly: " + chapters.join(" / "));
 
+  // Sections follow the chapter level: a lone title above H2 chapters, and
+  // subheads inside chapters, never start sections of their own.
+  const sectionHeads = async (html) => page.evaluate((value) => { window.mmTools.setManuscriptHtml(value); return Array.from(editor.querySelectorAll(":scope > .mm-section")).map((section) => section.firstElementChild.tagName + ":" + section.firstElementChild.textContent); }, html);
+  let heads = await sectionHeads("<h1>The Harbour</h1><p>A novel.</p><h2>One</h2><p>a</p><h3>Scene</h3><p>b</p><h2>Two</h2><p>c</p>");
+  if (heads.join("|") !== "H1:The Harbour|H2:One|H2:Two") fail("Title should stay in the opening, H2 chapters should be sections: " + heads.join("|"));
+  heads = await sectionHeads("<h1>One</h1><p>a</p><h2>Scene A</h2><p>b</p><h2>Scene B</h2><p>c</p><h1>Two</h1><p>d</p>");
+  if (heads.join("|") !== "H1:One|H1:Two") fail("Subheads should stay inside their chapter: " + heads.join("|"));
+  await page.evaluate(() => document.execCommand("undo"));
+  await page.evaluate((html) => window.mmTools.setManuscriptHtml(html), "<h1>Chapter One</h1><p>Mara felt the cold wind.</p><h1>Chapter Two</h1><p>The lantern swung over the harbour.</p>");
+
   await page.keyboard.press("Control+s");
   await page.locator("#saveStatus", { hasText: /Saved/ }).waitFor();
   await page.reload({ waitUntil: "domcontentloaded" });

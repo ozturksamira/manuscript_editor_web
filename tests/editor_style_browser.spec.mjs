@@ -138,7 +138,7 @@ try {
   await page.waitForFunction(() => document.getElementById("targetLine") && /of 1,000 words \(\d+%\)/.test(document.getElementById("targetLine").textContent));
   if (await page.evaluate(() => localStorage.getItem("mm.target.1")) !== "1000") fail("Manuscript target should be saved");
   for (let i = 0; i < 25; i += 1) await page.keyboard.press("Tab");
-  if (!await page.evaluate(() => document.getElementById("insightsBackdrop").contains(document.activeElement))) fail("Tab should stay inside the open dialog");
+  if (!await page.evaluate(() => document.getElementById("insightsBackdrop").contains(document.activeElement))) fail("Tab should stay inside the open dialog: " + await page.evaluate(() => { const a = document.activeElement; return a.tagName + "#" + a.id + "." + a.className + " | open: " + Array.from(document.querySelectorAll(".modal-backdrop.open,.palette-backdrop.open")).map((n) => n.id).join(",") + " | parent: " + (a.closest("[id]") || {}).id; }));
   await page.keyboard.press("Shift+Tab");
   if (!await page.evaluate(() => document.getElementById("insightsBackdrop").contains(document.activeElement))) fail("Shift+Tab should stay inside the open dialog");
   await page.keyboard.press("Escape");
@@ -321,26 +321,34 @@ try {
   await page.keyboard.press("Control+Alt+Digit0");
   if ((await page.locator("#richEditor h2").count()) !== headingsBefore) fail("Ctrl+Alt+0 should restore a paragraph");
 
-  // Dropping a file on the page imports it.
-  let importBody = null;
-  await page.route("**/api/projects/import", async (route) => {
-    importBody = JSON.parse(route.request().postData());
-    await route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "Test import stopped." }) });
-  });
-  await page.evaluate(() => {
+  // Dropping a file imports it into the open project (after a confirm), keeps
+  // only real chapter markers as sections, and can be undone.
+  let createdProject = false;
+  await page.route("**/api/projects/import", (route) => { createdProject = true; return route.fulfill({ status: 500, body: "{}" }); });
+  const beforeImport = await page.evaluate(() => serializeEditorContent());
+  const dropped = "Chapter One\nThe Lantern Keeper\n\nIt was dark. The Morning After was quiet.\n\nThe Long Night\n\nShe waited.\n\nChapter Two\n\nMorning came.";
+  await page.evaluate((text) => {
     const transfer = new DataTransfer();
-    transfer.items.add(new File(["First line\n\nSecond line"], "dropped.txt", { type: "text/plain" }));
+    transfer.items.add(new File([text], "dropped.txt", { type: "text/plain" }));
     window.dispatchEvent(new DragEvent("dragenter", { dataTransfer: transfer, bubbles: true }));
-  });
+  }, dropped);
   if (await page.locator("#dropOverlay").isHidden()) fail("Drop overlay should appear while dragging a file");
-  await page.evaluate(() => {
+  await page.evaluate((text) => {
     const transfer = new DataTransfer();
-    transfer.items.add(new File(["First line\n\nSecond line"], "dropped.txt", { type: "text/plain" }));
+    transfer.items.add(new File([text], "dropped.txt", { type: "text/plain" }));
     window.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true }));
-  });
-  await page.waitForFunction(() => document.querySelector(".toast") && document.querySelector(".toast").textContent.includes("Test import stopped"));
-  if (!importBody || importBody.filename !== "dropped.txt" || !importBody.content.includes("Second line")) fail("Dropped file should be imported: " + JSON.stringify(importBody));
+  }, dropped);
+  await page.waitForFunction(() => document.querySelector("#undoToast.show") && document.querySelector("#undoToast").textContent.includes("2 chapters found"));
+  if (createdProject) fail("Import should not create a new project");
+  if (await page.evaluate(() => activeProjectId) !== 1) fail("Import should stay in the open project");
+  const importedSections = await page.evaluate(() => Array.from(editor.querySelectorAll(":scope > .mm-section")).map((section) => section.firstElementChild.tagName + ":" + section.firstElementChild.textContent));
+  if (importedSections.join("|") !== "H1:Chapter One|H1:Chapter Two") fail("Only chapter markers should become sections: " + importedSections.join("|"));
+  if (await page.locator("#richEditor h2, #richEditor h3").count()) fail("Title-case lines must stay paragraphs");
+  if (!savedContent.includes("The Long Night") || !savedContent.includes("<h1>Chapter Two</h1>")) fail("Imported text should be saved to the open project");
+  if (!(await page.evaluate(() => window.mmSnapshots.list().some((item) => /Before importing dropped.txt/.test(item.label))))) fail("A snapshot should be kept before importing");
   if (await page.locator("#dropOverlay").isVisible()) fail("Drop overlay should hide after the drop");
+  await page.locator("#undoToast button", { hasText: "Undo" }).click();
+  if ((await page.evaluate(() => serializeEditorContent())) !== beforeImport) fail("Undo should restore the text from before the import");
 
   if (errors.length) fail("Page errors: " + errors.join(" | "));
   await browser.close();
