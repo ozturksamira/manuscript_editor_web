@@ -1,7 +1,7 @@
 // Tests for the submission check (public/readiness.js).
 // Usage: node tests/test_readiness.mjs
 import assert from "node:assert/strict";
-import { readinessReport, chapterNumber, curlyQuotes, fixDashes, fixSpacing } from "../public/readiness.js";
+import { readinessReport, renumberTitle, renumberTitles, chapterNumber, curlyQuotes, fixDashes, fixSpacing } from "../public/readiness.js";
 
 for (const [title, n] of [["Chapter 1", 1], ["Chapter Twelve: The Fall", 12], ["CHAPTER XIV", 14], ["Chapter Twenty-Three", 23], ["Chapter One.", 1], ["Prologue", null], ["The Harbour", null]]) {
   assert.equal(chapterNumber(title), n, title);
@@ -40,4 +40,10 @@ assert.equal(curlyQuotes("\"Don't,\" she said. 'Fine.'"), "“Don’t,” she sa
 assert.equal(curlyQuotes("\"end", "x"), "”end", "a quote after a letter closes");
 assert.equal(fixDashes("wait -- no"), "wait—no");
 assert.equal(fixSpacing("One  two , three ."), "One two, three.");
+// Renumbering keeps each title's style and subtitle.
+for (const [title, n, expected] of [["Chapter 3: The Fall", 2, "Chapter 2: The Fall"], ["CHAPTER THREE", 4, "CHAPTER FOUR"], ["Chapter Nine", 21, "Chapter Twenty-One"], ["Chapter XIV", 9, "Chapter IX"], ["chapter iv — Lanterns", 5, "chapter v — Lanterns"], ["Chapter One The Harbour", 2, "Chapter Two The Harbour"], ["Prologue", 3, "Prologue"], ["Chapter Ten", 11, "Chapter Eleven"]]) {
+  assert.equal(renumberTitle(title, n), expected, title);
+}
+assert.deepEqual(renumberTitles(["Prologue", "Chapter 1", "Chapter 3", "Interlude", "Chapter 2: Back"]), ["Prologue", "Chapter 1", "Chapter 2", "Interlude", "Chapter 3: Back"]);
+assert.equal(failed.numbering.fix, "renumber");
 console.log("Readiness tests passed.");

@@ -195,6 +195,9 @@ try {
   await page.locator('.readiness-item[data-check="quotes"] button', { hasText: "Make all quotes curly" }).click();
   await page.waitForFunction(() => !document.querySelector('.readiness-item[data-check="quotes"].warn'), null, { timeout: 3000 }).catch(() => fail("Quote fix did not clear the check"));
   if (!(await page.evaluate(() => editor.textContent)).includes("“Wait,” she said.")) fail("Quotes were not made curly: " + await page.evaluate(() => editor.textContent));
+  await page.locator('.readiness-item[data-check="numbering"] button', { hasText: "Renumber chapters" }).click();
+  await page.waitForFunction(() => !document.querySelector('.readiness-item[data-check="numbering"].warn'), null, { timeout: 3000 }).catch(() => fail("Renumbering did not clear the check"));
+  if (await page.evaluate(() => Array.from(editor.querySelectorAll("h1")).map((h) => h.textContent).join("|")) !== "Chapter One|Chapter Two") fail("Chapters were not renumbered");
   await page.locator('.readiness-item[data-check="placeholders"] button', { hasText: "Show" }).click();
   await page.waitForFunction(() => Array.from(CSS.highlights.values()).some((highlight) => Array.from(highlight).some((range) => range.toString() === "TK")), null, { timeout: 3000 }).catch(() => fail("Show should highlight the placeholder"));
   await page.locator("#undoToast .undo-button").click().catch(() => {});

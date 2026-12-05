@@ -33,6 +33,58 @@ export function chapterNumber(title) {
   return null;
 }
 
+// "Chapter 3: The Fall" -> { prefix: "Chapter ", token: "3", rest: ": The Fall" }
+const UNIT_WORDS = NUMBER_WORDS.slice(1, 20).join("|");
+const TENS_WORDS = Object.keys(TENS).join("|");
+const CHAPTER_TOKEN_RE = new RegExp("^(chapter\\s+)(\\d{1,4}|(?:" + TENS_WORDS + ")(?:[-\\s](?:" + NUMBER_WORDS.slice(1, 10).join("|") + "))?|(?:" + UNIT_WORDS + ")|[ivxlcdm]{1,8})(?![a-z0-9])(.*)$", "i");
+
+function toRoman(n) {
+  const table = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]];
+  let out = "";
+  for (const [value, letters] of table) while (n >= value) { out += letters; n -= value; }
+  return out;
+}
+function toWords(n) {
+  if (n < 20) return NUMBER_WORDS[n];
+  if (n < 100) {
+    const tens = Object.keys(TENS).find((key) => TENS[key] === Math.floor(n / 10) * 10);
+    return n % 10 ? tens + "-" + NUMBER_WORDS[n % 10] : tens;
+  }
+  return String(n);
+}
+function sameCase(model, value) {
+  if (model === model.toUpperCase() && /[A-Z]/.test(model)) return value.toUpperCase();
+  if (model[0] === model[0].toUpperCase() && /[A-Z]/.test(model[0])) return value.replace(/(^|-)([a-z])/g, (all, dash, ch) => dash + ch.toUpperCase());
+  return value;
+}
+
+// Give a "Chapter N" title a new number in the same style (digits, words or
+// Roman numerals, same case), keeping its subtitle. Other titles are unchanged.
+export function renumberTitle(title, n) {
+  const match = String(title).match(CHAPTER_TOKEN_RE);
+  if (!match) return title;
+  const [, prefix, token, rest] = match;
+  let value;
+  if (/^\d+$/.test(token)) value = String(n);
+  else if (/^[ivxlcdm]+$/i.test(token) && !new RegExp("^(?:" + UNIT_WORDS + ")$", "i").test(token)) value = sameCase(token === token.toUpperCase() ? "X" : "x", toRoman(n));
+  else value = sameCase(token, toWords(n));
+  return prefix + value + rest;
+}
+
+// New titles for a list of chapter titles, numbering the "Chapter N" ones
+// from the first one's number (usually 1) in order.
+export function renumberTitles(titles) {
+  let next = null;
+  return titles.map((title) => {
+    const n = chapterNumber(title);
+    if (n === null || !Number.isFinite(n) || !CHAPTER_TOKEN_RE.test(title)) return title;
+    if (next === null) next = 1;
+    const updated = renumberTitle(title, next);
+    next += 1;
+    return updated;
+  });
+}
+
 function allMatches(text, pattern, limit = 200) {
   const hits = [];
   pattern.lastIndex = 0;
@@ -71,7 +123,7 @@ export function readinessReport({ title = "", text = "", chapters = [], openComm
   });
   check("numbering", "Chapter numbers run in order", !numberingProblems.length,
     numberingProblems.length ? "“" + numberingProblems[0].chapter.title + "” follows chapter " + (numberingProblems[0].expected - 1) + " — expected chapter " + numberingProblems[0].expected + "." : (numbered.length >= 2 ? "Chapters " + numbered[0].n + " to " + numbered[numbered.length - 1].n + " are in sequence." : "No numbered chapters to check."),
-    numberingProblems.map((item) => ({ start: item.chapter.start, end: item.chapter.start + item.chapter.title.length })));
+    numberingProblems.map((item) => ({ start: item.chapter.start, end: item.chapter.start + item.chapter.title.length })), { fix: numberingProblems.length ? "renumber" : null });
 
   // Quote style: all curly or all straight, not both.
   const straight = allMatches(text, /["]|(?<![A-Za-z])'|'(?![A-Za-z])/g, 400);

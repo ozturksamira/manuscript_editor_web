@@ -984,6 +984,7 @@
       { label: "Rewrite: change tense or point of view", run: click("rewriteToolButton") },
       { label: "Manuscript insights", run: () => T.showInsights() },
       { label: "Submission check: is the manuscript ready to send?", run: () => window.mmReadiness.open() },
+      { label: "Renumber chapters in order", run: () => window.mmRenumberChapters() },
       { label: "Insert scene break (* * *)", run: () => { editor.focus(); insertRule(); } },
       { label: "Watch words: flag words you overuse", run: () => window.openWatchWords() },
       { label: "Tidy headings: turn sentences marked as headings back into text", run: () => tidyHeadings() },
@@ -1533,6 +1534,7 @@ window.mmTidyHeadings = tidyHeadings;
       if (!item.ok && item.hits.length) {
         actions.push(el("button", { type: "button", class: "readiness-action", text: item.hits.length > 1 ? "Show first" : "Show", onclick: () => { T.closeModal(modal.backdrop); setMobilePane("writing"); jumpToOffsets(item.hits[0].start, item.hits[0].end); } }));
       }
+      if (!item.ok && item.fix === "renumber") actions.push(el("button", { type: "button", class: "readiness-action primary", text: "Renumber chapters", onclick: async () => { if (await renumberChapters()) render(); } }));
       const fixes = { curly: ["Make all quotes curly", (value, before) => lib.curlyQuotes(value, before)], dashes: ["Use em dashes", (value) => lib.fixDashes(value)], spacing: ["Fix spacing", (value) => lib.fixSpacing(value)] };
       if (!item.ok && item.fix && fixes[item.fix]) {
         const [label, transform] = fixes[item.fix];
@@ -1547,6 +1549,38 @@ window.mmTidyHeadings = tidyHeadings;
       ]);
     }));
   }
+  // Renumber "Chapter N" headings in order (after chapters were moved),
+  // keeping corkboard statuses and synopses with their chapters.
+  async function renumberChapters() {
+    const lib = await load();
+    const headings = Array.from(editor.querySelectorAll(":scope > .mm-section")).map((section) => section.firstElementChild).filter((node) => node && /^H[1-6]$/.test(node.tagName));
+    const before = headings.map((node) => node.textContent.trim());
+    const after = lib.renumberTitles(before);
+    const renamed = new Map();
+    const count = T.runBulkChange("Renumber chapters", () => {
+      let changed = 0;
+      headings.forEach((node, i) => {
+        if (after[i] === before[i]) return;
+        node.textContent = after[i];
+        renamed.set(before[i], after[i]);
+        changed += 1;
+      });
+      if (changed) refreshOutline();
+      return changed;
+    });
+    if (!count) { showToast("Chapter numbers are already in order."); return 0; }
+    for (const prefix of ["mm.cork.", "mm.synopsis."]) {
+      const key = prefix + String(activeProjectId || "");
+      let map = {};
+      try { map = JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch {}
+      const next = {};
+      for (const [title, value] of Object.entries(map)) next[renamed.has(title) ? renamed.get(title) : title] = value;
+      try { localStorage.setItem(key, JSON.stringify(next)); } catch {}
+    }
+    if (window.mmCorkboard) window.mmCorkboard.render();
+    return count;
+  }
+  window.mmRenumberChapters = renumberChapters;
   async function openReadiness() {
     await render();
     openModal(modal.backdrop);
