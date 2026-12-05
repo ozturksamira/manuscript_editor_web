@@ -231,6 +231,18 @@ try {
   await page.waitForFunction(() => Array.from(CSS.highlights.values()).some((highlight) => Array.from(highlight).some((range) => range.toString() === "TK")), null, { timeout: 3000 }).catch(() => fail("Show should highlight the placeholder"));
   await page.locator("#undoToast .undo-button").click().catch(() => {});
 
+  // Offline: the status says so, the text is kept in this browser, and it
+  // saves on its own when the connection comes back.
+  await page.context().setOffline(true);
+  await page.locator("#richEditor .mm-section-active p").last().click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Written on a train.");
+  await page.locator("#saveStatus", { hasText: "Offline" }).waitFor({ timeout: 8000 }).catch(async () => fail("Offline status missing: " + await page.locator("#saveStatus").innerText()));
+  if (!(await page.evaluate(() => localStorage.getItem("mm.draft." + activeProjectId) || "")).includes("Written on a train.")) fail("Offline text should be kept in this browser");
+  await page.context().setOffline(false);
+  await page.locator("#saveStatus", { hasText: "Saved" }).waitFor({ timeout: 8000 }).catch(async () => fail("Should save when back online: " + await page.locator("#saveStatus").innerText()));
+  if (!(await page.evaluate(async () => (await (await fetch("/api/projects/" + activeProjectId)).json()).project.content || "")).includes("Written on a train.")) fail("Offline text did not reach the server");
+
   // Insights: repeated phrases across the manuscript, each one findable.
   await page.evaluate(() => window.mmTools.setManuscriptHtml("<h1>Chapter One</h1><p>She took a deep breath. He took a deep breath and waited.</p><h1>Chapter Two</h1><p>They took a deep breath. The sea was calm.</p>"));
   await page.evaluate(() => window.mmTools.showInsights());

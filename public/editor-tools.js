@@ -973,6 +973,7 @@
     if (!manuscriptDirty) { try { localStorage.removeItem(draftKey(event.detail && event.detail.id)); } catch {} }
   });
   window.addEventListener("beforeunload", () => { if (manuscriptDirty) writeDraft(); });
+  document.addEventListener("mm:save-failed", () => { clearTimeout(draftTimer); writeDraft(); });
   function checkForDraft(detail) {
     recoveryBanner.hidden = true;
     pendingDraft = null;

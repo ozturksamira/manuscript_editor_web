@@ -287,6 +287,7 @@ body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.them
 .cork-card.has-pov{box-shadow:inset 0 4px 0 var(--pov-color),0 2px 0 rgba(0,0,0,.05),0 10px 22px rgba(46,28,14,.28)}.cork-card.has-pov .cork-pov{color:var(--pov-color)}.cork-card.pov-dimmed{opacity:.35}.cork-pov-filter{display:flex;flex-wrap:wrap;align-items:center;gap:5px}.cork-pov-label{font:700 11px system-ui,sans-serif;letter-spacing:.06em;color:#3b2a20;margin-right:2px}.cork-pov-chip{border:1px solid rgba(123,92,75,.3);background:rgba(255,253,247,.9);border-radius:999px;padding:3px 10px;font:12px system-ui,sans-serif;color:var(--pov-color,#5b463a);cursor:pointer}.cork-pov-chip[aria-pressed="true"]{background:var(--pov-color,#7b5c4b);border-color:var(--pov-color,#7b5c4b);color:#fff}
 .reader-funnel .rhythm-count{min-width:80px;white-space:nowrap}.reader-funnel .funnel-drop .rhythm-label{color:#a4572a;font-weight:700}.reader-funnel .funnel-drop .rhythm-label::after{content:" ↓"}
 .cork-order{display:inline-flex;border:1px solid rgba(123,92,75,.3);border-radius:999px;background:rgba(255,253,247,.9);padding:2px}.cork-order-option{border:0;background:transparent;border-radius:999px;padding:3px 10px;font:12px system-ui,sans-serif;color:#3b2a20;cursor:pointer}.cork-order-option[aria-pressed="true"]{background:#7b5c4b;color:#fff}.cork-grid.story-order .cork-number::after{content:" · story order";font-weight:400;opacity:.7}
+.save-status.offline{color:#a4572a;font-weight:700}
 </style>
 </head>
 <body>
@@ -1038,6 +1039,7 @@ async function saveProject(keepalive){
         if(choice==='overwrite'){force=true;savedVersion=-1;continue}
         return false;
       }
+      if(response.status===401){const signedOut=new Error('signed-out');signedOut.kind='auth';throw signedOut}
       if(!response.ok)throw new Error('Save failed');
       const data=await response.json();
       if(data.updated_at)projectBaseUpdatedAt=data.updated_at;
@@ -1047,14 +1049,27 @@ async function saveProject(keepalive){
       renderProjectSelect();projectSelect.value=String(activeProjectId);
     }while(savedVersion!==manuscriptChangeVersion);
     saveStatus.textContent='Saved just now';
+    saveStatus.classList.remove('offline');
+    clearTimeout(saveRetryTimer);
     manuscriptDirty=false;
     document.dispatchEvent(new CustomEvent('mm:saved',{detail:{id:activeProjectId}}));
     return true;
-  }catch(error){saveStatus.textContent='Save failed — changes were not saved';return false}
+  }catch(error){
+    // Keep the writing safe in this browser, say plainly what happened, and
+    // try again on its own: when the connection returns, or every 30 s.
+    const offline=!navigator.onLine||error instanceof TypeError;
+    saveStatus.textContent=error&&error.kind==='auth'?'Signed out — log in again to save. Your text is kept in this browser.':offline?'Offline — your changes are kept in this browser and will save when you’re back online.':'Save failed — retrying shortly. Your text is kept in this browser.';
+    saveStatus.classList.add('offline');
+    document.dispatchEvent(new CustomEvent('mm:save-failed',{detail:{id:activeProjectId,offline:offline}}));
+    clearTimeout(saveRetryTimer);
+    if(!(error&&error.kind==='auth'))saveRetryTimer=setTimeout(function(){if(manuscriptDirty)saveProject()},30000);
+    return false}
   finally{saveInFlight=null}
   })();
   return saveInFlight;
 }
+let saveRetryTimer=null;
+window.addEventListener('online',function(){if(activeProjectId&&manuscriptDirty){saveStatus.textContent='Back online — saving…';saveProject()}});
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'&&manuscriptDirty)saveProject(true)});
 window.addEventListener('beforeunload',function(){if(activeProjectId&&manuscriptDirty)saveProject(true)});
 
