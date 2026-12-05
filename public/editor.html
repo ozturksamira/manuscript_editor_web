@@ -288,6 +288,9 @@ body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.them
 .reader-funnel .rhythm-count{min-width:80px;white-space:nowrap}.reader-funnel .funnel-drop .rhythm-label{color:#a4572a;font-weight:700}.reader-funnel .funnel-drop .rhythm-label::after{content:" ↓"}
 .cork-order{display:inline-flex;border:1px solid rgba(123,92,75,.3);border-radius:999px;background:rgba(255,253,247,.9);padding:2px}.cork-order-option{border:0;background:transparent;border-radius:999px;padding:3px 10px;font:12px system-ui,sans-serif;color:#3b2a20;cursor:pointer}.cork-order-option[aria-pressed="true"]{background:#7b5c4b;color:#fff}.cork-grid.story-order .cork-number::after{content:" · story order";font-weight:400;opacity:.7}
 .save-status.offline{color:#a4572a;font-weight:700}
+.bible-kind-select{flex:0 0 auto;width:auto;min-width:96px}.bible-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}.bible-tab{border:1px solid var(--line);background:var(--pearl);color:var(--burgundy);border-radius:999px;padding:4px 11px;font:12px system-ui,sans-serif;cursor:pointer}.bible-tab[aria-pressed="true"]{background:var(--umber);border-color:var(--umber);color:var(--pearl)}.bible-kind{border:1px solid var(--line);background:transparent;color:var(--umber);border-radius:999px;padding:2px 6px;font:11px system-ui,sans-serif}.bible-aliases{width:100%;border:0;border-bottom:1px dashed var(--line);background:transparent;color:var(--umber);font:12.5px system-ui,sans-serif;padding:4px 2px;margin:2px 0 8px;outline:none}.bible-aliases:focus{border-bottom-color:var(--umber)}body.theme-night .bible-tab{background:#2a231f;color:#efe3d6}
+.bible-name{font:600 1.05rem "Playfair Display",Georgia,serif;color:var(--burgundy)}body.theme-night .bible-name{color:#efe3d6}
+.bible-card .cast-head .bible-kind{margin:0 auto 0 10px}
 </style>
 </head>
 <body>
@@ -311,6 +314,7 @@ body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.them
       <div class="project-menu" id="projectMenu" role="menu" hidden>
         <button type="button" role="menuitem" data-action="cork">Corkboard</button>
         <button type="button" role="menuitem" data-action="cast">Characters</button>
+        <button type="button" role="menuitem" data-action="bible">Story bible</button>
         <hr>
         <button type="button" role="menuitem" data-action="readiness">Submission check…</button>
         <button type="button" role="menuitem" data-action="pitch">Pitch kit…</button>
@@ -954,6 +958,7 @@ async function createProject(){
     else if(action==='duplicate')duplicateCurrentProject();
     else if(action==='cork'&&window.mmCorkboard)window.mmCorkboard.open();
     else if(action==='cast'&&window.mmCast)window.mmCast.open();
+    else if(action==='bible'&&window.mmBible)window.mmBible.open();
     else if(action==='all'){const saved=await saveProject();if(saved)location.href='/projects/'}
     else if(action==='delete')deleteProject();
   });

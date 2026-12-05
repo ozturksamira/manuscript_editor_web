@@ -231,6 +231,33 @@ try {
   await page.waitForFunction(() => Array.from(CSS.highlights.values()).some((highlight) => Array.from(highlight).some((range) => range.toString() === "TK")), null, { timeout: 3000 }).catch(() => fail("Show should highlight the placeholder"));
   await page.locator("#undoToast .undo-button").click().catch(() => {});
 
+  // Story bible: entries with kinds, aliases, mentions, synced with notes.
+  await page.evaluate(() => window.mmTools.setManuscriptHtml("<h1>Chapter One</h1><p>He saw Mara at the dock.</p><h1>Chapter Two</h1><p>The ferry was late. The Ferry’s horn sounded.</p>"));
+  await page.locator("#projectMenuButton").click();
+  await page.locator('#projectMenu [data-action="bible"]').click();
+  await page.locator("#bibleBackdrop.open").waitFor();
+  await page.locator("#bibleName").fill("ferry");
+  await page.locator("#bibleKind").selectOption("object");
+  await page.locator("#bibleAdd").click();
+  const ferryCard = page.locator('.bible-card[data-name="ferry"]');
+  if (await ferryCard.locator(".bible-meta").innerText() !== "2 mentions · first in “Chapter Two”") fail("Bible mentions wrong: " + await ferryCard.locator(".bible-meta").innerText());
+  await ferryCard.locator(".bible-aliases").fill("the dock");
+  await ferryCard.locator(".bible-aliases").press("Tab");
+  if (await page.locator('.bible-card[data-name="ferry"] .bible-meta').innerText() !== "3 mentions · first in “Chapter One”") fail("Aliases should count: " + await page.locator('.bible-card[data-name="ferry"] .bible-meta').innerText());
+  await page.locator('.bible-card[data-name="ferry"] .cast-note').fill("Runs twice a day.");
+  await page.locator("#bibleName").fill("Saltmarsh");
+  await page.locator("#bibleKind").selectOption("place");
+  await page.locator("#bibleName").press("Enter");
+  if (await page.locator(".bible-card").count() !== 2) fail("Two bible entries expected");
+  await page.locator('#bibleTabs [data-kind="place"]').click();
+  if (await page.locator(".bible-card").count() !== 1) fail("Kind filter should show one entry");
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/22b-bible.png" });
+  await page.waitForFunction(async () => {
+    const bible = (await (await fetch("/api/projects/" + activeProjectId + "/notes")).json()).notes.bible;
+    return bible.length === 2 && bible.some((item) => item.name === "ferry" && item.kind === "object" && item.aliases === "the dock" && item.notes === "Runs twice a day.");
+  }, null, { timeout: 6000, polling: 300 }).catch(() => fail("Story bible was not synced"));
+  await page.keyboard.press("Escape");
+
   // Offline: the status says so, the text is kept in this browser, and it
   // saves on its own when the connection comes back.
   await page.context().setOffline(true);
@@ -458,7 +485,7 @@ try {
   const projectCount = await page.locator("#projectSelect option").count();
   await page.locator("#projectMenuButton").click();
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/26-menu.png" });
-  for (let i = 0; i < 7; i += 1) await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 8; i += 1) await page.keyboard.press("ArrowDown");
   if (await page.evaluate(() => document.activeElement.dataset.action) !== "duplicate") fail("Arrow keys should move through the project menu");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => /\(copy\)$/.test(document.getElementById("titleInput").value), null, { timeout: 5000 }).catch(() => fail("Duplicate from the project menu failed"));

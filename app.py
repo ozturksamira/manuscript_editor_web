@@ -264,6 +264,9 @@ def share_payload(row):
     return {"token": row.token, "url": request.host_url.rstrip("/") + "/read/" + row.token, "created_at": row.created_at.isoformat() + "Z"}
 
 
+BIBLE_KINDS = {"place", "object", "term", "group", "event", "other"}
+
+
 def clean_notes(source):
     """Mirror of cleanNotes in src/index.js: keep only known, bounded fields."""
     source = source if isinstance(source, dict) else {}
@@ -301,6 +304,16 @@ def clean_notes(source):
 
     cast = source.get("cast") if isinstance(source.get("cast"), dict) else {}
     pitch = source.get("pitch") if isinstance(source.get("pitch"), dict) else {}
+    bible = []
+    for item in (source.get("bible") if isinstance(source.get("bible"), list) else [])[:300]:
+        item = item if isinstance(item, dict) else {}
+        entry = {
+            "id": text(item.get("id"), 40), "name": text(item.get("name"), 80).strip(),
+            "kind": item.get("kind") if item.get("kind") in BIBLE_KINDS else "other",
+            "aliases": text(item.get("aliases"), 200), "notes": text(item.get("notes"), 4000),
+        }
+        if entry["id"] and entry["name"]:
+            bible.append(entry)
     chapters = {}
     raw_chapters = source.get("chapters") if isinstance(source.get("chapters"), dict) else {}
     for key, item in list(raw_chapters.items())[:500]:
@@ -332,6 +345,7 @@ def clean_notes(source):
         },
         "cuts": cuts,
         "chapters": chapters,
+        "bible": bible,
         "pitch": {key: text(pitch.get(key), limit) for key, limit in (("logline", 600), ("query", 8000), ("synopsis", 20000), ("comps", 2000), ("bio", 3000))},
     }
 

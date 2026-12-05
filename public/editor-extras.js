@@ -922,6 +922,7 @@
       if (notes.cuts) payload.cuts = notes.cuts;
       if (notes.pitch) payload.pitch = notes.pitch;
       if (notes.chapters) payload.chapters = notes.chapters;
+      if (notes.bible) payload.bible = notes.bible;
       try {
         const response = await fetch(notesUrl(projectId), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: payload }) });
         if (!response.ok) throw new Error("save failed");
@@ -1276,6 +1277,7 @@
       { label: "Open project notebook", run: () => openNotes("notebook") },
       { label: "Rewrite: change tense or point of view", run: click("rewriteToolButton") },
       { label: "Manuscript insights", run: () => T.showInsights() },
+      { label: "Story bible: places, objects and terms", run: () => window.mmBible && window.mmBible.open() },
       { label: "Submission check: is the manuscript ready to send?", run: () => window.mmReadiness.open() },
       { label: "Split chapter here (new chapter from this paragraph)", run: () => window.mmChapterTools.split(), keepSelection: true },
       { label: "Merge this chapter into the previous one", run: () => window.mmChapterTools.merge() },
@@ -2178,6 +2180,123 @@ window.mmTidyHeadings = tidyHeadings;
     openModal(modal.backdrop);
   }
   window.mmCast = { open, render };
+})();
+
+// ------------------------------------------------------------------ story bible
+// Places, objects, invented terms, groups and events: one card each, with
+// notes, other names it goes by, and where the manuscript mentions it.
+(function storyBible() {
+  const T = window.mmTools;
+  if (!T) return;
+  const { el, createModal, openModal, closeModal } = T;
+  const KINDS = [["place", "Place"], ["object", "Object"], ["term", "Term"], ["group", "Group"], ["event", "Event"], ["other", "Other"]];
+  const entries = () => (window.mmProjectData.get("bible", []) || []).filter((item) => item && item.id && item.name);
+  const save = (list) => window.mmProjectData.set("bible", list);
+  let filter = "";
+
+  const modal = createModal("bible", "Story bible", "The places, objects, terms and groups of your world, with notes and every mention. Add other names an entry goes by (“the Marsh”) and they're counted too.");
+  modal.modal.classList.add("cast-modal");
+  const nameInput = el("input", { class: "settings-field cast-add-input", id: "bibleName", type: "text", maxlength: "80", placeholder: "Add a place, object, term…", "aria-label": "New entry name" });
+  const kindSelect = el("select", { class: "settings-field bible-kind-select", id: "bibleKind", "aria-label": "Kind" }, KINDS.map(([key, label]) => el("option", { value: key, text: label })));
+  const addButton = el("button", { type: "button", class: "cast-button primary", id: "bibleAdd", text: "Add" });
+  const tabs = el("div", { class: "bible-tabs", id: "bibleTabs", role: "group", "aria-label": "Show kind" });
+  const summary = el("p", { class: "tool-note cast-summary", id: "bibleSummary" });
+  const list = el("div", { class: "cast-list", id: "bibleList" });
+  modal.body.append(el("div", { class: "cast-add" }, [nameInput, kindSelect, addButton]), tabs, summary, list);
+
+  function add() {
+    const name = nameInput.value.replace(/\s+/g, " ").trim();
+    if (!name) { nameInput.focus(); return; }
+    const all = entries();
+    if (all.some((item) => item.name.toLowerCase() === name.toLowerCase())) { showToast("“" + name + "” is already in the bible."); return; }
+    all.push({ id: "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, kind: kindSelect.value, aliases: "", notes: "" });
+    save(all);
+    nameInput.value = "";
+    filter = "";
+    render();
+    const card = list.querySelector('.bible-card[data-name="' + CSS.escape(name) + '"] .cast-note');
+    if (card) card.focus();
+  }
+  addButton.addEventListener("click", add);
+  nameInput.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); add(); } });
+
+  const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/['‘’]/g, "['‘’]");
+  function mentions(item, text, chapters) {
+    const names = [item.name, ...String(item.aliases || "").split(/[,;]/)].map((value) => value.trim()).filter((value) => value.length > 1);
+    if (!names.length) return { count: 0, chapters: [], first: null };
+    const re = new RegExp("(?<![A-Za-z0-9])(?:" + names.sort((a, b) => b.length - a.length).map(escape).join("|") + ")(?![A-Za-z0-9])", "gi");
+    const hits = [];
+    let match;
+    while ((match = re.exec(text)) && hits.length < 5000) hits.push({ start: match.index, end: match.index + match[0].length });
+    const inChapters = [...new Set(hits.map((hit) => chapters.findIndex((c) => hit.start >= c.start && hit.start < c.end)).filter((i) => i >= 0))];
+    return { count: hits.length, chapters: inChapters, first: hits[0] || null, pattern: names };
+  }
+  function update(id, patch) {
+    const all = entries();
+    const item = all.find((entry) => entry.id === id);
+    if (!item) return;
+    Object.assign(item, patch);
+    save(all);
+  }
+
+  function render() {
+    const all = entries();
+    const index = buildTextIndex();
+    const chapters = window.mmChapterSpans ? window.mmChapterSpans(index) : [];
+    const used = new Set(all.map((item) => item.kind));
+    tabs.replaceChildren(...[["", "All"], ...KINDS.filter(([key]) => used.has(key))].map(([key, label]) => {
+      const count = key ? all.filter((item) => item.kind === key).length : all.length;
+      const button = el("button", { type: "button", class: "bible-tab", "data-kind": key, "aria-pressed": String(filter === key), text: label + " " + count });
+      button.addEventListener("click", () => { filter = filter === key ? "" : key; render(); });
+      return button;
+    }));
+    tabs.hidden = all.length < 2;
+    const shown = all.filter((item) => !filter || item.kind === filter).sort((a, b) => a.name.localeCompare(b.name));
+    summary.textContent = all.length ? all.length + (all.length === 1 ? " entry" : " entries") + (filter ? " · showing " + shown.length : "") + "." : "Nothing here yet. Add the first place, object or term above.";
+    list.replaceChildren();
+    for (const item of shown) {
+      const found = mentions(item, index.text, chapters);
+      const kind = el("select", { class: "bible-kind", "aria-label": "Kind of " + item.name }, KINDS.map(([key, label]) => el("option", { value: key, text: label, selected: key === item.kind })));
+      kind.value = item.kind;
+      kind.addEventListener("change", () => { update(item.id, { kind: kind.value }); render(); });
+      const aliases = el("input", { class: "bible-aliases", type: "text", maxlength: "200", placeholder: "Also called… (comma-separated)", value: item.aliases || "", "aria-label": "Other names for " + item.name });
+      aliases.addEventListener("change", () => { update(item.id, { aliases: aliases.value.trim() }); render(); });
+      const note = el("textarea", { class: "cast-note", rows: "3", maxlength: "4000", placeholder: "What it looks like, its history, its rules…", "aria-label": "Notes on " + item.name });
+      note.value = item.notes || "";
+      note.addEventListener("input", () => update(item.id, { notes: note.value }));
+      const strip = el("div", { class: "cast-strip", role: "img", "aria-label": item.name + " is mentioned in " + found.chapters.length + " of " + chapters.length + " chapters" });
+      chapters.forEach((chapter, i) => {
+        const present = found.chapters.includes(i);
+        strip.append(el("button", { type: "button", tabindex: "-1", class: "cast-cell" + (present ? " on" : ""), title: chapter.title + (present ? "" : " (not mentioned)"),
+          onclick: () => { closeModal(modal.backdrop); setMobilePane("writing"); setActiveSection(chapter.section, true); } }));
+      });
+      const firstChapter = found.first ? chapters.find((chapter) => found.first.start >= chapter.start && found.first.start < chapter.end) : null;
+      const actions = [];
+      if (found.first) actions.push(el("button", { type: "button", class: "cast-button", text: "First mention", onclick: () => { closeModal(modal.backdrop); setMobilePane("writing"); jumpToOffsets(found.first.start, found.first.end); } }));
+      if (found.count) actions.push(el("button", { type: "button", class: "cast-button", text: "Find all", onclick: () => { closeModal(modal.backdrop); setMobilePane("writing"); T.openFindBar(item.name, { wholeWord: true, matchCase: false }); } }));
+      actions.push(el("button", { type: "button", class: "cast-button", text: "Delete", onclick: () => {
+        if ((item.notes || "").trim() && !window.confirm("Delete “" + item.name + "” and its notes?")) return;
+        save(entries().filter((entry) => entry.id !== item.id));
+        render();
+      } }));
+      list.append(el("article", { class: "cast-card bible-card", "data-name": item.name, "data-kind": item.kind }, [
+        el("div", { class: "cast-head" }, [
+          el("strong", { class: "bible-name", text: item.name }), kind,
+          el("span", { class: "cast-meta bible-meta", text: found.count ? found.count.toLocaleString() + (found.count === 1 ? " mention" : " mentions") + (firstChapter ? " · first in “" + firstChapter.title + "”" : "") : "Not in the text yet" }),
+        ]),
+        aliases,
+        chapters.length ? strip : null,
+        note,
+        el("div", { class: "cast-actions" }, actions),
+      ]));
+    }
+  }
+  function open() {
+    render();
+    openModal(modal.backdrop);
+    setTimeout(() => { if (!modal.backdrop.contains(document.activeElement) || document.activeElement === modal.backdrop) nameInput.focus(); }, 40);
+  }
+  window.mmBible = { open, render };
 })();
 
 // ------------------------------------------------------------------ share link

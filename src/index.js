@@ -352,6 +352,7 @@ async function ensureReaderCommentsTable(env) {
   await run(env, "CREATE INDEX IF NOT EXISTS idx_reader_comments_project ON reader_comments(project_id, created_at)");
   readerCommentsReady = true;
 }
+const BIBLE_KINDS = new Set(["place", "object", "term", "group", "event", "other"]);
 let readerReactionsReady = false;
 const READER_REACTIONS = new Set(["loved", "funny", "gripping", "slow", "confused"]);
 const MAX_READER_REACTIONS = 1000;
@@ -420,6 +421,10 @@ function cleanNotes(input) {
     statuses: textMap(source.statuses, 500, 200, 20),
     synopses: textMap(source.synopses, 500, 200, 400),
     cast: { notes: textMap(cast.notes, 300, 60, 2000), hidden: textList(cast.hidden, 300, 60), added: textList(cast.added, 300, 60) },
+    // Story bible: places, objects, terms and groups, with notes.
+    bible: (Array.isArray(source.bible) ? source.bible : []).slice(0, 300)
+      .map((item) => ({ id: text(item && item.id, 40), name: text(item && item.name, 80).trim(), kind: BIBLE_KINDS.has(item && item.kind) ? item.kind : "other", aliases: text(item && item.aliases, 200), notes: text(item && item.notes, 4000) }))
+      .filter((item) => item.id && item.name),
     // Per chapter: point-of-view character and when it happens.
     chapters: Object.fromEntries(Object.entries(source.chapters && typeof source.chapters === "object" && !Array.isArray(source.chapters) ? source.chapters : {}).slice(0, 500)
       .map(([key, item]) => [text(key, 200), { pov: text(item && item.pov, 60), when: text(item && item.when, 80) }])
