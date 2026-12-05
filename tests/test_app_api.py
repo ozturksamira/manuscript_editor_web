@@ -28,6 +28,14 @@ register = client.post("/auth", json={
     "password": password,
 })
 assert register.status_code == 200, register.get_data(as_text=True)
+assert "Expires=" in register.headers.get("Set-Cookie", ""), "keep me signed in is the default"
+assert client.get("/").status_code == 302, "signed-in visitors skip the landing page"
+assert client.get("/login").status_code == 302
+
+short_client = app.test_client()
+short_login = short_client.post("/auth", json={"action": "login", "email": email, "password": password, "remember": False})
+assert short_login.status_code == 200
+assert "Expires=" not in short_login.headers.get("Set-Cookie", ""), "browser-session cookie without keep me signed in"
 
 response = client.post("/api/projects/import", json={
     "filename": "chapter-one.txt",

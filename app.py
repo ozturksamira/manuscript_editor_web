@@ -3,7 +3,7 @@ import json
 import os
 import re
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 from html import escape
 from html.parser import HTMLParser
@@ -85,6 +85,10 @@ if DATABASE_URL.startswith("sqlite:"):
 engine = create_engine(DATABASE_URL, **engine_kwargs)
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 Base = declarative_base()
+
+# "Keep me signed in" keeps the session for 90 days, renewed on each request;
+# otherwise the cookie lasts until the browser closes.
+app.config.update(PERMANENT_SESSION_LIFETIME=timedelta(days=90), SESSION_REFRESH_EACH_REQUEST=True)
 
 PROJECT_DOMAIN = os.environ.get("PROJECT_DOMAIN", "").strip().lower().rstrip(".")
 PROJECT_SUBDOMAIN_PREFIX = os.environ.get("PROJECT_SUBDOMAIN_PREFIX", "").strip().lower()
@@ -1212,6 +1216,8 @@ def index():
             return frontend_page("editor.html")
         finally:
             db.close()
+    if current_user():
+        return redirect(url_for("projects"))
     return frontend_page("index.html")
 
 
@@ -1275,6 +1281,7 @@ def auth():
     email = (data.get("email") or "").strip().lower()
     password = data.get("password") or ""
     action = data.get("action", "login")
+    remember = data.get("remember", True) not in (False, "false", "0", "off", 0)
 
     if not email or not password:
         return jsonify({"error": "Email and password are required."}), 400
@@ -1306,6 +1313,7 @@ def auth():
             db.commit()
 
             session.clear()
+            session.permanent = remember
             session["user_id"] = user.id
             session["email"] = user.email
             return jsonify({"status": "success", "message": "Account created successfully."})
@@ -1313,6 +1321,7 @@ def auth():
         if action == "login":
             if user and check_password_hash(user.password_hash, password):
                 session.clear()
+                session.permanent = remember
                 session["user_id"] = user.id
                 session["email"] = user.email
                 return jsonify({"status": "success", "message": "Logged in successfully."})

@@ -44,6 +44,11 @@ try {
   await page.locator("#authSubmit").click();
   await page.locator("#message", { hasText: "Wrong email" }).waitFor();
   if (!authBody || authBody.action !== "register" || authBody.password !== "secret-words") fail("Form should submit the register action");
+  if (authBody.remember !== true) fail("Keep me signed in should be on by default");
+  await page.locator("label.remember").click();
+  await page.locator("#authSubmit").click();
+  await page.waitForFunction(() => !document.getElementById("authSubmit").disabled);
+  if (authBody.remember !== false) fail("Unticking Keep me signed in should send remember: false");
   // A server that signs in with a cookie only (the Flask app) still gets you in.
   await page.unroute("**/auth");
   await page.route("**/auth", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "success" }) }));

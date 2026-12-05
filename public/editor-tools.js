@@ -131,8 +131,20 @@
     theme: el("button", { class: "utility-button icon-only", type: "button", id: "themeToolButton", title: "Toggle night theme", "aria-label": "Toggle night theme", text: "☾" }),
     help: el("button", { class: "utility-button icon-only", type: "button", id: "shortcutsToolButton", title: "Keyboard shortcuts (?)", "aria-label": "Keyboard shortcuts", text: "?" }),
   };
-  Object.values(utilityButtons).forEach((button) => utility.appendChild(button));
+  // Writing tools in labelled groups: Edit (find, rewrite, history), Review
+  // (insights and view, with notes beside them) and Write (sprint, focus).
+  // The palette, theme and shortcuts icons live in the top bar by the account.
+  const toolGroup = (key, label, buttons, extra = "") => el("div", { class: "tool-group " + extra, role: "group", "aria-label": label, "data-group": key }, [el("span", { class: "tool-group-label", "aria-hidden": "true", text: label }), ...buttons]);
+  const utilityGroups = {
+    edit: toolGroup("edit", "Edit", [utilityButtons.find, utilityButtons.rewrite, utilityButtons.history]),
+    review: toolGroup("review", "Review", [utilityButtons.insights], "tool-group-review"),
+    write: toolGroup("write", "Write", [utilityButtons.focus]),
+  };
+  Object.values(utilityGroups).forEach((group) => utility.appendChild(group));
   document.querySelector(".editor-top-actions").appendChild(utility);
+  const topbarTools = el("div", { class: "topbar-tools", role: "toolbar", "aria-label": "Appearance and help" }, [utilityButtons.theme, utilityButtons.help]);
+  const account = document.querySelector(".topbar .account");
+  if (account) account.insertBefore(topbarTools, account.firstChild);
 
   // ---------------------------------------------------------- find bar
   const findInput = el("input", { id: "findInput", class: "find-input", type: "search", placeholder: "Find in manuscript", "aria-label": "Find", autocomplete: "off" });
@@ -1018,7 +1030,7 @@
   });
   window.mmTools = {
     el, createModal, openModal, closeModal, openModals, sections, activeSectionIndex, notifyEdited,
-    utility, utilityButtons, openFindBar, closeFindBar, setFocusMode, setTheme, showInsights,
+    utility, utilityButtons, utilityGroups, topbarTools, openFindBar, closeFindBar, setFocusMode, setTheme, showInsights,
     openHistory: () => utilityButtons.history.click(),
     openShortcuts: () => openModal(shortcuts.backdrop),
     addShortcut: (keys, label) => {

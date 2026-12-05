@@ -63,6 +63,33 @@ assert.equal(register.status, 200);
 const { token } = await register.json();
 assert.ok(token, "register returns a session token");
 assert.match(cookie, /^mm_session=/);
+assert.match(register.headers.get("Set-Cookie"), /Max-Age=7776000/, "keep me signed in is the default: 90 days");
+
+// Signed-in visitors to the landing and sign-in pages go to their projects.
+for (const page of ["/", "/login"]) {
+  const visit = await call(page);
+  assert.equal(visit.status, 302, page + " should redirect when signed in");
+  assert.equal(new URL(visit.headers.get("Location")).pathname, "/projects/");
+}
+
+// Without "keep me signed in", the cookie lasts only for the browser session.
+const signedInCookie = cookie;
+cookie = "";
+const shortLogin = await call("/auth", { method: "POST", body: { action: "login", email: "writer@example.test", password: "a-long-password", remember: false } });
+assert.equal(shortLogin.status, 200);
+assert.doesNotMatch(shortLogin.headers.get("Set-Cookie"), /Max-Age/, "session cookie has no Max-Age");
+const shortAccount = await call("/api/account");
+assert.equal((await shortAccount.json()).remember, false);
+assert.equal(shortAccount.headers.get("Set-Cookie"), null, "short sessions are not renewed");
+cookie = signedInCookie;
+// A remembered sign-in in use is renewed (checked five days later).
+const realNow = Date.now;
+Date.now = () => realNow() + 5 * 86400000;
+try {
+  const renewed = await call("/api/account");
+  assert.match(renewed.headers.get("Set-Cookie") || "", /Max-Age=7776000/, "remembered sessions are renewed while in use");
+} finally { Date.now = realNow; }
+assert.equal(await (await call("/somewhere")).text(), "asset:/index.html");
 
 // Bearer authentication works without a cookie.
 const savedCookie = cookie;

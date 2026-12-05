@@ -84,6 +84,12 @@ try {
   await page.waitForURL(/\/project\/harbour-lights\/$/);
   await page.waitForFunction(() => window.mmTools && window.mmPalette && window.mmCorkboard && window.mmNotes && window.styleChecker && window.thesaurus, null, { timeout: 10000 });
 
+  // Writing tools are grouped; palette, theme and help sit in the top bar.
+  const groups = await page.evaluate(() => Array.from(document.querySelectorAll(".utility-actions .tool-group")).map((group) => group.dataset.group + ":" + Array.from(group.querySelectorAll("button")).map((b) => b.id.replace("ToolButton", "")).join(",")));
+  if (groups.join(" ") !== "edit:find,rewrite,history review:insights,view,notes write:sprint,focus") fail("Tool groups wrong: " + groups.join(" "));
+  const topbarIcons = await page.evaluate(() => Array.from(document.querySelectorAll(".topbar .topbar-tools button")).map((b) => b.id).join(","));
+  if (topbarIcons !== "paletteToolButton,themeToolButton,shortcutsToolButton") fail("Top bar icons wrong: " + topbarIcons);
+
   // Typing a heading with the shortcut keeps the caret in the new chapter.
   await page.locator("#richEditor").click();
   await page.keyboard.type("Chapter One");

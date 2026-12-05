@@ -110,9 +110,9 @@
   const viewButton = el("button", { class: "utility-button", type: "button", id: "viewToolButton", title: "Reading lenses, typewriter scrolling and read aloud", "aria-haspopup": "true", "aria-expanded": "false", text: "View" });
   const sprintButton = el("button", { class: "utility-button", type: "button", id: "sprintToolButton", title: "Start a timed writing sprint", text: "Sprint" });
   const paletteButton = el("button", { class: "utility-button icon-only", type: "button", id: "paletteToolButton", title: "Command palette (" + T.mod + "+K)", "aria-label": "Command palette", text: isMac ? "⌘" : "⌨" });
-  T.utility.insertBefore(viewButton, T.utilityButtons.focus);
-  T.utility.insertBefore(sprintButton, T.utilityButtons.focus);
-  T.utility.insertBefore(paletteButton, T.utilityButtons.theme);
+  T.utilityGroups.review.appendChild(viewButton);
+  T.utilityGroups.write.insertBefore(sprintButton, T.utilityButtons.focus);
+  T.topbarTools.insertBefore(paletteButton, T.utilityButtons.theme);
 
   const viewMenu = el("div", { class: "view-menu", id: "viewMenu", role: "menu", hidden: true });
   document.body.appendChild(viewMenu);
@@ -798,8 +798,8 @@
     showToast("Comment added.");
   }
 
-  const notesButton = el("button", { class: "utility-button", type: "button", id: "notesToolButton", title: "Comments and project notebook" }, ["Notes", el("span", { class: "notes-badge", id: "notesBadge", hidden: true })]);
-  T.utility.insertBefore(notesButton, viewButton);
+  const notesButton = el("button", { class: "utility-button utility-small", type: "button", id: "notesToolButton", title: "Comments and project notebook" }, ["Notes", el("span", { class: "notes-badge", id: "notesBadge", hidden: true })]);
+  T.utilityGroups.review.appendChild(notesButton);
   const notesModal = createModal("notes", "Notes", "Comments on passages, and a notebook for everything else: characters, places, plot threads.");
   const notesTabs = el("div", { class: "notes-tabs", role: "tablist" });
   const commentsPane = el("div", { class: "notes-pane", id: "commentsPane", role: "tabpanel" });

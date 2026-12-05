@@ -1,7 +1,8 @@
 import { buildDocx, buildPdf, buildMarkdown, buildEpub } from "./exporters.js";
 
 const COOKIE = "mm_session";
-const SESSION_DAYS = 30;
+const SESSION_DAYS = 90; // "Keep me signed in": renewed while in use
+const SHORT_SESSION_HOURS = 12; // otherwise: until the browser closes, at most 12 hours
 const MAX_CONTENT_BYTES = 1_500_000;
 
 function json(data, status = 200, headers = {}) {
@@ -40,10 +41,11 @@ async function hmac(secret, value) {
   return new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value)));
 }
 
-async function createSession(userId, secret) {
+async function createSession(userId, secret, remember = true) {
   const payload = utf8b64url(JSON.stringify({
     uid: Number(userId),
-    exp: Date.now() + SESSION_DAYS * 86400000,
+    exp: Date.now() + (remember ? SESSION_DAYS * 86400000 : SHORT_SESSION_HOURS * 3600000),
+    rm: remember ? 1 : 0,
   }));
   const signature = b64url(await hmac(secret, payload));
   return payload + "." + signature;
@@ -62,7 +64,7 @@ async function verifySession(token, secret) {
     if (mismatch !== 0) return null;
     const data = JSON.parse(new TextDecoder().decode(fromB64url(payload)));
     if (!data.uid || !data.exp || Date.now() >= data.exp) return null;
-    return { id: Number(data.uid) };
+    return { id: Number(data.uid), exp: Number(data.exp), remember: data.rm !== 0 };
   } catch {
     return null;
   }
@@ -161,7 +163,7 @@ async function currentUser(request, env) {
   const session = await verifySession(token, env.SESSION_SECRET || "");
   if (!session) return null;
   const user = await first(env, "SELECT id, email FROM users WHERE id = ? LIMIT 1", session.id);
-  return user ? { id: Number(user.id), email: user.email } : null;
+  return user ? { id: Number(user.id), email: user.email, session } : null;
 }
 
 function requireSameOrigin(request) {
@@ -360,7 +362,13 @@ async function handleApi(request, env) {
   if (path === "/api/account" && request.method === "GET") {
     const user = await requireUser(request, env);
     if (!user) return json({ error: "Authentication required." }, 401);
-    return json({ email: user.email });
+    // A remembered sign-in is renewed while it is in use, so someone who
+    // writes every week is never signed out.
+    if (user.session && user.session.remember && user.session.exp - Date.now() < (SESSION_DAYS - 1) * 86400000) {
+      const token = await createSession(user.id, env.SESSION_SECRET, true);
+      return json({ email: user.email, remember: true }, 200, { "Set-Cookie": cookieHeader(token, SESSION_DAYS * 86400) });
+    }
+    return json({ email: user.email, remember: Boolean(user.session && user.session.remember) });
   }
 
   if (path === "/auth" && request.method === "POST") {
@@ -368,6 +376,8 @@ async function handleApi(request, env) {
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
     const action = body.action || "login";
+    const remember = body.remember !== false;
+    const sessionCookie = (token) => cookieHeader(token, remember ? SESSION_DAYS * 86400 : undefined);
     if (!email || !password) return json({ error: "Email and password are required." }, 400);
     if (password.length < 8) return json({ error: "Your password must be at least 8 characters." }, 400);
     if (!/^\S+@\S+\.\S+$/.test(email)) return json({ error: "Please enter a valid email address." }, 400);
@@ -393,18 +403,18 @@ async function handleApi(request, env) {
           await run(env, "DELETE FROM users WHERE id = ?", userId).catch(() => {});
           throw projectError;
         }
-        const token = await createSession(userId, env.SESSION_SECRET);
+        const token = await createSession(userId, env.SESSION_SECRET, remember);
         return json({ status: "success", message: "Account created successfully.", token }, 200, {
-          "Set-Cookie": cookieHeader(token, SESSION_DAYS * 86400),
+          "Set-Cookie": sessionCookie(token),
         });
       }
       if (action === "login") {
         if (!existing || !(await verifyPassword(password, existing.password_hash))) {
           return json({ error: "Invalid email or password." }, 401);
         }
-        const token = await createSession(existing.id, env.SESSION_SECRET);
+        const token = await createSession(existing.id, env.SESSION_SECRET, remember);
         return json({ status: "success", message: "Logged in successfully.", token }, 200, {
-          "Set-Cookie": cookieHeader(token, SESSION_DAYS * 86400),
+          "Set-Cookie": sessionCookie(token),
         });
       }
       return json({ error: "Unknown authentication action." }, 400);
@@ -697,8 +707,11 @@ export default {
         return asset(request, env, file);
       }
 
-      if (url.pathname === "/login" || url.pathname === "/login/") return asset(request, env, "/login.html");
-      if (url.pathname === "/") return asset(request, env, "/index.html");
+      if (url.pathname === "/login" || url.pathname === "/login/" || url.pathname === "/") {
+        // Someone who is still signed in goes straight to their projects.
+        if (await currentUser(request, env).catch(() => null)) return Response.redirect(new URL("/projects/", url).toString(), 302);
+        return asset(request, env, url.pathname === "/" ? "/index.html" : "/login.html");
+      }
       if (url.pathname === "/404.html") return asset(request, env, "/not_found.html");
       // A path with a file extension is a static file (scripts, styles,
       // images). Serve it as-is so a route pattern that happens to match it,
