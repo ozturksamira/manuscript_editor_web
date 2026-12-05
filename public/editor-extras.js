@@ -1008,6 +1008,7 @@
       { label: "Export as EPUB e-book", run: () => exportProjectFile("epub") },
       { label: "Export as Markdown", run: () => exportProjectFile("md") },
       { label: "Export as plain text", run: () => exportProjectFile("txt") },
+      { label: "Export for submission (standard manuscript format, PDF or Word)…", run: () => { openExportProject(); setTimeout(() => document.getElementById("exportAuthor").focus(), 0); } },
       { label: "New project", run: () => createProject() },
       { label: "Keyboard shortcuts", hint: "?", run: () => T.openShortcuts() },
       { label: "All projects", run: () => { location.href = "/projects/"; } },

@@ -404,3 +404,115 @@ def html_to_submission_pdf(content, title, author=""):
     document.build(story, onFirstPage=title_page, onLaterPages=later_page)
     buffer.seek(0)
     return buffer
+
+
+def html_to_submission_docx(content, title, author=""):
+    """Mirror of buildSubmissionDocx in src/exporters.js: standard manuscript
+    format as a Word document."""
+    import docx
+    from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Inches, Pt, Twips
+
+    blocks = html_to_blocks(content)
+    book_title = title or "Manuscript"
+    author = (author or "").strip()
+    words = sum(len(re.findall(r"[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?", "".join(r["text"] for r in b["runs"]))) for b in blocks)
+    levels = [int(b["type"][1]) for b in blocks if re.fullmatch(r"h[1-6]", b["type"])]
+    top = f"h{min(levels)}" if levels else ""
+
+    document = docx.Document()
+    normal = document.styles["Normal"]
+    normal.font.name = "Times New Roman"
+    normal.font.size = Pt(12)
+    normal.element.rPr.rFonts.set(qn("w:eastAsia"), "Times New Roman")
+    normal.paragraph_format.space_before = Pt(0)
+    normal.paragraph_format.space_after = Pt(0)
+    normal.paragraph_format.line_spacing = 2.0
+
+    section = document.sections[0]
+    section.page_width, section.page_height = Inches(8.5), Inches(11)
+    for side in ("left_margin", "right_margin", "top_margin", "bottom_margin"):
+        setattr(section, side, Inches(1))
+    section.different_first_page_header_footer = True
+    page_type = OxmlElement("w:pgNumType")
+    page_type.set(qn("w:start"), "0")
+    # Schema order: pgNumType sits right after pgMar (before cols and titlePg).
+    section._sectPr.find(qn("w:pgMar")).addnext(page_type)
+
+    surname = author.split()[-1] if author else ""
+    short_title = " ".join(book_title.split()[:4]).upper()
+    header = section.header.paragraphs[0]
+    header.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    header.paragraph_format.line_spacing = 1.0
+    header.add_run(" / ".join(part for part in [surname, short_title] if part) + " / ")
+    for kind, text in (("begin", None), (None, " PAGE "), ("separate", None), (None, None), ("end", None)):
+        run = header.add_run("1" if kind is None and text is None else "")
+        if kind:
+            field = OxmlElement("w:fldChar")
+            field.set(qn("w:fldCharType"), kind)
+            run._r.append(field)
+        elif text:
+            instr = OxmlElement("w:instrText")
+            instr.set(qn("xml:space"), "preserve")
+            instr.text = text
+            run._r.append(instr)
+
+    contact = document.add_paragraph()
+    contact.paragraph_format.line_spacing = 1.0
+    contact.paragraph_format.tab_stops.add_tab_stop(Inches(6.5), WD_TAB_ALIGNMENT.RIGHT)
+    contact.add_run(f"{author}\tAbout {rounded_word_count(words):,} words")
+    title_para = document.add_paragraph(book_title.upper())
+    title_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    title_para.paragraph_format.space_before = Twips(5040)
+    byline = document.add_paragraph("by " + author if author else "")
+    byline.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+    def add_runs(paragraph, runs):
+        for item in runs:
+            run = paragraph.add_run(item["text"])
+            run.bold = bool(item["bold"])
+            run.italic = bool(item["italic"])
+            run.underline = bool(item["underline"])
+            run.font.strike = bool(item["strike"])
+
+    first_chapter = True
+    for index, block in enumerate(blocks):
+        kind = block["type"]
+        paragraph = document.add_paragraph()
+        fmt = paragraph.paragraph_format
+        if index == 0 or (kind == top and not first_chapter):
+            fmt.page_break_before = True
+        if kind == "hr":
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            paragraph.add_run("#")
+            continue
+        if re.fullmatch(r"h[1-6]", kind):
+            if kind == top:
+                first_chapter = False
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            fmt.keep_with_next = True
+            fmt.space_before = Twips(3360 if kind == top else 480)
+            fmt.space_after = Twips(480)
+            add_runs(paragraph, block["runs"])
+            continue
+        if kind in {"quote", "li"}:
+            fmt.left_indent = Inches(0.5)
+            if kind == "li":
+                paragraph.add_run("• ")
+        else:
+            fmt.first_line_indent = Inches(0.5)
+        add_runs(paragraph, block["runs"])
+    if not blocks:
+        document.add_paragraph().paragraph_format.page_break_before = True
+    end = document.add_paragraph("END")
+    end.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    end.paragraph_format.space_before = Twips(480)
+
+    document.core_properties.title = book_title
+    document.core_properties.author = author or "Magnolia Margin"
+    buffer = io.BytesIO()
+    document.save(buffer)
+    buffer.seek(0)
+    return buffer

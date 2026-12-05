@@ -81,6 +81,14 @@ submission = client.get(f"/api/projects/{project_id}/export/pdf?style=submission
 assert submission.status_code == 200, submission.get_data(as_text=True)
 assert "submission.pdf" in submission.headers.get("Content-Disposition", "")
 assert submission.data.startswith(b"%PDF")
+submission_docx = client.get(f"/api/projects/{project_id}/export/docx?style=submission&author=Jane%20Writer")
+assert submission_docx.status_code == 200, submission_docx.get_data(as_text=True)
+assert "submission.docx" in submission_docx.headers.get("Content-Disposition", "")
+import docx as _docx, io as _io
+_doc = _docx.Document(_io.BytesIO(submission_docx.data))
+assert _doc.paragraphs[0].text.startswith("Jane Writer\tAbout"), _doc.paragraphs[0].text
+assert _doc.paragraphs[-1].text == "END"
+assert _doc.sections[0].header.paragraphs[0].text.startswith("Writer / ")
 
 snap = client.post(f"/api/projects/{project_id}/snapshots", json={"label": "First draft", "content": "<p>Hello there world</p><script>x</script>"})
 assert snap.status_code == 201, snap.get_data(as_text=True)

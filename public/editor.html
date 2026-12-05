@@ -426,6 +426,7 @@ body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.them
       <button class="export-option" type="button" onclick="exportProjectFile('md')">Markdown<span>Plain text with formatting</span></button>
       <button class="export-option" type="button" onclick="exportProjectFile('txt')">TXT<span>Plain text</span></button>
       <button class="export-option" type="button" id="exportSubmission" onclick="exportProjectFile('submission')">Submission PDF<span>Standard manuscript format for agents and editors</span></button>
+      <button class="export-option" type="button" id="exportSubmissionDocx" onclick="exportProjectFile('submission-docx')">Submission DOCX<span>The same format as Word, for agents who ask for .docx</span></button>
     </div>
     <label class="export-author">Author name for the submission title page and header<input class="settings-field" id="exportAuthor" type="text" maxlength="120" autocomplete="name" placeholder="e.g. Jane Writer"></label>
     <button class="export-cancel" type="button" onclick="closeExportProject()">Cancel</button>
@@ -1931,15 +1932,17 @@ function safeDownloadName(){
 }
 async function exportProjectFile(format){
   if(!activeProjectId)return;
-  const allowed={docx:'DOCX',pdf:'PDF',txt:'TXT',epub:'EPUB',md:'Markdown',submission:'submission PDF'};
+  const allowed={docx:'DOCX',pdf:'PDF',txt:'TXT',epub:'EPUB',md:'Markdown',submission:'submission PDF','submission-docx':'submission DOCX'};
+  const isSubmission=format==='submission'||format==='submission-docx';
+  const fileFormat=format==='submission'?'pdf':format==='submission-docx'?'docx':format;
   if(!allowed[format])return;
   const saved=await saveProject();
   if(!saved){showToast('Your current manuscript could not be saved. Export was cancelled.');return}
   closeExportProject();
   saveStatus.textContent='Preparing '+allowed[format]+' export…';
   try{
-    let exportUrl='/api/projects/'+activeProjectId+'/export/'+(format==='submission'?'pdf':format);
-    if(format==='submission'){
+    let exportUrl='/api/projects/'+activeProjectId+'/export/'+fileFormat;
+    if(isSubmission){
       const author=document.getElementById('exportAuthor').value.trim();
       try{localStorage.setItem('mm.author',author)}catch(error){}
       exportUrl+='?style=submission&author='+encodeURIComponent(author);
@@ -1949,7 +1952,7 @@ async function exportProjectFile(format){
     const blob=await response.blob();
     const disposition=response.headers.get('Content-Disposition')||'';
     const match=disposition.match(/filename="?([^";]+)"?/i);
-    downloadBlob(blob,match?match[1]:safeDownloadName()+'.'+(format==='submission'?'submission.pdf':format));
+    downloadBlob(blob,match?match[1]:safeDownloadName()+'.'+(isSubmission?'submission.'+fileFormat:format));
     saveStatus.textContent='Export ready';
   }catch(error){
     showToast(error.message||'Export failed.');

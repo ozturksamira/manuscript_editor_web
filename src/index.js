@@ -1,4 +1,4 @@
-import { buildDocx, buildPdf, buildMarkdown, buildEpub } from "./exporters.js";
+import { buildDocx, buildSubmissionDocx, buildPdf, buildMarkdown, buildEpub } from "./exporters.js";
 
 const COOKIE = "mm_session";
 const SESSION_DAYS = 90; // "Keep me signed in": renewed while in use
@@ -641,6 +641,14 @@ async function handleApi(request, env) {
       const modified = new Date(project.updated_at || Date.now());
       return new Response(buildEpub(project.content || "", project.title, { seed: "project-" + project.id, modified: isNaN(modified) ? new Date() : modified }), {
         headers: { "Content-Type": "application/epub+zip", "Content-Disposition": disposition("epub") },
+      });
+    }
+    if (format === "docx" && url.searchParams.get("style") === "submission") {
+      return new Response(buildSubmissionDocx(project.content || "", project.title, { author: String(url.searchParams.get("author") || "").slice(0, 120) }), {
+        headers: {
+          "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "Content-Disposition": disposition("submission.docx"),
+        },
       });
     }
     if (format === "docx") {

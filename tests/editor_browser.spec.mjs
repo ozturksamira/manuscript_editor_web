@@ -45,9 +45,9 @@ try {
   if(await page.locator(".project-footer-actions button").count()!==2)throw new Error("Bottom project actions should contain New project and Import manuscript");
   await page.locator("#exportProjectButton").click();
   if(await page.locator("#exportBackdrop").isVisible()===false)throw new Error("Export project dialog did not open");
-  if(await page.locator("#exportBackdrop .export-option").count()!==6)throw new Error("Export project should offer exactly six formats");
-  for(const format of ["DOCX","EPUB","Markdown","TXT","Submission PDF"]){
-    if(await page.locator("#exportBackdrop .export-option").filter({hasText:format}).count()!==1)throw new Error("Missing "+format+" export option");
+  if(await page.locator("#exportBackdrop .export-option").count()!==7)throw new Error("Export project should offer exactly seven formats");
+  for(const [format,count] of [["DOCX",2],["EPUB",1],["Markdown",1],["TXT",1],["Submission PDF",1],["Submission DOCX",1]]){
+    if(await page.locator("#exportBackdrop .export-option").filter({hasText:format}).count()!==count)throw new Error("Missing "+format+" export option");
   }
   if(await page.locator("#exportBackdrop").getByText("HTML",{exact:true}).count()!==0)throw new Error("HTML export should not be offered");
   await page.locator(".export-cancel").click();

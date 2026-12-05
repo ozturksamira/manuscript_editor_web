@@ -43,7 +43,7 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
-from export_formats import html_to_epub, html_to_markdown, html_to_submission_pdf
+from export_formats import html_to_epub, html_to_markdown, html_to_submission_docx, html_to_submission_pdf
 
 
 app = Flask(__name__)
@@ -1913,6 +1913,13 @@ def export_project(project_id, fmt):
                 mimetype="text/plain; charset=utf-8",
                 as_attachment=True,
                 download_name=f"{safe_title}.txt",
+            )
+        if fmt == "docx" and request.args.get("style") == "submission":
+            return send_file(
+                html_to_submission_docx(project.content, project.title, (request.args.get("author") or "")[:120]),
+                mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                as_attachment=True,
+                download_name=f"{safe_title}.submission.docx",
             )
         if fmt == "docx":
             return send_file(

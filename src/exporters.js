@@ -230,6 +230,79 @@ export function buildDocx(html, title) {
   ]);
 }
 
+// Standard manuscript format as Word: Times New Roman 12 pt, double spaced,
+// half-inch first-line indents, a title page with the word count, chapters
+// on new pages a third of the way down, "#" scene breaks and a running
+// header "Surname / TITLE / page" from the first page of text.
+export function buildSubmissionDocx(html, title, options = {}) {
+  const blocks = htmlToBlocks(html);
+  const author = String(options.author || "").trim();
+  const bookTitle = String(title || "Manuscript");
+  const levels = blocks.map((block) => (/^h([1-6])$/.exec(block.type) || [])[1]).filter(Boolean).map(Number);
+  const topLevel = levels.length ? "h" + Math.min(...levels) : "";
+  const wordTotal = blocks.reduce((sum, block) => sum + (block.runs.map((run) => run.text).join("").match(/[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?/g) || []).length, 0);
+  const plain = (text) => `<w:r><w:t xml:space="preserve">${xmlEscape(text)}</w:t></w:r>`;
+  const para = (pPr, runs) => `<w:p><w:pPr>${pPr}</w:pPr>${runs}</w:p>`;
+  // Paragraph properties must follow the schema order: keepNext,
+  // pageBreakBefore, tabs, spacing, ind, jc.
+  const centre = '<w:jc w:val="center"/>';
+  const out = [];
+
+  // Title page: contact left and word count right on one line (right tab),
+  // then the title and byline centred halfway down.
+  const countText = "About " + roundedWordCount(wordTotal).toLocaleString("en-US") + " words";
+  out.push(para('<w:tabs><w:tab w:val="right" w:pos="9360"/></w:tabs><w:spacing w:line="240" w:lineRule="auto"/>', plain(author) + '<w:r><w:tab/></w:r>' + plain(countText)));
+  out.push(para('<w:spacing w:before="5040"/>' + centre, plain(bookTitle.toUpperCase())));
+  out.push(para(centre, plain(author ? "by " + author : "")));
+
+  let firstChapter = true;
+  blocks.forEach((block, index) => {
+    const isHeading = /^h[1-6]$/.test(block.type);
+    // The first block of the text always starts a new page after the title page.
+    const pageBreak = index === 0 || (block.type === topLevel && !firstChapter) ? '<w:pageBreakBefore/>' : "";
+    if (block.type === "hr") { out.push(para(pageBreak + centre, plain("#"))); return; }
+    if (block.type === topLevel) {
+      firstChapter = false;
+      out.push(para('<w:keepNext/>' + pageBreak + '<w:spacing w:before="3360" w:after="480"/>' + centre, block.runs.map(docxRun).join("")));
+      return;
+    }
+    if (isHeading) {
+      out.push(para('<w:keepNext/>' + pageBreak + '<w:spacing w:before="480" w:after="480"/>' + centre, block.runs.map(docxRun).join("")));
+      return;
+    }
+    const indent = block.type === "quote" || block.type === "li" ? '<w:ind w:left="720"/>' : '<w:ind w:firstLine="720"/>';
+    const bullet = block.type === "li" ? plain("• ") : "";
+    out.push(para(pageBreak + indent, bullet + block.runs.map(docxRun).join("")));
+  });
+  if (!blocks.length) out.push(para('<w:pageBreakBefore/>', ""));
+  out.push(para('<w:spacing w:before="480"/>' + centre, plain("END")));
+
+  const surname = author ? author.split(/\s+/).pop() : "";
+  const shortTitle = bookTitle.split(/\s+/).slice(0, 4).join(" ").toUpperCase();
+  const headerText = [surname, shortTitle].filter(Boolean).join(" / ") + " / ";
+  const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  const headerXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:hdr ${ns}><w:p><w:pPr><w:jc w:val="right"/><w:spacing w:line="240" w:lineRule="auto"/></w:pPr>${plain(headerText)}<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:hdr>`;
+  const firstHeaderXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:hdr ${ns}><w:p/></w:hdr>`;
+  // Page numbers start at 0 on the title page, so the first page of text is 1.
+  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document ${ns}><w:body>${out.join("")}<w:sectPr><w:headerReference w:type="default" r:id="rId2"/><w:headerReference w:type="first" r:id="rId3"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/><w:pgNumType w:start="0"/><w:titlePg/></w:sectPr></w:body></w:document>`;
+  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman" w:eastAsia="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:widowControl/><w:spacing w:before="0" w:after="0" w:line="480" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style></w:styles>`;
+  const now = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+  return buildZip([
+    { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/header2.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>' },
+    { name: "_rels/.rels", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>' },
+    { name: "word/_rels/document.xml.rels", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header2.xml"/></Relationships>' },
+    { name: "word/document.xml", data: documentXml },
+    { name: "word/styles.xml", data: stylesXml },
+    { name: "word/header1.xml", data: headerXml },
+    { name: "word/header2.xml", data: firstHeaderXml },
+    { name: "docProps/core.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xmlEscape(bookTitle)}</dc:title><dc:creator>${xmlEscape(author || "Magnolia Margin")}</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created></cp:coreProperties>` },
+  ]);
+}
+
 // ---------------------------------------------------------------------- PDF
 
 // Times-Roman advance widths (1/1000 em) from the standard AFM, ASCII 32-126.

@@ -54,6 +54,20 @@ class WorkerExportTest(unittest.TestCase):
             self.assertIn("CHAPTER ONE", title_page)
             self.assertIn("Writer / CHAPTER ONE / 1", reader.pages[1].extract_text())
 
+            # Submission DOCX: Times 12 pt double spaced, title page, header with a PAGE field.
+            submission = docx.Document(str(Path(directory) / "submission.docx"))
+            texts = [p.text for p in submission.paragraphs]
+            self.assertEqual(texts[0], "Jane Writer\tAbout 100 words")
+            self.assertEqual(texts[1], "CHAPTER ONE")
+            self.assertEqual(texts[-1], "END")
+            self.assertTrue(submission.sections[0].different_first_page_header_footer)
+            self.assertEqual(submission.sections[0].header.paragraphs[0].text, "Writer / CHAPTER ONE / 1")
+            with zipfile.ZipFile(Path(directory) / "submission.docx") as package:
+                styles = package.read("word/styles.xml").decode()
+                self.assertIn('w:line="480"', styles)
+                self.assertIn("Times New Roman", styles)
+                self.assertIn('w:firstLine="720"', package.read("word/document.xml").decode())
+
             # Markdown matches the Flask exporter byte for byte.
             content = (Path(directory) / "content.html").read_text(encoding="utf-8")
             markdown = (Path(directory) / "export.md").read_text(encoding="utf-8")
