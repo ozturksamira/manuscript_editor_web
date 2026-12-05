@@ -214,6 +214,17 @@ await call(`/api/projects/${project.id}/reader-comments/${feedback[0].id}`, { me
 assert.equal((await (await call(`/api/projects/${project.id}/reader-comments`)).json()).comments[0].resolved, true);
 await call(`/api/projects/${project.id}/reader-comments/${feedback[0].id}`, { method: "DELETE" });
 assert.deepEqual((await (await call(`/api/projects/${project.id}/reader-comments`)).json()).comments, []);
+// Quick reactions: a reaction alone is enough, but it needs a passage.
+assert.equal((await call(`/api/read/${share.token}/comments`, { method: "POST", body: { reaction: "slow", quote: "The lantern swung." } })).status, 201);
+assert.equal((await call(`/api/read/${share.token}/comments`, { method: "POST", body: { reaction: "slow" } })).status, 400);
+assert.equal((await call(`/api/read/${share.token}/comments`, { method: "POST", body: { reaction: "meh", quote: "x" } })).status, 400);
+assert.equal((await call(`/api/read/${share.token}/comments`, { method: "POST", body: { reaction: "loved", quote: "Dawn.", text: "Gorgeous." } })).status, 201);
+const reacted = await (await call(`/api/projects/${project.id}/reader-comments`)).json();
+assert.deepEqual(reacted.reactions.map((r) => [r.reaction, r.quote]), [["slow", "The lantern swung."], ["loved", "Dawn."]]);
+assert.equal(reacted.comments.length, 1);
+assert.equal((await call(`/api/projects/${project.id}/reader-reactions`, { method: "DELETE" })).status, 200);
+assert.deepEqual((await (await call(`/api/projects/${project.id}/reader-comments`)).json()).reactions, []);
+for (const c of reacted.comments) await call(`/api/projects/${project.id}/reader-comments/${c.id}`, { method: "DELETE" });
 assert.deepEqual((await (await call(`/api/projects/${project.id}/share`, { method: "DELETE" })).json()).share, null);
 assert.equal((await call(`/api/read/${share.token}`)).status, 404, "a turned-off link stops working");
 assert.equal((await call(`/api/read/${share.token}/comments`, { method: "POST", body: { text: "late" } })).status, 404, "no feedback through a turned-off link");

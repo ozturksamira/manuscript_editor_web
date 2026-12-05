@@ -17,7 +17,7 @@ const root = new URL("..", import.meta.url).pathname;
 const fail = (message) => { throw new Error(message); };
 
 const sqlite = new DatabaseSync(":memory:");
-for (const file of ["0001_initial.sql", "0002_snapshots_and_notes.sql", "0003_shares.sql", "0004_reader_comments.sql"]) sqlite.exec(readFileSync(join(root, "migrations", file), "utf8"));
+for (const file of ["0001_initial.sql", "0002_snapshots_and_notes.sql", "0003_shares.sql", "0004_reader_comments.sql", "0005_reader_reactions.sql"]) sqlite.exec(readFileSync(join(root, "migrations", file), "utf8"));
 const DB = {
   prepare(sql) {
     let values = [];
@@ -365,6 +365,22 @@ try {
   if (process.env.SHOTS) await reader.screenshot({ path: process.env.SHOTS + "/24-reader-comment.png" });
   await reader.locator("#commentSend").click();
   await reader.locator(".toast", { hasText: "Sent to the author" }).waitFor();
+  // A one-tap reaction, no note needed; the author sees it in Insights.
+  await reader.locator(".toast", { hasText: "Sent to the author" }).waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+  await reader.evaluate(() => {
+    const node = document.querySelector(".book p").firstChild;
+    const range = document.createRange();
+    range.setStart(node, 0);
+    range.setEnd(node, node.nodeValue.length);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  });
+  await reader.locator("#commentFab").click();
+  await reader.locator('.reaction-chip[data-reaction="slow"]').click();
+  if (await reader.locator('.reaction-chip[data-reaction="slow"]').getAttribute("aria-pressed") !== "true") fail("Reaction chip should toggle on");
+  if (process.env.SHOTS) await reader.screenshot({ path: process.env.SHOTS + "/24b-reader-reaction.png" });
+  await reader.locator("#commentSend").click();
+  await reader.locator(".toast", { hasText: "Sent to the author" }).waitFor();
   await page.evaluate(() => window.mmNotes.reloadReaderComments());
   await page.waitForFunction(() => document.getElementById("notesBadge").textContent === "1", null, { timeout: 3000 }).catch(async () => fail("Notes badge should count the reader comment: " + await page.locator("#notesBadge").innerText()));
   await page.keyboard.press("Escape");
@@ -376,6 +392,13 @@ try {
   await page.evaluate(() => window.mmNotes.open());
   await page.locator(".comment-row.reader button", { hasText: "Resolve" }).click();
   await page.waitForFunction(() => document.getElementById("notesBadge").hidden, null, { timeout: 3000 }).catch(() => fail("Resolving should clear the badge"));
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.mmTools.showInsights());
+  await page.locator("#reactionTable .reaction-cell.has.slow", { hasText: "1" }).waitFor({ timeout: 5000 }).catch(() => fail("Reader reaction missing from Insights"));
+  if (!(await page.locator("#reactionTrouble li").first().innerText()).includes("The harbour was quiet.")) fail("Slow passage should be listed");
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/24c-reactions-insights.png" });
+  await page.locator("#clearReactions").click();
+  await page.waitForFunction(() => window.mmNotes.readerReactions().length === 0, null, { timeout: 5000 }).catch(() => fail("Clearing reactions failed"));
   await page.keyboard.press("Escape");
   await page.evaluate(() => window.mmShare.open());
   await page.locator("#shareRevoke").waitFor();

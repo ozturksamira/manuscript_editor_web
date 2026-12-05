@@ -313,6 +313,18 @@ async function ensureReaderCommentsTable(env) {
   await run(env, "CREATE INDEX IF NOT EXISTS idx_reader_comments_project ON reader_comments(project_id, created_at)");
   readerCommentsReady = true;
 }
+let readerReactionsReady = false;
+const READER_REACTIONS = new Set(["loved", "funny", "gripping", "slow", "confused"]);
+const MAX_READER_REACTIONS = 1000;
+async function ensureReaderReactionsTable(env) {
+  if (readerReactionsReady) return;
+  await run(env, "CREATE TABLE IF NOT EXISTS reader_reactions (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, reaction TEXT NOT NULL, quote TEXT NOT NULL DEFAULT '', prefix TEXT NOT NULL DEFAULT '', suffix TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
+  await run(env, "CREATE INDEX IF NOT EXISTS idx_reader_reactions_project ON reader_reactions(project_id, created_at)");
+  readerReactionsReady = true;
+}
+function readerReactionPayload(row) {
+  return { id: row.id, reaction: row.reaction, quote: row.quote, prefix: row.prefix, suffix: row.suffix, created_at: row.created_at };
+}
 function readerCommentPayload(row) {
   return { id: row.id, reader_name: row.reader_name, quote: row.quote, prefix: row.prefix, suffix: row.suffix, text: row.text, resolved: Boolean(row.resolved), created_at: row.created_at };
 }
@@ -496,11 +508,21 @@ async function handleApi(request, env) {
     if (!share) return json({ error: "This link has been turned off or never existed." }, 404);
     const body = await request.json().catch(() => ({}));
     const comment = { name: clip(body.name, 60).trim(), quote: clip(body.quote, 500).trim(), prefix: clip(body.prefix, 64), suffix: clip(body.suffix, 64), text: clip(body.text, 2000).trim() };
-    if (!comment.text) return json({ error: "Write a comment first." }, 400);
-    const count = await first(env, "SELECT COUNT(*) AS n FROM reader_comments WHERE project_id = ?", share.project_id);
-    if (Number(count && count.n) >= MAX_READER_COMMENTS) return json({ error: "This manuscript has received as many comments as it can hold. Thank you!" }, 429);
+    const reaction = READER_REACTIONS.has(body.reaction) ? body.reaction : "";
+    if (!comment.text && !reaction) return json({ error: "Write a comment or pick a reaction first." }, 400);
     const now = new Date().toISOString();
-    await run(env, "INSERT INTO reader_comments (project_id, user_id, reader_name, quote, prefix, suffix, text, resolved, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)", share.project_id, share.user_id, comment.name, comment.quote, comment.prefix, comment.suffix, comment.text, now);
+    if (reaction) {
+      if (!comment.quote) return json({ error: "Select the passage you're reacting to." }, 400);
+      await ensureReaderReactionsTable(env);
+      const reacted = await first(env, "SELECT COUNT(*) AS n FROM reader_reactions WHERE project_id = ?", share.project_id);
+      if (Number(reacted && reacted.n) >= MAX_READER_REACTIONS) return json({ error: "This manuscript has received as many reactions as it can hold. Thank you!" }, 429);
+    }
+    if (comment.text) {
+      const count = await first(env, "SELECT COUNT(*) AS n FROM reader_comments WHERE project_id = ?", share.project_id);
+      if (Number(count && count.n) >= MAX_READER_COMMENTS) return json({ error: "This manuscript has received as many comments as it can hold. Thank you!" }, 429);
+      await run(env, "INSERT INTO reader_comments (project_id, user_id, reader_name, quote, prefix, suffix, text, resolved, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)", share.project_id, share.user_id, comment.name, comment.quote, comment.prefix, comment.suffix, comment.text, now);
+    }
+    if (reaction) await run(env, "INSERT INTO reader_reactions (project_id, user_id, reaction, quote, prefix, suffix, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)", share.project_id, share.user_id, reaction, comment.quote, comment.prefix, comment.suffix, now);
     return json({ status: "sent" }, 201);
   }
 
@@ -526,7 +548,9 @@ async function handleApi(request, env) {
     const commentId = readerMatch[2] ? Number(readerMatch[2]) : null;
     if (!commentId && request.method === "GET") {
       const rows = await all(env, "SELECT * FROM reader_comments WHERE project_id = ? AND user_id = ? ORDER BY created_at", projectId, user.id);
-      return json({ comments: rows.map(readerCommentPayload) });
+      await ensureReaderReactionsTable(env);
+      const reactions = await all(env, "SELECT * FROM reader_reactions WHERE project_id = ? AND user_id = ? ORDER BY created_at", projectId, user.id);
+      return json({ comments: rows.map(readerCommentPayload), reactions: reactions.map(readerReactionPayload) });
     }
     if (commentId && request.method === "PATCH") {
       const body = await request.json().catch(() => ({}));
@@ -538,6 +562,18 @@ async function handleApi(request, env) {
       return json({ status: "deleted" });
     }
     return badMethod();
+  }
+
+  // The author clears readers' reactions, e.g. after revising.
+  const reactionsMatch = path.match(/^\/api\/projects\/(\d+)\/reader-reactions$/);
+  if (reactionsMatch) {
+    if (request.method !== "DELETE") return badMethod();
+    const projectId = Number(reactionsMatch[1]);
+    const project = await first(env, "SELECT id FROM projects WHERE id = ? AND user_id = ? LIMIT 1", projectId, user.id);
+    if (!project) return json({ error: "Project not found." }, 404);
+    await ensureReaderReactionsTable(env);
+    await run(env, "DELETE FROM reader_reactions WHERE project_id = ? AND user_id = ?", projectId, user.id);
+    return json({ status: "cleared" });
   }
 
   const shareMatch = path.match(/^\/api\/projects\/(\d+)\/share$/);
@@ -747,6 +783,7 @@ async function handleApi(request, env) {
     await run(env, "DELETE FROM project_notes WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
     await run(env, "DELETE FROM shares WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
     await run(env, "DELETE FROM reader_comments WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
+    await run(env, "DELETE FROM reader_reactions WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
     await run(env, "DELETE FROM projects WHERE id = ? AND user_id = ?", projectId, user.id);
     return json({ status: "success" });
   }
@@ -817,6 +854,7 @@ async function handleApi(request, env) {
     await run(env, "DELETE FROM project_notes WHERE user_id = ?", user.id).catch(() => {});
     await run(env, "DELETE FROM shares WHERE user_id = ?", user.id).catch(() => {});
     await run(env, "DELETE FROM reader_comments WHERE user_id = ?", user.id).catch(() => {});
+    await run(env, "DELETE FROM reader_reactions WHERE user_id = ?", user.id).catch(() => {});
     await run(env, "DELETE FROM projects WHERE user_id = ?", user.id);
     await run(env, "DELETE FROM users WHERE id = ?", user.id);
     return json({ status: "deleted" }, 200, { "Set-Cookie": cookieHeader("", 0) });

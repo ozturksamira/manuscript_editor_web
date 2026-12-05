@@ -735,6 +735,54 @@
       container.append(box);
     }
 
+    // Beta readers' quick reactions, per chapter, with the spots where they
+    // slowed down or got lost listed so the writer can go straight there.
+    const reactions = window.mmNotes ? window.mmNotes.readerReactions() : [];
+    if (reactions.length) {
+      const KINDS = [["loved", "♥", "Loved"], ["funny", "☺", "Funny"], ["gripping", "⚡", "Gripping"], ["slow", "…", "Slow"], ["confused", "?", "Confusing"]];
+      const index = buildTextIndex();
+      const spans = window.mmChapterSpans ? window.mmChapterSpans(index) : [];
+      const rows = new Map();
+      const trouble = [];
+      for (const item of reactions) {
+        const spot = window.mmNotes.locate(item, index);
+        const chapter = spot ? spans.find((span) => spot.start >= span.start && spot.start < span.end) : null;
+        const key = chapter ? chapter.title : "Passages since changed";
+        const row = rows.get(key) || { order: chapter ? chapter.start : Infinity, counts: {} };
+        row.counts[item.reaction] = (row.counts[item.reaction] || 0) + 1;
+        rows.set(key, row);
+        if (item.reaction === "slow" || item.reaction === "confused") trouble.push({ item, spot, chapter: key });
+      }
+      container.append(el("h3", { class: "tool-subhead", text: "Reader reactions" }));
+      const table = el("div", { class: "reaction-table", id: "reactionTable" });
+      table.append(el("span", { class: "reaction-head" }), ...KINDS.map(([, icon, label]) => el("span", { class: "reaction-head", title: label, text: icon + " " + label })));
+      [...rows].sort((a, b) => a[1].order - b[1].order).forEach(([title, row]) => {
+        table.append(el("span", { class: "reaction-chapter", text: title }));
+        KINDS.forEach(([kind]) => table.append(el("span", { class: "reaction-cell" + (row.counts[kind] ? " has " + kind : ""), text: row.counts[kind] ? String(row.counts[kind]) : "" })));
+      });
+      container.append(table);
+      if (trouble.length) {
+        container.append(el("p", { class: "tool-note", text: "Where readers slowed down or got lost:" }));
+        const list = el("ul", { class: "reaction-trouble", id: "reactionTrouble" });
+        trouble.slice(0, 15).forEach(({ item, spot, chapter }) => list.append(el("li", {}, [
+          el("span", { class: "reaction-kind " + item.reaction, text: item.reaction === "slow" ? "Slow" : "Confusing" }),
+          el("span", { class: "reaction-quote", text: "“" + (item.quote.length > 90 ? item.quote.slice(0, 88) + "…" : item.quote) + "”", title: chapter }),
+          spot ? el("button", { type: "button", class: "issue-action", text: "Show", onclick: () => { closeModal($("insightsBackdrop")); jumpToOffsets(spot.start, spot.end); } }) : null,
+        ])));
+        container.append(list);
+      }
+      container.append(el("button", { type: "button", class: "link-button", id: "clearReactions", text: "Clear reactions (e.g. after revising)", onclick: async () => {
+        if (!window.confirm("Clear all " + reactions.length + " reader reactions? Comments are kept.")) return;
+        try {
+          const response = await fetch("/api/projects/" + encodeURIComponent(activeProjectId) + "/reader-reactions", { method: "DELETE" });
+          if (!response.ok) throw new Error("failed");
+          await window.mmNotes.reloadReaderComments();
+          closeModal($("insightsBackdrop"));
+          showToast("Reader reactions cleared.");
+        } catch { showToast("Couldn't clear the reactions. Try again."); }
+      } }));
+    }
+
     // Phrases the writer keeps reaching for, across the whole manuscript.
     const writing = window.writingTools;
     if (writing && writing.repeatedPhrases) {
@@ -786,13 +834,16 @@
   // Feedback from beta readers (left on a share link) lives on the server
   // in its own list; it is shown with the comments and counted in the badge.
   let readerComments = [];
+  let readerReactions = [];
   const readerUrl = (id, commentId) => "/api/projects/" + encodeURIComponent(id) + "/reader-comments" + (commentId ? "/" + commentId : "");
   async function loadReaderComments() {
     const projectId = activeProjectId;
     try {
       const response = await fetch(readerUrl(projectId));
       if (!response.ok || String(projectId) !== String(activeProjectId)) return;
-      readerComments = ((await response.json()).comments || []).map((item) => ({ ...item, reader: true }));
+      const data = await response.json();
+      readerComments = (data.comments || []).map((item) => ({ ...item, reader: true }));
+      readerReactions = data.reactions || [];
     } catch { return; }
     renderNotesBadge();
     paintComments();
@@ -854,7 +905,7 @@
       }
     }, 600);
   }
-  document.addEventListener("mm:project-loaded", () => { readerComments = []; loadNotes(); loadReaderComments(); });
+  document.addEventListener("mm:project-loaded", () => { readerComments = []; readerReactions = []; loadNotes(); loadReaderComments(); });
 
   function locateComment(comment, index) {
     if (!comment.quote) return null;
@@ -1064,7 +1115,7 @@
     });
   }
   notesButton.addEventListener("click", () => openNotes());
-  window.mmNotes = { open: openNotes, addFromSelection: addCommentFromSelection, state: () => notes, locate: locateComment, cut: moveSelectionToCuts, openCount: notesCount, readerComments: () => readerComments, reloadReaderComments: loadReaderComments };
+  window.mmNotes = { open: openNotes, addFromSelection: addCommentFromSelection, state: () => notes, locate: locateComment, cut: moveSelectionToCuts, openCount: notesCount, readerComments: () => readerComments, readerReactions: () => readerReactions, reloadReaderComments: loadReaderComments };
   T.addShortcut(T.mod + " + Alt + X", "Move the selected passage to Cuts");
   T.addShortcut(T.mod + " + Alt + M", "Comment on the selected passage");
 

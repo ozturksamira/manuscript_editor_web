@@ -58,7 +58,7 @@
     end.textContent = "— The end of the shared draft —";
     const hint = document.createElement("p");
     hint.className = "hint";
-    hint.textContent = "Select any passage to leave the author a comment.";
+    hint.textContent = "Select any passage to react or leave the author a note.";
     reader.replaceChildren(cover, hint, book, end);
 
     document.getElementById("barTitle").textContent = data.title;
@@ -146,16 +146,17 @@
         fab.type = "button";
         fab.className = "comment-fab";
         fab.id = "commentFab";
-        fab.textContent = "Comment";
+        fab.textContent = "React or comment";
         fab.addEventListener("mousedown", (event) => event.preventDefault());
         fab.addEventListener("click", () => { const now = selectionInBook(); if (now) openSheet(now); hideFab(); });
         document.body.append(fab);
       }
       const rect = found.range.getBoundingClientRect();
       fab.style.top = Math.round(rect.bottom + scrollY + 8) + "px";
-      fab.style.left = Math.round(Math.max(8, Math.min(innerWidth - 110, rect.left + rect.width / 2 - 45)) + scrollX) + "px";
+      fab.style.left = Math.round(Math.max(8, Math.min(innerWidth - 170, rect.left + rect.width / 2 - 75)) + scrollX) + "px";
     }, 220);
   });
+  const REACTIONS = [["loved", "♥", "Loved"], ["funny", "☺", "Funny"], ["gripping", "⚡", "Gripping"], ["slow", "…", "Slow"], ["confused", "?", "Confusing"]];
   function openSheet(found) {
     pending = found;
     const sheet = document.createElement("form");
@@ -168,26 +169,42 @@
     const name = document.createElement("input");
     name.id = "commentName"; name.maxLength = 60; name.placeholder = "Your name (optional)"; name.autocomplete = "name";
     name.value = store.get("mm.readerName", "");
+    // Quick reactions: one tap, no typing needed.
+    let reaction = "";
+    const reactions = document.createElement("div");
+    reactions.className = "reaction-row"; reactions.id = "reactionRow";
+    reactions.setAttribute("role", "group"); reactions.setAttribute("aria-label", "Quick reaction");
+    for (const [key, icon, label] of REACTIONS) {
+      const chip = document.createElement("button");
+      chip.type = "button"; chip.className = "reaction-chip"; chip.dataset.reaction = key;
+      chip.setAttribute("aria-pressed", "false");
+      chip.textContent = icon + " " + label;
+      chip.addEventListener("click", () => {
+        reaction = reaction === key ? "" : key;
+        reactions.querySelectorAll(".reaction-chip").forEach((item) => item.setAttribute("aria-pressed", String(item.dataset.reaction === reaction)));
+      });
+      reactions.append(chip);
+    }
     const text = document.createElement("textarea");
-    text.id = "commentText"; text.maxLength = 2000; text.placeholder = "What did you think? Confusing, loved it, a typo…"; text.required = true;
+    text.id = "commentText"; text.maxLength = 2000; text.placeholder = "Anything to add? Optional with a reaction — a typo, a question, what you felt…";
     const actions = document.createElement("div"); actions.className = "sheet-actions";
     const note = document.createElement("span"); note.textContent = "Only the author sees this.";
     const cancel = document.createElement("button"); cancel.type = "button"; cancel.textContent = "Cancel";
     const send = document.createElement("button"); send.type = "submit"; send.className = "primary"; send.id = "commentSend"; send.textContent = "Send";
     actions.append(note, cancel, send);
-    sheet.append(title, quote, name, text, actions);
+    sheet.append(title, quote, reactions, name, text, actions);
     const close = () => { sheet.remove(); pending = null; };
     cancel.addEventListener("click", close);
     sheet.addEventListener("keydown", (event) => { if (event.key === "Escape") close(); });
     sheet.addEventListener("submit", async (event) => {
       event.preventDefault();
-      if (!text.value.trim()) { text.focus(); return; }
+      if (!text.value.trim() && !reaction) { note.textContent = "Pick a reaction or write a note."; text.focus(); return; }
       send.disabled = true;
       store.set("mm.readerName", name.value.trim());
       try {
         const response = await fetch("/api/read/" + encodeURIComponent(token) + "/comments", {
           method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: name.value.trim(), quote: pending.quote, prefix: pending.prefix, suffix: pending.suffix, text: text.value.trim() }),
+          body: JSON.stringify({ name: name.value.trim(), quote: pending.quote, prefix: pending.prefix, suffix: pending.suffix, text: text.value.trim(), reaction }),
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || "Your comment couldn't be sent. Try again in a moment.");
