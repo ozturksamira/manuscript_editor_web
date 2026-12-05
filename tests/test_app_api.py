@@ -171,6 +171,8 @@ assert reader.post(f"/api/read/{share['token']}/progress", json={"reader": "r-aa
 assert reader.post(f"/api/read/{share['token']}/progress", json={"reader": "r-bbbbbbbb", "chapter": 9, "chapters": 3, "finished": True}).status_code == 200
 assert reader.post(f"/api/read/{share['token']}/progress", json={"reader": "x", "chapter": 1}).status_code == 400
 assert client.get(f"/api/projects/{project_id}/reader-comments").get_json()["progress"] == [{"furthest": 2, "chapters": 3, "finished": False}, {"furthest": 3, "chapters": 3, "finished": True}]
+listed_readers = next(item for item in client.get("/api/projects").get_json()["projects"] if item["id"] == project_id)
+assert (listed_readers["readers"], listed_readers["readers_finished"]) == (2, 1), listed_readers
 assert client.delete(f"/api/projects/{project_id}/reader-reactions").status_code == 200
 assert client.get(f"/api/projects/{project_id}/reader-comments").get_json()["reactions"] == []
 assert client.get(f"/api/projects/{project_id}/reader-comments").get_json()["progress"] == []

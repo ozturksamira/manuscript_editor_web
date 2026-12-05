@@ -1523,12 +1523,21 @@ def list_projects():
             .where(ReaderComment.user_id == user.id, ReaderComment.resolved == 0)
             .group_by(ReaderComment.project_id)
         ).all())
+        readers = {
+            row[0]: (int(row[1]), int(row[2] or 0))
+            for row in db.execute(
+                select(ReaderProgress.project_id, func.count(), func.sum(ReaderProgress.finished))
+                .where(ReaderProgress.user_id == user.id)
+                .group_by(ReaderProgress.project_id)
+            ).all()
+        }
         payloads = []
         for project in projects:
             payload = project_payload(project)
             payload["word_count"] = approximate_word_count(project.content)
             payload["shared"] = project.id in shared
             payload["reader_feedback"] = int(feedback.get(project.id, 0))
+            payload["readers"], payload["readers_finished"] = readers.get(project.id, (0, 0))
             payloads.append(payload)
         return jsonify({"projects": payloads})
     finally:

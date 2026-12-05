@@ -647,6 +647,8 @@ async function handleApi(request, env) {
     await ensureReaderCommentsTable(env);
     const shared = new Set((await all(env, "SELECT project_id FROM shares WHERE user_id = ?", user.id)).map((row) => Number(row.project_id)));
     const feedback = new Map((await all(env, "SELECT project_id, COUNT(*) AS n FROM reader_comments WHERE user_id = ? AND resolved = 0 GROUP BY project_id", user.id)).map((row) => [Number(row.project_id), Number(row.n)]));
+    await ensureReaderProgressTable(env);
+    const readers = new Map((await all(env, "SELECT project_id, COUNT(*) AS n, SUM(finished) AS done FROM reader_progress WHERE user_id = ? GROUP BY project_id", user.id)).map((row) => [Number(row.project_id), { readers: Number(row.n), finished: Number(row.done || 0) }]));
     return json({
       projects: rows.map((row) => ({
         id: Number(row.id),
@@ -659,6 +661,8 @@ async function handleApi(request, env) {
         word_count: Number(row.approx_words || 0),
         shared: shared.has(Number(row.id)),
         reader_feedback: feedback.get(Number(row.id)) || 0,
+        readers: (readers.get(Number(row.id)) || {}).readers || 0,
+        readers_finished: (readers.get(Number(row.id)) || {}).finished || 0,
       })),
     });
   }

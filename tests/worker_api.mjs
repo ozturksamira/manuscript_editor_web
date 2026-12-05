@@ -228,6 +228,8 @@ assert.equal((await call(`/api/read/${share.token}/progress`, { method: "POST", 
 assert.equal((await call(`/api/read/${share.token}/progress`, { method: "POST", body: { reader: "r-bbbbbbbb", chapter: 9, chapters: 3, finished: true } })).status, 200);
 assert.equal((await call(`/api/read/${share.token}/progress`, { method: "POST", body: { reader: "x", chapter: 1 } })).status, 400);
 assert.deepEqual((await (await call(`/api/projects/${project.id}/reader-comments`)).json()).progress, [{ furthest: 2, chapters: 3, finished: false }, { furthest: 3, chapters: 3, finished: true }]);
+const listedReaders = (await (await call("/api/projects")).json()).projects.find((item) => item.id === project.id);
+assert.deepEqual([listedReaders.readers, listedReaders.readers_finished], [2, 1]);
 assert.equal((await call(`/api/projects/${project.id}/reader-reactions`, { method: "DELETE" })).status, 200);
 assert.deepEqual((await (await call(`/api/projects/${project.id}/reader-comments`)).json()).reactions, []);
 assert.deepEqual((await (await call(`/api/projects/${project.id}/reader-comments`)).json()).progress, []);

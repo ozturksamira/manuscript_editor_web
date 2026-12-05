@@ -222,7 +222,8 @@ function renderProjects(){
     const body=document.createElement('div');
     const kicker=document.createElement('div');
     kicker.className='card-kicker';
-    kicker.textContent=project.shared?'Shared with readers':'Project';
+    const readerCount=Number(project.readers)||0;
+    kicker.textContent=project.shared?'Shared with readers'+(readerCount?' · '+readerCount+(readerCount===1?' reader':' readers')+(Number(project.readers_finished)?', '+Number(project.readers_finished)+' finished':''):''):'Project';
     if(project.shared)kicker.classList.add('shared');
     const title=document.createElement('h2');
     title.textContent=project.title||'Untitled manuscript';
