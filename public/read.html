@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Reading — Magnolia Margin</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%237b5c4b%27/%3E%3Ctext x=%2732%27 y=%2745%27 font-family=%27Georgia,serif%27 font-size=%2738%27 text-anchor=%27middle%27 fill=%27%23f7f5f2%27%3EM%3C/text%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Alice&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--pearl:#f7f5f2;--paper:#fffdf9;--ink:#2b211b;--umber:#7b5c4b;--burgundy:#4a2c24;--line:#e3d9cf;--size:20px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--pearl);color:var(--ink);font-family:Alice,Georgia,serif}
+.progress{position:fixed;top:0;left:0;height:3px;width:0;background:var(--umber);z-index:5;transition:width .1s}
+.bar{position:sticky;top:0;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 18px;background:rgba(247,245,242,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);font:13px system-ui,sans-serif}
+.bar-title{font:600 15px "Playfair Display",Georgia,serif;color:var(--burgundy);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar-tools{display:flex;gap:6px;flex:none}
+.bar button,.bar select{border:1px solid var(--line);background:var(--paper);color:var(--burgundy);border-radius:999px;padding:6px 11px;font:700 12px system-ui,sans-serif;cursor:pointer;min-height:32px}
+.bar select{max-width:42vw}
+main{max-width:40em;margin:0 auto;padding:48px 24px 120px;font-size:var(--size);line-height:1.65}
+.cover{text-align:center;margin:40px 0 64px}
+.cover h1{font:600 2.2em/1.15 "Playfair Display",Georgia,serif;color:var(--burgundy);margin:0 0 .4em}
+.cover p{margin:0;color:var(--umber);font:14px system-ui,sans-serif}
+.book h1,.book h2,.book h3,.book h4,.book h5,.book h6{font-family:"Playfair Display",Georgia,serif;color:var(--burgundy);text-align:center;line-height:1.25;margin:2.6em 0 1.2em;scroll-margin-top:70px}
+.book h1{font-size:1.5em}.book h2{font-size:1.25em}.book h3{font-size:1.1em}
+.book p{margin:0;text-indent:1.5em}
+.book h1+p,.book h2+p,.book h3+p,.book h4+p,.book hr+p,.book blockquote+p{text-indent:0}
+.book blockquote{margin:1em 2em;font-style:italic}.book blockquote p{text-indent:0}
+.book hr{border:0;margin:1.6em 0;text-align:center}.book hr::after{content:"* * *";letter-spacing:.5em;color:var(--umber)}
+.book .u{text-decoration:underline}
+.end{text-align:center;margin:4em 0 0;color:var(--umber);font:13px system-ui,sans-serif}
+.message{max-width:30em;margin:18vh auto;text-align:center;padding:0 24px}
+.message h1{font:600 1.8rem "Playfair Display",Georgia,serif;color:var(--burgundy)}
+.message p{color:var(--umber);font:15px/1.6 system-ui,sans-serif}
+body.theme-night{--pearl:#1d1815;--paper:#2a231f;--ink:#e9ddd1;--umber:#c9a27e;--burgundy:#efe3d6;--line:#3a302a}
+body.theme-night .bar{background:rgba(29,24,21,.92)}
+@media (max-width:600px){main{padding:28px 18px 90px}.bar{padding:8px 10px}.bar-title{display:none}}
+@media print{.bar,.progress{display:none}main{max-width:none}}
+</style>
+</head>
+<body>
+<div class="progress" id="progress" aria-hidden="true"></div>
+<header class="bar" id="bar" hidden>
+  <span class="bar-title" id="barTitle"></span>
+  <span class="bar-tools">
+    <select id="chapterSelect" aria-label="Jump to chapter"></select>
+    <button type="button" id="smaller" aria-label="Smaller text">A−</button>
+    <button type="button" id="larger" aria-label="Larger text">A+</button>
+    <button type="button" data-theme-toggle aria-pressed="false">☾</button>
+  </span>
+</header>
+<main id="reader" aria-live="polite"><p class="message">Opening the manuscript…</p></main>
+<script src="/theme.js"></script>
+<script src="/read.js"></script>
+</body>
+</html>

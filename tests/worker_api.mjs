@@ -166,6 +166,35 @@ assert.equal(synced.synopses.Long.length, 400);
 assert.deepEqual(synced.cast, { notes: { Mara: "Left-handed." }, hidden: ["Monday", "7"], added: ["The Ferryman"] });
 assert.equal((await call(`/api/projects/99999/notes`)).status, 404);
 
+// Share links: owner creates one, anyone can read the safe reader HTML, the
+// owner turns it off.
+assert.deepEqual((await (await call(`/api/projects/${project.id}/share`)).json()).share, null);
+const created = await call(`/api/projects/${project.id}/share`, { method: "POST" });
+assert.equal(created.status, 201);
+const share = (await created.json()).share;
+assert.match(share.token, /^[A-Za-z0-9_-]{24}$/);
+assert.equal(share.url, ORIGIN + "/read/" + share.token);
+assert.equal((await (await call(`/api/projects/${project.id}/share`, { method: "POST" })).json()).share.token, share.token, "one link per project");
+const beforeShare = (await (await call(`/api/projects/${project.id}`)).json()).project;
+await call(`/api/projects/${project.id}`, { method: "POST", body: { title: "Chapter One", content: '<h1>Chapter One</h1><p onclick="steal()">The <em>lantern</em> swung.<script>alert(1)</script><img src=x onerror="alert(2)"></p>' } });
+const ownerCookie = cookie;
+cookie = "";
+const readPublic = await call(`/api/read/${share.token}`);
+assert.equal(readPublic.status, 200);
+assert.equal(readPublic.headers.get("Cache-Control"), "no-store");
+const reading = await readPublic.json();
+assert.equal(reading.title, "Chapter One");
+assert.equal(reading.html, "<h1>Chapter One</h1>\n<p>The <em>lantern</em> swung.</p>");
+assert.doesNotMatch(reading.html, /script|onclick|onerror|img/);
+assert.equal((await call(`/read/${share.token}`)).status, 200, "reader page is public");
+assert.equal((await call(`/api/read/not-a-real-token-at-all`)).status, 404);
+assert.equal((await call(`/api/projects/${project.id}/share`)).status, 401, "managing links needs the owner");
+cookie = ownerCookie;
+assert.deepEqual((await (await call(`/api/projects/${project.id}/share`, { method: "DELETE" })).json()).share, null);
+assert.equal((await call(`/api/read/${share.token}`)).status, 404, "a turned-off link stops working");
+await call(`/api/projects/${project.id}`, { method: "POST", body: { title: beforeShare.title, content: beforeShare.content, force: true } });
+
+
 const rejected = await call("/api/projects/import", { method: "POST", body: { filename: "x.html", title: "x", content: "<p>x</p>" } });
 assert.equal(rejected.status, 400);
 

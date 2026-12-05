@@ -124,6 +124,26 @@ assert len(synced["synopses"]["Long"]) == 400
 assert synced["cast"] == {"notes": {"Mara": "Left-handed."}, "hidden": ["Monday", "7"], "added": ["The Ferryman"]}, synced
 assert client.get("/api/projects/99999/notes").status_code == 404
 
+# Share links: owner creates one, anyone can read safe reader HTML, owner turns it off.
+assert client.get(f"/api/projects/{project_id}/share").get_json()["share"] is None
+created = client.post(f"/api/projects/{project_id}/share")
+assert created.status_code == 201, created.get_data(as_text=True)
+share = created.get_json()["share"]
+assert len(share["token"]) == 24 and share["url"].endswith("/read/" + share["token"]), share
+assert client.post(f"/api/projects/{project_id}/share").get_json()["share"]["token"] == share["token"]
+before_share = client.get(f"/api/projects/{project_id}").get_json()["project"]["content"]
+client.post(f"/api/projects/{project_id}", json={"content": '<h1>Chapter One</h1><p onclick="steal()">The <em>lantern</em> swung.<script>alert(1)</script><img src=x onerror="alert(2)"></p>', "force": True})
+reader = app.test_client()
+public = reader.get(f"/api/read/{share['token']}")
+assert public.status_code == 200 and public.headers.get("Cache-Control") == "no-store"
+assert public.get_json()["html"] == "<h1>Chapter One</h1>\n<p>The <em>lantern</em> swung.</p>", public.get_json()["html"]
+assert reader.get(f"/read/{share['token']}").status_code == 200
+assert reader.get("/api/read/not-a-real-token-at-all").status_code == 404
+assert reader.get(f"/api/projects/{project_id}/share").status_code == 401
+assert client.delete(f"/api/projects/{project_id}/share").get_json()["share"] is None
+assert reader.get(f"/api/read/{share['token']}").status_code == 404
+client.post(f"/api/projects/{project_id}", json={"content": before_share, "force": True})
+
 html_export = client.get(f"/api/projects/{project_id}/export/html")
 assert html_export.status_code == 400, html_export.get_data(as_text=True)
 assert "docx, epub, md, pdf, or txt" in html_export.get_json()["error"]

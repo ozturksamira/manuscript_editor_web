@@ -201,6 +201,12 @@ def _blocks_to_xhtml(blocks):
     return "\n".join(out)
 
 
+def reader_html(content):
+    """Mirror of buildReaderHtml in src/exporters.js: the manuscript rebuilt
+    from plain text runs for the share-link reader page."""
+    return _blocks_to_xhtml(html_to_blocks(content))
+
+
 def split_chapters(blocks):
     levels = [int(block["type"][1]) for block in blocks if re.fullmatch(r"h[1-6]", block["type"])]
     # Same rule as the editor: the highest heading level used more than once.

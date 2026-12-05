@@ -623,6 +623,12 @@ function blocksToXhtml(blocks) {
   return out.join("\n");
 }
 
+// Reader view for share links: the manuscript rebuilt from plain text runs,
+// so nothing from the stored HTML (attributes, scripts, styles) survives.
+export function buildReaderHtml(html) {
+  return blocksToXhtml(htmlToBlocks(html));
+}
+
 function blockText(block) {
   return block.runs.map((run) => run.text).join("").replace(/\s+/g, " ").trim();
 }

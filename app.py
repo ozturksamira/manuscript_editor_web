@@ -43,7 +43,9 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
-from export_formats import html_to_epub, html_to_markdown, html_to_submission_docx, html_to_submission_pdf
+import secrets
+
+from export_formats import html_to_epub, html_to_markdown, html_to_submission_docx, html_to_submission_pdf, reader_html
 
 
 app = Flask(__name__)
@@ -146,6 +148,7 @@ class Project(Base):
     user = relationship("User", back_populates="projects")
     snapshots = relationship("Snapshot", cascade="all, delete-orphan", passive_deletes=True)
     notes = relationship("ProjectNotes", cascade="all, delete-orphan", passive_deletes=True)
+    shares = relationship("Share", cascade="all, delete-orphan", passive_deletes=True)
 
 
 class Snapshot(Base):
@@ -174,6 +177,23 @@ class ProjectNotes(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     data = Column(Text, nullable=False, default="{}")
     updated_at = Column(DateTime, nullable=False, default=lambda: datetime.utcnow())
+
+
+class Share(Base):
+    """A read-only link to a project for beta readers (one per project)."""
+
+    __tablename__ = "shares"
+
+    token = Column(String(64), primary_key=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, unique=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    created_at = Column(DateTime, nullable=False, default=lambda: datetime.utcnow())
+
+
+def share_payload(row):
+    if row is None:
+        return None
+    return {"token": row.token, "url": request.host_url.rstrip("/") + "/read/" + row.token, "created_at": row.created_at.isoformat() + "Z"}
 
 
 def clean_notes(source):
@@ -1537,6 +1557,59 @@ def project_notes(project_id):
         return jsonify({"status": "saved", "updated_at": row.updated_at.isoformat() + "Z", "notes": notes})
     finally:
         db.close()
+
+
+@app.route("/api/projects/<int:project_id>/share", methods=["GET", "POST", "DELETE"])
+@api_login_required
+def project_share(project_id):
+    user = current_user()
+    db = get_db()
+    try:
+        project = project_for_user(db, project_id, user.id)
+        if not project:
+            return jsonify({"error": "Project not found."}), 404
+        row = db.execute(select(Share).where(Share.project_id == project.id, Share.user_id == user.id)).scalar_one_or_none()
+        if request.method == "GET":
+            return jsonify({"share": share_payload(row)})
+        if request.method == "POST":
+            if row is not None:
+                return jsonify({"share": share_payload(row)})
+            row = Share(token=secrets.token_urlsafe(18), project_id=project.id, user_id=user.id, created_at=datetime.utcnow())
+            db.add(row)
+            db.commit()
+            return jsonify({"share": share_payload(row)}), 201
+        if row is not None:
+            db.delete(row)
+            db.commit()
+        return jsonify({"share": None})
+    finally:
+        db.close()
+
+
+@app.route("/api/read/<token>", methods=["GET"])
+def read_shared(token):
+    """Public: a shared manuscript, rebuilt as safe HTML for the reader page."""
+    headers = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex"}
+    if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token or ""):
+        return jsonify({"error": "This link has been turned off or never existed."}), 404, headers
+    db = get_db()
+    try:
+        share = db.get(Share, token)
+        project = db.get(Project, share.project_id) if share else None
+        if not project or project.user_id != share.user_id:
+            return jsonify({"error": "This link has been turned off or never existed."}), 404, headers
+        content = project.content or ""
+        words = len(re.findall(r"[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?", html_to_text(content)))
+        updated = project.updated_at.isoformat() + "Z" if project.updated_at else None
+        return jsonify({"title": project.title or "Untitled manuscript", "html": reader_html(content), "words": words, "updated_at": updated}), 200, headers
+    finally:
+        db.close()
+
+
+@app.route("/read/<token>/")
+@app.route("/read/<token>")
+def read_page(token):
+    return frontend_page("read.html")
 
 
 @app.route("/api/projects/<int:project_id>/snapshots/<int:snapshot_id>", methods=["GET", "DELETE"])

@@ -1,4 +1,4 @@
-import { buildDocx, buildSubmissionDocx, buildPdf, buildMarkdown, buildEpub } from "./exporters.js";
+import { buildDocx, buildSubmissionDocx, buildPdf, buildMarkdown, buildEpub, buildReaderHtml } from "./exporters.js";
 
 const COOKIE = "mm_session";
 const SESSION_DAYS = 90; // "Keep me signed in": renewed while in use
@@ -296,6 +296,20 @@ async function ensureSnapshotTable(env) {
 function countWords(text) {
   return (String(text || "").match(/[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?/g) || []).length;
 }
+// Read-only share links for beta readers: one unguessable token per project,
+// which the owner can turn off at any time.
+let sharesTableReady = false;
+async function ensureSharesTable(env) {
+  if (sharesTableReady) return;
+  await run(env, "CREATE TABLE IF NOT EXISTS shares (token TEXT PRIMARY KEY, project_id INTEGER NOT NULL UNIQUE, user_id INTEGER NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
+  sharesTableReady = true;
+}
+function shareToken() {
+  return b64url(crypto.getRandomValues(new Uint8Array(18)));
+}
+function sharePayload(row, url) {
+  return row ? { token: row.token, url: new URL("/read/" + row.token, url).toString(), created_at: row.created_at } : null;
+}
 let notesTableReady = false;
 async function ensureNotesTable(env) {
   if (notesTableReady) return;
@@ -445,8 +459,39 @@ async function handleApi(request, env) {
       }, 503);
     }
   }
+  // Public: a shared manuscript, rebuilt as safe HTML for the reader page.
+  const readMatch = path.match(/^\/api\/read\/([A-Za-z0-9_-]{16,64})$/);
+  if (readMatch && request.method === "GET") {
+    await ensureSharesTable(env);
+    const row = await first(env, "SELECT p.title, p.content, p.updated_at FROM shares s JOIN projects p ON p.id = s.project_id AND p.user_id = s.user_id WHERE s.token = ? LIMIT 1", readMatch[1]);
+    if (!row) return json({ error: "This link has been turned off or never existed." }, 404, { "Cache-Control": "no-store" });
+    const content = row.content || "";
+    return json({ title: row.title || "Untitled manuscript", html: buildReaderHtml(content), words: countWords(htmlToText(content)), updated_at: row.updated_at }, 200, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+  }
+
   const user = await requireUser(request, env);
   if (!user) return json({ error: "Authentication required." }, 401);
+
+  const shareMatch = path.match(/^\/api\/projects\/(\d+)\/share$/);
+  if (shareMatch) {
+    const projectId = Number(shareMatch[1]);
+    const project = await first(env, "SELECT id FROM projects WHERE id = ? AND user_id = ? LIMIT 1", projectId, user.id);
+    if (!project) return json({ error: "Project not found." }, 404);
+    await ensureSharesTable(env);
+    const existing = await first(env, "SELECT token, created_at FROM shares WHERE project_id = ? AND user_id = ? LIMIT 1", projectId, user.id);
+    if (request.method === "GET") return json({ share: sharePayload(existing, request.url) });
+    if (request.method === "POST") {
+      if (existing) return json({ share: sharePayload(existing, request.url) });
+      const row = { token: shareToken(), created_at: new Date().toISOString() };
+      await run(env, "INSERT INTO shares (token, project_id, user_id, created_at) VALUES (?, ?, ?, ?)", row.token, projectId, user.id, row.created_at);
+      return json({ share: sharePayload(row, request.url) }, 201);
+    }
+    if (request.method === "DELETE") {
+      await run(env, "DELETE FROM shares WHERE project_id = ? AND user_id = ?", projectId, user.id);
+      return json({ share: null });
+    }
+    return badMethod();
+  }
 
   if (path === "/api/projects" && request.method === "GET") {
     const rows = await all(
@@ -625,6 +670,7 @@ async function handleApi(request, env) {
     if (!project) return json({ error: "Project not found." }, 404);
     await run(env, "DELETE FROM snapshots WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
     await run(env, "DELETE FROM project_notes WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
+    await run(env, "DELETE FROM shares WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
     await run(env, "DELETE FROM projects WHERE id = ? AND user_id = ?", projectId, user.id);
     return json({ status: "success" });
   }
@@ -693,6 +739,7 @@ async function handleApi(request, env) {
     if (!record || !(await verifyPassword(password, record.password_hash))) return json({ error: "Your password is incorrect." }, 401);
     await run(env, "DELETE FROM snapshots WHERE user_id = ?", user.id).catch(() => {});
     await run(env, "DELETE FROM project_notes WHERE user_id = ?", user.id).catch(() => {});
+    await run(env, "DELETE FROM shares WHERE user_id = ?", user.id).catch(() => {});
     await run(env, "DELETE FROM projects WHERE user_id = ?", user.id);
     await run(env, "DELETE FROM users WHERE id = ?", user.id);
     return json({ status: "deleted" }, 200, { "Set-Cookie": cookieHeader("", 0) });
@@ -747,6 +794,8 @@ export default {
         if (await currentUser(request, env).catch(() => null)) return Response.redirect(new URL("/projects/", url).toString(), 302);
         return asset(request, env, url.pathname === "/" ? "/index.html" : "/login.html");
       }
+      // Share links open the public reader page.
+      if (/^\/read\/[A-Za-z0-9_-]{16,64}\/?$/.test(url.pathname)) return asset(request, env, "/read.html");
       if (url.pathname === "/404.html") return asset(request, env, "/not_found.html");
       // A path with a file extension is a static file (scripts, styles,
       // images). Serve it as-is so a route pattern that happens to match it,

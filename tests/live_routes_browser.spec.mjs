@@ -270,10 +270,39 @@ try {
   const afterMerge = await page.evaluate(() => Array.from(editor.querySelectorAll(":scope > .mm-section")).map((s) => s.textContent).join(" | "));
   if (afterMerge !== "Chapter 1Morning.Evening. | Chapter 2Night.") fail("Merge chapter wrong: " + afterMerge);
 
+  // Share with beta readers: a read-only link that works without an account
+  // and stops working when turned off.
+  await page.evaluate(() => window.mmTools.setManuscriptHtml("<h1>Chapter One</h1><p>The harbour was quiet.</p><hr><p>Morning came.</p><h1>Chapter Two</h1><p>The ferry was late.</p>"));
+  await page.locator("#projectMenuButton").click();
+  await page.locator('#projectMenu [data-action="share"]').click();
+  await page.locator("#shareCreate").click();
+  const shareUrl = await page.locator("#shareUrl").inputValue();
+  if (!/\/read\/[A-Za-z0-9_-]{24}$/.test(shareUrl)) fail("Share link looks wrong: " + shareUrl);
+  const readerContext = await browser.newContext();
+  const reader = await readerContext.newPage();
+  const readerErrors = [];
+  reader.on("pageerror", (error) => readerErrors.push(error.message));
+  await reader.goto(shareUrl, { waitUntil: "domcontentloaded" });
+  await reader.locator(".cover h1").waitFor();
+  if (await reader.locator(".cover h1").innerText() !== "Harbour Lights") fail("Reader should show the title");
+  if ((await reader.locator(".book h1").allInnerTexts()).join("|") !== "Chapter One|Chapter Two") fail("Reader should show the chapters");
+  if (await reader.locator(".book hr").count() !== 1) fail("Scene break should carry over");
+  if (await reader.locator("#chapterSelect option").count() !== 3) fail("Reader should offer a chapter menu");
+  await reader.locator("#larger").click();
+  if (await reader.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--size").trim()) !== "21px") fail("Text size should grow");
+  if (process.env.SHOTS) await reader.screenshot({ path: process.env.SHOTS + "/23-reader.png" });
+  await page.locator("#shareRevoke").click();
+  await page.locator("#shareCreate").waitFor();
+  await reader.reload({ waitUntil: "domcontentloaded" });
+  await reader.locator(".message h1", { hasText: "This link is turned off" }).waitFor();
+  if (readerErrors.length) fail("Reader errors: " + readerErrors.join(" | "));
+  await readerContext.close();
+  await page.keyboard.press("Escape");
+
   // Project menu: duplicate, then delete the copy.
   const projectCount = await page.locator("#projectSelect option").count();
   await page.locator("#projectMenuButton").click();
-  for (let i = 0; i < 3; i += 1) await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press("ArrowDown");
   if (await page.evaluate(() => document.activeElement.dataset.action) !== "duplicate") fail("Arrow keys should move through the project menu");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => /\(copy\)$/.test(document.getElementById("titleInput").value), null, { timeout: 5000 }).catch(() => fail("Duplicate from the project menu failed"));
