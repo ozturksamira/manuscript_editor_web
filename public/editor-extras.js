@@ -1278,6 +1278,7 @@
       { label: "Rewrite: change tense or point of view", run: click("rewriteToolButton") },
       { label: "Manuscript insights", run: () => T.showInsights() },
       { label: "Story bible: places, objects and terms", run: () => window.mmBible && window.mmBible.open() },
+      { label: "Download story bible (characters, world, outline)", run: () => window.mmBible && window.mmBible.download() },
       { label: "Submission check: is the manuscript ready to send?", run: () => window.mmReadiness.open() },
       { label: "Split chapter here (new chapter from this paragraph)", run: () => window.mmChapterTools.split(), keepSelection: true },
       { label: "Merge this chapter into the previous one", run: () => window.mmChapterTools.merge() },
@@ -1482,6 +1483,7 @@
     });
     return lines.join("\n");
   }
+  window.mmOutlineText = outlineText;
   copyOutline.addEventListener("click", async () => {
     const text = outlineText();
     try { await navigator.clipboard.writeText(text); showToast("Outline copied — paste it into your notes or a synopsis."); }
@@ -2202,7 +2204,51 @@ window.mmTidyHeadings = tidyHeadings;
   const tabs = el("div", { class: "bible-tabs", id: "bibleTabs", role: "group", "aria-label": "Show kind" });
   const summary = el("p", { class: "tool-note cast-summary", id: "bibleSummary" });
   const list = el("div", { class: "cast-list", id: "bibleList" });
-  modal.body.append(el("div", { class: "cast-add" }, [nameInput, kindSelect, addButton]), tabs, summary, list);
+  const download = el("button", { type: "button", class: "cast-button", id: "bibleDownload", text: "Download story bible (.md)", title: "Characters, world and chapter outline in one document" });
+  download.addEventListener("click", () => downloadBible());
+  modal.body.append(el("div", { class: "cast-add" }, [nameInput, kindSelect, addButton]), tabs, summary, list, el("div", { class: "cast-footer" }, [download]));
+
+  // One document with everything an editor or a sequel needs: characters
+  // and their notes, the world by kind, and the chapter outline.
+  function bibleMarkdown() {
+    const title = (document.getElementById("titleInput") || {}).value || "Untitled manuscript";
+    const flat = (value) => String(value || "").trim().replace(/\r?\n/g, "\n  ");
+    const out = ["# " + title + " — story bible", ""];
+    const cast = window.mmProjectData.get("cast");
+    const people = [...new Set([...(cast.added || []), ...Object.keys(cast.notes || {})])].filter((name) => !(cast.hidden || []).includes(name)).sort((a, b) => a.localeCompare(b));
+    if (people.length) {
+      out.push("## Characters", "");
+      people.forEach((name) => out.push("- **" + name + "**" + (cast.notes && cast.notes[name] ? ": " + flat(cast.notes[name]) : "")));
+      out.push("");
+    }
+    const all = entries();
+    if (all.length) {
+      out.push("## World", "");
+      for (const [key, label] of KINDS) {
+        const group = all.filter((item) => item.kind === key).sort((a, b) => a.name.localeCompare(b.name));
+        if (!group.length) continue;
+        out.push("### " + (key === "other" ? "Other" : label + (label.endsWith("s") ? "" : "s")), "");
+        group.forEach((item) => out.push("- **" + item.name + "**" + (item.aliases ? " (also: " + item.aliases + ")" : "") + (item.notes ? ": " + flat(item.notes) : "")));
+        out.push("");
+      }
+    }
+    if (window.mmOutlineText) {
+      out.push("## Outline", "");
+      window.mmOutlineText().split("\n").slice(2).forEach((line) => out.push(line.startsWith("   ") ? "   " + line.trim() : line ? "- " + line : ""));
+      out.push("");
+    }
+    return out.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+  }
+  function downloadBible() {
+    const title = (document.getElementById("titleInput") || {}).value || "manuscript";
+    const blob = new Blob([bibleMarkdown()], { type: "text/markdown;charset=utf-8" });
+    const link = el("a", { href: URL.createObjectURL(blob), download: (title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "manuscript") + "-story-bible.md" });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+    showToast("Story bible downloaded.");
+  }
 
   function add() {
     const name = nameInput.value.replace(/\s+/g, " ").trim();
@@ -2296,7 +2342,7 @@ window.mmTidyHeadings = tidyHeadings;
     openModal(modal.backdrop);
     setTimeout(() => { if (!modal.backdrop.contains(document.activeElement) || document.activeElement === modal.backdrop) nameInput.focus(); }, 40);
   }
-  window.mmBible = { open, render };
+  window.mmBible = { open, render, markdown: bibleMarkdown, download: downloadBible };
 })();
 
 // ------------------------------------------------------------------ share link

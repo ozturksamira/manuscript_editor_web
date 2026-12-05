@@ -256,6 +256,10 @@ try {
     const bible = (await (await fetch("/api/projects/" + activeProjectId + "/notes")).json()).notes.bible;
     return bible.length === 2 && bible.some((item) => item.name === "ferry" && item.kind === "object" && item.aliases === "the dock" && item.notes === "Runs twice a day.");
   }, null, { timeout: 6000, polling: 300 }).catch(() => fail("Story bible was not synced"));
+  const bibleDoc = await page.evaluate(() => window.mmBible.markdown());
+  for (const piece of ["# Harbour Lights — story bible", "### Objects", "- **ferry** (also: the dock): Runs twice a day.", "### Places", "- **Saltmarsh**", "## Outline", "- 2. Chapter Two"]) if (!bibleDoc.includes(piece)) fail("Story bible document missing " + piece + ":\n" + bibleDoc);
+  const [bibleFile] = await Promise.all([page.waitForEvent("download"), page.locator("#bibleDownload").click()]);
+  if (bibleFile.suggestedFilename() !== "harbour-lights-story-bible.md") fail("Bible file name: " + bibleFile.suggestedFilename());
   await page.keyboard.press("Escape");
 
   // Offline: the status says so, the text is kept in this browser, and it
