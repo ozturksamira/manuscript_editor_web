@@ -352,6 +352,7 @@ async function ensureReaderCommentsTable(env) {
   await run(env, "CREATE INDEX IF NOT EXISTS idx_reader_comments_project ON reader_comments(project_id, created_at)");
   readerCommentsReady = true;
 }
+const STRUCTURE_TEMPLATES = new Set(["three-act", "fifteen-beat", "hero", "seven-point"]);
 const BIBLE_KINDS = new Set(["place", "object", "term", "group", "event", "other"]);
 let readerReactionsReady = false;
 const READER_REACTIONS = new Set(["loved", "funny", "gripping", "slow", "confused"]);
@@ -430,6 +431,14 @@ function cleanNotes(input) {
       .map(([key, item]) => [text(key, 200), { pov: text(item && item.pov, 60), when: text(item && item.when, 80) }])
       .filter(([key, item]) => key && (item.pov || item.when))),
     // Pitch kit: the pieces an agent submission asks for.
+    // Story structure: the chosen beat sheet, what it is measured against,
+    // and the writer's note for each beat.
+    structure: {
+      template: STRUCTURE_TEMPLATES.has(source.structure && source.structure.template) ? source.structure.template : "",
+      basis: source.structure && source.structure.basis === "target" ? "target" : "current",
+      notes: Object.fromEntries(Object.entries(source.structure && source.structure.notes && typeof source.structure.notes === "object" && !Array.isArray(source.structure.notes) ? source.structure.notes : {}).slice(0, 60)
+        .map(([key, value]) => [text(key, 40), text(value, 600)]).filter(([key, value]) => /^[a-z0-9-]+$/.test(key) && value)),
+    },
     pitch: Object.fromEntries(Object.entries({ logline: 600, query: 8000, synopsis: 20000, comps: 2000, bio: 3000 }).map(([key, max]) => [key, text(source.pitch && typeof source.pitch === "object" ? source.pitch[key] : "", max)])),
     // Passages cut from the manuscript, newest first.
     cuts: (Array.isArray(source.cuts) ? source.cuts : []).slice(0, 200).map((item) => ({

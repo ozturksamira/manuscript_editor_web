@@ -79,5 +79,6 @@ jobs:
           node tests/test_importer.mjs
           node tests/test_readiness.mjs
           node tests/test_cast.mjs
+          node tests/test_structure.mjs
       - name: Run Cloudflare Worker API tests
         run: node --no-warnings tests/worker_api.mjs

@@ -943,6 +943,7 @@
       if (notes.pitch) payload.pitch = notes.pitch;
       if (notes.chapters) payload.chapters = notes.chapters;
       if (notes.bible) payload.bible = notes.bible;
+      if (notes.structure) payload.structure = notes.structure;
       try {
         const response = await fetch(notesUrl(projectId), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: payload }) });
         if (!response.ok) throw new Error("save failed");
@@ -1298,6 +1299,7 @@
       { label: "Rewrite: change tense or point of view", run: click("rewriteToolButton") },
       { label: "Manuscript insights", run: () => T.showInsights() },
       { label: "Story bible: places, objects and terms", run: () => window.mmBible && window.mmBible.open() },
+      { label: "Story structure: beat sheets", run: () => window.mmStructure && window.mmStructure.open() },
       { label: "Download story bible (characters, world, outline)", run: () => window.mmBible && window.mmBible.download() },
       { label: "Submission check: is the manuscript ready to send?", run: () => window.mmReadiness.open() },
       { label: "Split chapter here (new chapter from this paragraph)", run: () => window.mmChapterTools.split(), keepSelection: true },
@@ -2252,6 +2254,13 @@ window.mmTidyHeadings = tidyHeadings;
         out.push("");
       }
     }
+    const structure = window.mmProjectData.get("structure");
+    const beatNotes = Object.entries((structure && structure.notes) || {}).filter(([, value]) => String(value).trim());
+    if (beatNotes.length) {
+      out.push("## Structure", "");
+      beatNotes.forEach(([key, value]) => out.push("- **" + key.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()) + "**: " + flat(value)));
+      out.push("");
+    }
     if (window.mmOutlineText) {
       out.push("## Outline", "");
       window.mmOutlineText().split("\n").slice(2).forEach((line) => out.push(line.startsWith("   ") ? "   " + line.trim() : line ? "- " + line : ""));
@@ -2363,6 +2372,114 @@ window.mmTidyHeadings = tidyHeadings;
     setTimeout(() => { if (!modal.backdrop.contains(document.activeElement) || document.activeElement === modal.backdrop) nameInput.focus(); }, 40);
   }
   window.mmBible = { open, render, markdown: bibleMarkdown, download: downloadBible };
+})();
+
+// ------------------------------------------------------------------ structure
+// Where the beats of a chosen beat sheet fall in the book as written: which
+// chapter and passage sits at the midpoint, at 25 %, at the climax. Each beat
+// can carry the writer's own note on what happens there.
+(function storyStructure() {
+  const T = window.mmTools;
+  if (!T) return;
+  const { el, createModal, openModal, closeModal } = T;
+  let lib = null;
+  const load = async () => lib || (lib = await import("/structure.js"));
+  const state = () => Object.assign({ template: "", basis: "current", notes: {} }, window.mmProjectData.get("structure"));
+  const save = (value) => window.mmProjectData.set("structure", value);
+
+  const modal = createModal("structure", "Story structure", "Pick a beat sheet to see where each beat lands in your book as written. Positions are guides, not rules: most novels drift a few per cent.");
+  modal.modal.classList.add("structure-modal");
+  const templateSelect = el("select", { class: "settings-field", id: "structureTemplate", "aria-label": "Beat sheet" });
+  const basisSelect = el("select", { class: "settings-field", id: "structureBasis", "aria-label": "Measure against" }, [
+    el("option", { value: "current", text: "Measured against the current length" }),
+    el("option", { value: "target", text: "Measured against my target length" }),
+  ]);
+  const timeline = el("div", { class: "structure-timeline", id: "structureTimeline", "aria-hidden": "true" });
+  const note = el("p", { class: "tool-note", id: "structureNote" });
+  const list = el("ol", { class: "structure-list", id: "structureList" });
+  modal.body.append(el("div", { class: "structure-controls" }, [templateSelect, basisSelect]), note, timeline, list);
+  templateSelect.addEventListener("change", () => { const current = state(); current.template = templateSelect.value; save(current); render(); });
+  basisSelect.addEventListener("change", () => { const current = state(); current.basis = basisSelect.value; save(current); render(); });
+
+  async function render() {
+    const { TEMPLATES, placeBeats, wordOffset, countWords } = await load();
+    const current = state();
+    if (!templateSelect.options.length) {
+      templateSelect.append(el("option", { value: "", text: "Choose a beat sheet…" }), ...Object.entries(TEMPLATES).map(([key, template]) => el("option", { value: key, text: template.label })));
+    }
+    templateSelect.value = current.template;
+    basisSelect.value = current.basis;
+    const index = buildTextIndex();
+    const spans = window.mmChapterSpans ? window.mmChapterSpans(index) : [];
+    const chapters = spans.length ? spans.map((span) => ({ title: span.title, start: span.start, end: span.end, section: span.section, words: countWords(index.text.slice(span.start, span.end)) }))
+      : [{ title: "Manuscript", start: 0, end: index.text.length, section: 0, words: countWords(index.text) }];
+    const total = chapters.reduce((sum, chapter) => sum + chapter.words, 0);
+    let target = 0;
+    try { target = Number(JSON.parse(localStorage.getItem("mm.target." + String(activeProjectId || "")) || "0")) || 0; } catch {}
+    const useTarget = current.basis === "target" && target > 0;
+    const basis = useTarget ? Math.max(target, 1) : total;
+    list.replaceChildren();
+    timeline.replaceChildren();
+    if (!current.template) {
+      note.textContent = "Three acts suits most stories; the hero's journey suits quests; seven points suits plot-driven books.";
+      return;
+    }
+    note.textContent = (current.basis === "target" && !target ? "No target length set yet (Insights ▸ Manuscript target), so this uses the current length. " : "")
+      + (useTarget ? "Measured against your target of " + target.toLocaleString() + " words; you've written " + total.toLocaleString() + " (" + Math.round((total / basis) * 100) + "%)." : "Measured against the current " + total.toLocaleString() + " words.");
+    // Chapters as blocks along the length, beats as markers above them.
+    const scale = Math.max(basis, total, 1);
+    let left = 0;
+    chapters.forEach((chapter, i) => {
+      timeline.append(el("span", { class: "structure-chapter" + (i % 2 ? " alt" : ""), title: chapter.title, style: "left:" + (left / scale * 100).toFixed(2) + "%;width:" + (chapter.words / scale * 100).toFixed(2) + "%" }));
+      left += chapter.words;
+    });
+    if (total < scale) timeline.append(el("span", { class: "structure-unwritten", style: "left:" + (total / scale * 100).toFixed(2) + "%;width:" + ((scale - total) / scale * 100).toFixed(2) + "%" }));
+    const beats = placeBeats(current.template, chapters, basis);
+    beats.forEach((beat, i) => timeline.append(el("span", { class: "structure-marker", title: beat.name, style: "left:" + (beat.word / scale * 100).toFixed(2) + "%" }, String(i + 1))));
+    beats.forEach((beat, i) => {
+      const chapter = chapters[beat.chapter];
+      let snippet = "", spot = null;
+      if (chapter) {
+        const offset = wordOffset(index.text.slice(chapter.start, chapter.end), beat.within);
+        if (offset >= 0) {
+          const at = chapter.start + offset;
+          // Show the sentence this point falls in, from its start.
+          const before = index.text.slice(Math.max(chapter.start, at - 160), at);
+          const boundary = Math.max(before.search(/[.!?…]["”’)]*\s+[^.!?…]*$/), before.lastIndexOf("\n"));
+          const start = boundary >= 0 ? at - before.length + boundary + (before[boundary] === "\n" ? 1 : (before.slice(boundary).match(/^[.!?…]["”’)]*\s+/) || [""])[0].length) : at;
+          const end = Math.min(chapter.end, start + 130);
+          snippet = index.text.slice(start, end).replace(/\s+/g, " ").trim();
+          if (end < chapter.end && snippet.length >= 120) snippet = snippet.replace(/\s+\S*$/, "").replace(/[\s.,;:!?…]+$/, "") + "…";
+          spot = { start: at, end: Math.min(chapter.end, at + Math.max(1, (index.text.slice(at).match(/^\S+/) || [""])[0].length)) };
+        }
+      }
+      const beatNote = el("textarea", { class: "structure-beat-note", rows: "1", maxlength: "600", placeholder: "What happens here in your story…", "aria-label": "Your note for " + beat.name });
+      beatNote.value = current.notes[beat.key] || "";
+      beatNote.addEventListener("input", () => {
+        const latest = state();
+        if (beatNote.value.trim()) latest.notes[beat.key] = beatNote.value; else delete latest.notes[beat.key];
+        save(latest);
+      });
+      list.append(el("li", { class: "structure-beat" + (chapter ? "" : " unwritten"), "data-beat": beat.key }, [
+        el("span", { class: "structure-number", text: String(i + 1) }),
+        el("div", { class: "structure-body" }, [
+          el("div", { class: "structure-head" }, [
+            el("strong", { text: beat.name }),
+            el("span", { class: "structure-where", text: Math.round(beat.at * 100) + "% · " + (chapter ? chapter.title : "not written yet") }),
+          ]),
+          el("p", { class: "structure-hint", text: beat.hint }),
+          snippet ? el("button", { type: "button", class: "structure-snippet", title: "Go to this point", text: "“" + snippet + "”", onclick: () => { closeModal(modal.backdrop); setMobilePane("writing"); jumpToOffsets(spot.start, spot.end); } }) : null,
+          beatNote,
+        ]),
+      ]));
+    });
+  }
+  async function open() {
+    await render();
+    openModal(modal.backdrop);
+  }
+  document.addEventListener("mm:project-data", () => { if (modal.backdrop.classList.contains("open")) render(); });
+  window.mmStructure = { open, render };
 })();
 
 // ------------------------------------------------------------------ share link

@@ -262,6 +262,29 @@ try {
   if (bibleFile.suggestedFilename() !== "harbour-lights-story-bible.md") fail("Bible file name: " + bibleFile.suggestedFilename());
   await page.keyboard.press("Escape");
 
+  // Story structure: beats placed on the manuscript, with notes per beat.
+  await page.evaluate(() => window.mmTools.setManuscriptHtml("<h1>Chapter One</h1><p>" + "Alpha word here. ".repeat(25) + "</p><h1>Chapter Two</h1><p>" + "Beta word there. ".repeat(25) + "</p><h1>Chapter Three</h1><p>" + "Gamma word again. ".repeat(100) + "</p>"));
+  await page.locator("#projectMenuButton").click();
+  await page.locator('#projectMenu [data-action="structure"]').click();
+  await page.locator("#structureBackdrop.open").waitFor();
+  await page.locator("#structureTemplate").selectOption("three-act");
+  const midpoint = page.locator('.structure-beat[data-beat="midpoint"]');
+  if (await midpoint.locator(".structure-where").innerText() !== "50% · Chapter Three") fail("Midpoint should fall in Chapter Three: " + await midpoint.locator(".structure-where").innerText());
+  if (!(await midpoint.locator(".structure-snippet").innerText()).startsWith("“Gamma word again.")) fail("Midpoint snippet wrong: " + await midpoint.locator(".structure-snippet").innerText());
+  if (await page.locator("#structureTimeline .structure-marker").count() !== 6) fail("Six beat markers expected");
+  await midpoint.locator(".structure-beat-note").fill("The lantern shows the drowned.");
+  await page.evaluate(() => localStorage.setItem("mm.target." + activeProjectId, "800"));
+  await page.locator("#structureBasis").selectOption("target");
+  if (await page.locator('.structure-beat[data-beat="climax"] .structure-where').innerText() !== "90% · not written yet") fail("Climax should not be written yet against an 800-word target");
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/22c-structure.png" });
+  await page.waitForFunction(async () => {
+    const structure = (await (await fetch("/api/projects/" + activeProjectId + "/notes")).json()).notes.structure;
+    return structure.template === "three-act" && structure.basis === "target" && structure.notes.midpoint === "The lantern shows the drowned.";
+  }, null, { timeout: 6000, polling: 300 }).catch(() => fail("Story structure was not synced"));
+  await page.evaluate(() => localStorage.removeItem("mm.target." + activeProjectId));
+  await midpoint.locator(".structure-snippet").click();
+  await page.locator("#structureBackdrop.open").waitFor({ state: "detached" });
+
   // Offline: the status says so, the text is kept in this browser, and it
   // saves on its own when the connection comes back.
   await page.context().setOffline(true);
@@ -489,7 +512,7 @@ try {
   const projectCount = await page.locator("#projectSelect option").count();
   await page.locator("#projectMenuButton").click();
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/26-menu.png" });
-  for (let i = 0; i < 8; i += 1) await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 9; i += 1) await page.keyboard.press("ArrowDown");
   if (await page.evaluate(() => document.activeElement.dataset.action) !== "duplicate") fail("Arrow keys should move through the project menu");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => /\(copy\)$/.test(document.getElementById("titleInput").value), null, { timeout: 5000 }).catch(() => fail("Duplicate from the project menu failed"));

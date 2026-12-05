@@ -264,6 +264,7 @@ def share_payload(row):
     return {"token": row.token, "url": request.host_url.rstrip("/") + "/read/" + row.token, "created_at": row.created_at.isoformat() + "Z"}
 
 
+STRUCTURE_TEMPLATES = {"three-act", "fifteen-beat", "hero", "seven-point"}
 BIBLE_KINDS = {"place", "object", "term", "group", "event", "other"}
 
 
@@ -304,6 +305,7 @@ def clean_notes(source):
 
     cast = source.get("cast") if isinstance(source.get("cast"), dict) else {}
     pitch = source.get("pitch") if isinstance(source.get("pitch"), dict) else {}
+    structure = source.get("structure") if isinstance(source.get("structure"), dict) else {}
     bible = []
     for item in (source.get("bible") if isinstance(source.get("bible"), list) else [])[:300]:
         item = item if isinstance(item, dict) else {}
@@ -346,6 +348,15 @@ def clean_notes(source):
         "cuts": cuts,
         "chapters": chapters,
         "bible": bible,
+        "structure": {
+            "template": structure.get("template") if structure.get("template") in STRUCTURE_TEMPLATES else "",
+            "basis": "target" if structure.get("basis") == "target" else "current",
+            "notes": {
+                text(key, 40): text(value, 600)
+                for key, value in list((structure.get("notes") if isinstance(structure.get("notes"), dict) else {}).items())[:60]
+                if re.fullmatch(r"[a-z0-9-]+", text(key, 40)) and text(value, 600)
+            },
+        },
         "pitch": {key: text(pitch.get(key), limit) for key, limit in (("logline", 600), ("query", 8000), ("synopsis", 20000), ("comps", 2000), ("bio", 3000))},
     }
 
