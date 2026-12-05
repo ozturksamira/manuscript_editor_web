@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { styleIssues, STYLE_KINDS } from "../public/style-check.js";
+import { styleIssues, STYLE_KINDS, normaliseWatchWords } from "../public/style-check.js";
 import { synonymsFor } from "../public/thesaurus.js";
 
 const text = [
@@ -61,4 +61,8 @@ assert.ok(synonymsFor("things").includes("objects"));
 assert.deepEqual(synonymsFor("xylophone"), []);
 assert.deepEqual(synonymsFor("two words"), []);
 
+// Watch words: the writer's own list, matched whole and in any case.
+assert.deepEqual(normaliseWatchWords("just, that ,Suddenly,,just"), ["just", "that", "suddenly"]);
+assert.deepEqual(styleIssues("She just knew. Just then, justice came. That was that.", { watchWords: ["just", "that"] }).filter((i) => i.kind === "watch").map((i) => i.phrase), ["just", "Just", "That", "that"]);
+assert.equal(styleIssues("She just knew.").filter((i) => i.kind === "watch").length, 0);
 console.log("Style check and thesaurus tests passed.");

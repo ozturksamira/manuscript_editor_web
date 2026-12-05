@@ -193,6 +193,7 @@ body.theme-night .issue-card:hover{background:var(--platinum)}
 body.theme-night .word-search-context,body.theme-night .issue-suggestion{background:rgba(31,26,23,.75);color:#d9c8b9}
 @media(max-width:700px){.rewrite-body{grid-template-columns:1fr}.rhythm-row,.chapter-row{grid-template-columns:90px 1fr 44px}.utility-actions{width:100%}.find-count{min-width:56px}}
 .synonym-row{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:7px}.synonym-chip{border:1px solid rgba(116,82,72,.25);background:var(--pearl,#fff);color:var(--burgundy);border-radius:999px;padding:3px 9px;font:600 11px system-ui,sans-serif;cursor:pointer}.synonym-chip:hover,.synonym-chip:focus-visible{border-color:var(--umber);background:#fff}
+.watch-panel{margin:0 0 10px}.watch-toggle{width:100%;text-align:left;border:1px dashed rgba(116,82,72,.35);background:transparent;color:var(--umber);border-radius:12px;padding:8px 11px;font:700 11px system-ui,sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.watch-toggle:hover{background:var(--platinum)}.watch-form{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}.watch-form .find-input{flex:1 1 160px;min-width:0}.watch-note{flex-basis:100%;margin:0;color:var(--umber);font:11px/1.5 system-ui,sans-serif;opacity:.85}body.theme-night .watch-toggle{color:#d8c6b6;border-color:#5b4a42}body.theme-night .watch-toggle:hover{background:#2b2522}
 .style-filters{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0 10px}.style-filter{border:1px solid rgba(116,82,72,.22);background:transparent;color:var(--umber);border-radius:999px;padding:4px 10px;font:700 10px system-ui,sans-serif;letter-spacing:.03em;cursor:pointer}.style-filter.active{background:var(--burgundy);border-color:var(--burgundy);color:#fff}
 .style-card{border-left:3px solid #c9a27e}.style-card.style-kind-purple,.style-card.style-kind-stacked{border-left-color:#8d5a97}.style-card.style-kind-cliche{border-left-color:#b3563f}.style-card.style-kind-filter{border-left-color:#4f7a8a}.style-card.style-kind-echo,.style-card.style-kind-openings{border-left-color:#7a8a4f}
 body.theme-night .synonym-chip{background:#2b2522;color:#efe3d6;border-color:#5b4a42}body.theme-night .style-filter{color:#d8c6b6;border-color:#5b4a42}body.theme-night .style-filter.active{background:#c9a27e;color:#1f1a17}
@@ -836,6 +837,7 @@ async function importIntoOpenProject(file){
     const before=serializeEditorContent();
     if(hasText&&window.mmSnapshots)await window.mmSnapshots.add('Before importing '+file.name,before,{force:true});
     editor.innerHTML=result.html;
+    sessionProjectId=null; // imported words are not "written this session"
     normalizeSections(true);
     setActiveSection(0,false);
     refreshOutline();
@@ -1224,9 +1226,48 @@ function renderIssues(){
   appendDismissedFooter(views.pacing,'pacing',allPacing.length-pacing.length);
   renderStyleView(views.style,style,allStyle.length-style.length,!!analysis.style);
 }
+// Watch words: the writer's own list of words to flag (kept in this browser,
+// shared by all projects).
+function loadWatchWords(){try{return JSON.parse(localStorage.getItem('mm.watchWords')||'[]')}catch(error){return []}}
+function styleOptions(){return {watchWords:loadWatchWords()}}
+let watchEditorOpen=false;
+function watchWordsPanel(){
+  const words=loadWatchWords();
+  const panel=document.createElement('div');
+  panel.className='watch-panel';
+  const head=document.createElement('button');
+  head.type='button';head.className='watch-toggle';head.id='watchToggle';
+  head.setAttribute('aria-expanded',String(watchEditorOpen));
+  head.textContent=words.length?'Watch words: '+words.slice(0,4).join(', ')+(words.length>4?' +'+(words.length-4):''):'＋ Add your own watch words';
+  head.title='Words you overuse and want flagged in Style notes';
+  panel.appendChild(head);
+  const form=document.createElement('form');
+  form.className='watch-form';form.hidden=!watchEditorOpen;
+  const input=document.createElement('input');
+  input.className='find-input';input.id='watchInput';input.type='text';input.autocomplete='off';
+  input.placeholder='e.g. just, that, suddenly, began to';input.value=words.join(', ');
+  input.setAttribute('aria-label','Watch words, separated by commas');
+  const save=document.createElement('button');save.type='submit';save.className='find-button wide';save.textContent='Save';
+  const note=document.createElement('p');note.className='watch-note';note.textContent='Separate words or short phrases with commas. They are flagged every time they appear.';
+  form.append(input,save,note);
+  head.addEventListener('click',function(){watchEditorOpen=!watchEditorOpen;form.hidden=!watchEditorOpen;head.setAttribute('aria-expanded',String(watchEditorOpen));if(watchEditorOpen)input.focus()});
+  form.addEventListener('submit',function(event){
+    event.preventDefault();
+    const list=styleChecker&&styleChecker.normaliseWatchWords?styleChecker.normaliseWatchWords(input.value):input.value.split(',').map(function(w){return w.trim().toLowerCase()}).filter(Boolean);
+    try{localStorage.setItem('mm.watchWords',JSON.stringify(list))}catch(error){}
+    watchEditorOpen=false;
+    styleKindFilter=list.length?'watch':'all';
+    refreshAnalysisQuietly(true).then(function(done){if(!done)renderIssues()});
+    showToast(list.length?'Watching '+list.length+' word'+(list.length===1?'':'s')+'. Analyse to see every use.':'Watch words cleared.');
+  });
+  panel.appendChild(form);
+  return panel;
+}
+window.openWatchWords=function(){watchEditorOpen=true;setMobilePane('issues');const tab=document.getElementById('styleTab');if(tab)openIssueView('style',tab);renderIssues();const input=document.getElementById('watchInput');if(input)input.focus()};
 function renderStyleView(view,style,dismissedCount,checked){
+  view.appendChild(watchWordsPanel());
   if(!style.length){
-    view.innerHTML='<div class="issue-empty">'+(checked?'No style notes. Your prose is clear of clichés, filter words and purple patches.':'Run an analysis to check for purple prose, clichés, filter words and echoes.')+'</div>';
+    view.insertAdjacentHTML('beforeend','<div class="issue-empty">'+(checked?'No style notes. Your prose is clear of clichés, filter words and purple patches.':'Run an analysis to check for purple prose, clichés, filter words and echoes.')+'</div>');
     appendDismissedFooter(view,'style',dismissedCount);
     return;
   }
@@ -1256,6 +1297,7 @@ function renderStyleView(view,style,dismissedCount,checked){
     hint.textContent=item.tip||'';
     card.insertBefore(hint,card.querySelector('.issue-progress'));
     const buttons=[];
+    if(item.kind==='watch')buttons.push({label:'Remove word',primary:true,title:'Delete “'+item.phrase+'” from this sentence',onClick:function(){applyStyleFix(item,'')}});
     if(item.replacement)buttons.push({label:'Use “'+item.replacement+'”',primary:true,title:'Replace “'+item.phrase+'” with “'+item.replacement+'”',onClick:function(){applyStyleFix(item,item.replacement)}});
     if(item.kind==='echo'&&thesaurus){
       thesaurus.synonymsFor(item.phrase,3).forEach(function(option){buttons.push({label:option,title:'Replace this “'+item.phrase+'” with “'+option+'”',onClick:function(){applyStyleFix(item,option)}})});
@@ -1285,13 +1327,19 @@ function applyStyleFix(item,replacement){
   const located=locateStylePhrase(item);
   if(!located){showToast('That passage has changed since the analysis, so nothing was replaced.');return}
   const original=item.phrase;
+  if(replacement===''){
+    // Removing a word: take one neighbouring space with it, so no double
+    // space or space before punctuation is left behind.
+    const all=buildTextIndex().text;
+    if(all[located.end]===' ')located.end+=1;else if(all[located.start-1]===' ')located.start-=1;
+  }
   let text=replacement;
   if(original[0]&&original[0]!==original[0].toLowerCase()&&text[0])text=text[0].toUpperCase()+text.slice(1);
   replaceOffsets(located.start,located.end,text);
   dismissedIssues.add(issueKey('style',item));
   saveDismissed();
   renderIssues();
-  showToast('Replaced “'+original+'” with “'+text+'”. Press Ctrl+Z (⌘Z) to undo.');
+  showToast((text?'Replaced “'+original+'” with “'+text+'”':'Removed “'+original+'”')+'. Press Ctrl+Z (⌘Z) to undo.');
 }
 // Replace a span of the manuscript text through the browser's editing stack so Ctrl+Z undoes it.
 function replaceOffsets(start,end,text){
@@ -1493,12 +1541,36 @@ function buildTextIndex(root){
   }
   return {text:text,nodes:nodes};
 }
-function updateWordCount(){
-  const index=buildTextIndex();
-  const matches=index.text.match(WORD_COUNT_RE)||[];
-  const count=typeof countWordsEngine==='function'?countWordsEngine(index.text):matches.length;
-  wordCount.textContent=count.toLocaleString()+' '+(count===1?'word':'words');
+// Word count chip: total words, words added this session, and the word count
+// of the selection while text is selected. The tooltip estimates manuscript
+// pages (250 words a page) and reading time.
+let totalWords=0,sessionStartWords=null,sessionProjectId=null;
+function countWords(text){
+  return typeof countWordsEngine==='function'?countWordsEngine(text):((text.match(WORD_COUNT_RE)||[]).length);
 }
+function selectedWordCount(){
+  const selection=window.getSelection();
+  if(!selection||!selection.rangeCount||selection.isCollapsed||!editor.contains(selection.anchorNode))return 0;
+  return countWords(selection.toString());
+}
+function renderWordCount(){
+  const selected=selectedWordCount();
+  const plural=function(n){return n.toLocaleString()+' '+(n===1?'word':'words')};
+  if(selected){wordCount.textContent=selected.toLocaleString()+' of '+plural(totalWords)+' selected';return}
+  const added=sessionStartWords===null?0:totalWords-sessionStartWords;
+  wordCount.textContent=plural(totalWords)+(added>0?' · +'+added.toLocaleString()+' this session':'');
+  const pages=Math.max(1,Math.round(totalWords/250));
+  const minutes=Math.max(1,Math.round(totalWords/238));
+  const reading=minutes<90?minutes+' min':(Math.round(minutes/6)/10)+' hours';
+  wordCount.title=totalWords?'About '+pages.toLocaleString()+' manuscript page'+(pages===1?'':'s')+' · about '+reading+' to read'+(sessionStartWords!==null?' · '+(added>=0?'+':'')+added.toLocaleString()+' words since you opened this project':''):'';
+}
+function updateWordCount(){
+  totalWords=countWords(buildTextIndex().text);
+  if(sessionProjectId!==activeProjectId){sessionProjectId=activeProjectId;sessionStartWords=totalWords}
+  renderWordCount();
+}
+let selectionCountTimer=null;
+document.addEventListener('selectionchange',function(){clearTimeout(selectionCountTimer);selectionCountTimer=setTimeout(renderWordCount,120)});
 function rangeForOffsets(index,start,end){
   start=Number(start);end=Number(end);
   if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<start)return null;
@@ -1640,11 +1712,12 @@ function jumpToWord(word,progress){
 // Re-run the local analysis after Find & Replace so issue cards for words
 // that were replaced disappear without a full re-analyse. Only refreshes a
 // whole-manuscript analysis; a chapter analysis keeps its stale banner.
-async function refreshAnalysisQuietly(){
-  if(typeof analyseTextEngine!=='function'||!hasIssues(visibleAnalysis)||visibleAnalysis!==currentAnalysis)return false;
+async function refreshAnalysisQuietly(force){
+  if(typeof analyseTextEngine!=='function'||visibleAnalysis!==currentAnalysis)return false;
+  if(!hasIssues(visibleAnalysis)&&!(force&&Array.isArray(currentAnalysis.style)))return false;
   const text=buildTextIndex().text;
   const result=analyseTextEngine(text);
-  result.style=styleChecker?styleChecker.styleIssues(text):[];
+  result.style=styleChecker?styleChecker.styleIssues(text,styleOptions()):[];
   currentAnalysis=result;visibleAnalysis=result;analysisStale=false;wordCursors={};
   renderIssues();
   const issueCount=Number(result.flagged_count||0)+(result.style||[]).length;
@@ -1677,7 +1750,7 @@ async function analyseProject(){
     analyseButton.textContent='Analysing…';
     analysisStatus.textContent='Analysing manuscript locally…';
     currentAnalysis=analyseTextEngine(manuscriptText);
-    currentAnalysis.style=styleChecker?styleChecker.styleIssues(manuscriptText):[];
+    currentAnalysis.style=styleChecker?styleChecker.styleIssues(manuscriptText,styleOptions()):[];
     currentAnalysis.content_hash=await hashText(manuscriptText);
     visibleAnalysis=currentAnalysis;
     analysisStale=false;
@@ -1720,7 +1793,7 @@ async function analyseChapter(){
     const result=analyseTextEngine(localIndex.text);
     result.passive=(result.passive||[]).map(function(item){return Object.assign({},item,{start:Number(item.start||0)+globalStart,end:Number(item.end||0)+globalStart})});
     result.pacing=(result.pacing||[]).map(function(item){return Object.assign({},item,{start:Number(item.start||0)+globalStart,end:Number(item.end||0)+globalStart})});
-    result.style=(styleChecker?styleChecker.styleIssues(localIndex.text):[]).map(function(item){return Object.assign({},item,{start:item.start+globalStart,end:item.end+globalStart,phrase_start:item.phrase_start+globalStart,phrase_end:item.phrase_end+globalStart})});
+    result.style=(styleChecker?styleChecker.styleIssues(localIndex.text,styleOptions()):[]).map(function(item){return Object.assign({},item,{start:item.start+globalStart,end:item.end+globalStart,phrase_start:item.phrase_start+globalStart,phrase_end:item.phrase_end+globalStart})});
     visibleAnalysis=result;analysisStale=false;wordCursors={};renderIssues();
     const issueCount=Number(result.flagged_count||0)+(result.style||[]).length;
     analysisStatus.textContent=issueCount===0?'No chapter issues':issueCount.toLocaleString()+' chapter issue'+(issueCount===1?'':'s')+' found';

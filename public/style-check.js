@@ -22,6 +22,7 @@ export const STYLE_KINDS = {
   spacing: { label: "Spacing", tip: "Extra spaces, or a space before punctuation. Easy to miss and easy to fix." },
   quote: { label: "Unclosed quotation", tip: "This paragraph opens a quotation that is never closed. If the speech continues into the next paragraph, that is fine; otherwise add the closing mark." },
   nameVariant: { label: "Name spelling", tip: "Two very similar names appear in the manuscript. If they are the same character, make the spelling consistent." },
+  watch: { label: "Watch word", tip: "You asked to be warned about this word. Keep it only where it earns its place." },
   echo: { label: "Echo", tip: "The same distinctive word appears twice in quick succession. Readers notice echoes; consider a different word or recasting one sentence." },
 };
 
@@ -360,6 +361,17 @@ export function styleIssues(input, options = {}) {
     }
   }
 
+  // The writer's own watch words ("just", "that", "suddenly"), as words or
+  // short phrases, matched whole and in any case.
+  const watch = normaliseWatchWords(options.watchWords);
+  if (watch.length) {
+    const watchRe = new RegExp("(?<![A-Za-z0-9'’])(?:" + watch.slice().sort((a, b) => b.length - a.length).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")).join("|") + ")(?![A-Za-z0-9'’])", "gi");
+    let watchMatch;
+    while ((watchMatch = watchRe.exec(text))) {
+      add("watch", watchMatch.index, watchMatch.index + watchMatch[0].length, { title: "Watch word: “" + watchMatch[0] + "”", removable: true });
+    }
+  }
+
   issues.sort((a, b) => a.phrase_start - b.phrase_start || a.kind.localeCompare(b.kind));
   return issues.slice(0, limit);
 }
@@ -377,6 +389,20 @@ function editDistance(a, b, limit) {
     previous.splice(0, previous.length, ...current);
   }
   return previous[b.length];
+}
+
+// "just, that ,Suddenly,,just" -> ["just", "that", "suddenly"]
+export function normaliseWatchWords(value) {
+  const list = Array.isArray(value) ? value : String(value || "").split(/[,\n;]+/);
+  const seen = new Set();
+  const words = [];
+  for (const item of list) {
+    const word = String(item || "").trim().toLowerCase().replace(/\s+/g, " ");
+    if (!word || word.length > 40 || !/[a-z]/.test(word) || seen.has(word)) continue;
+    seen.add(word);
+    words.push(word);
+  }
+  return words.slice(0, 60);
 }
 
 export function styleSummary(issues) {

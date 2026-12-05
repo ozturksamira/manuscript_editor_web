@@ -113,6 +113,13 @@ try {
   if (heads.join("|") !== "H1:The Harbour|H2:One|H2:Two") fail("Title should stay in the opening, H2 chapters should be sections: " + heads.join("|"));
   heads = await sectionHeads("<h1>One</h1><p>a</p><h2>Scene A</h2><p>b</p><h2>Scene B</h2><p>c</p><h1>Two</h1><p>d</p>");
   if (heads.join("|") !== "H1:One|H1:Two") fail("Subheads should stay inside their chapter: " + heads.join("|"));
+  // Word count chip: words added this session, and the selection's count.
+  const chip = () => page.locator("#wordCount").innerText();
+  if (!/^\d[\d,]* words · \+\d+ this session$/.test(await chip())) fail("Session count missing: " + await chip());
+  await page.evaluate(() => { const p = editor.querySelector("p"); const r = document.createRange(); r.selectNodeContents(p); getSelection().removeAllRanges(); getSelection().addRange(r); });
+  await page.waitForFunction(() => /^1 of \d+ words selected$/.test(document.getElementById("wordCount").textContent), null, { timeout: 2000 }).catch(async () => fail("Selection count wrong: " + await chip()));
+  if (!/manuscript page/.test(await page.locator("#wordCount").getAttribute("title") || "")) fail("Page estimate tooltip missing");
+
   // Tidy headings turns sentences marked as headings back into text.
   await sectionHeads("<h1>Chapter One</h1><p>a</p><h1>She looked at the sea and wondered if he would come.</h1><p>b</p><h1>Chapter Two</h1><p>c</p>");
   const tidied = await page.evaluate(() => window.mmTidyHeadings());
@@ -131,6 +138,22 @@ try {
   await page.waitForFunction(() => !/looked/.test(document.getElementById("wordsView").textContent), null, { timeout: 3000 }).catch(() => fail("The replaced word's issue card stayed: " + "looked"));
   if (await page.locator("#staleBanner:not([hidden]), .stale-banner:not([hidden])").count()) fail("Stale banner shown after a refreshed analysis");
   await page.keyboard.press("Escape");
+
+  // Watch words: the writer's own list is flagged, and Remove word deletes
+  // the word with its space.
+  await page.evaluate(() => window.mmTools.setManuscriptHtml("<h1>One</h1><p>She just knew. It was just late.</p>"));
+  await page.locator("#analyseButton").click();
+  await page.locator(".issue-tab", { hasText: "Style" }).click();
+  await page.locator("#watchToggle").click();
+  await page.locator("#watchInput").fill("Just, suddenly");
+  await page.locator("#watchInput").press("Enter");
+  const watchCards = page.locator("#styleView .style-kind-watch");
+  await watchCards.first().waitFor({ timeout: 3000 });
+  if (await watchCards.count() !== 2) fail("Watch words should flag both uses of just: " + await watchCards.count());
+  if (!(await page.locator("#watchToggle").innerText()).includes("just, suddenly")) fail("Watch words summary missing");
+  await watchCards.first().locator("button", { hasText: "Remove word" }).click();
+  if (await page.evaluate(() => editor.querySelector("p").textContent) !== "She knew. It was just late.") fail("Remove word left: " + await page.evaluate(() => editor.querySelector("p").textContent));
+  await page.evaluate(() => localStorage.removeItem("mm.watchWords"));
   await page.evaluate(() => document.execCommand("undo"));
   await page.evaluate((html) => window.mmTools.setManuscriptHtml(html), "<h1>Chapter One</h1><p>Mara felt the cold wind.</p><h1>Chapter Two</h1><p>The lantern swung over the harbour.</p>");
 

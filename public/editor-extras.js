@@ -980,6 +980,7 @@
       { label: "Open project notebook", run: () => openNotes("notebook") },
       { label: "Rewrite: change tense or point of view", run: click("rewriteToolButton") },
       { label: "Manuscript insights", run: () => T.showInsights() },
+      { label: "Watch words: flag words you overuse", run: () => window.openWatchWords() },
       { label: "Tidy headings: turn sentences marked as headings back into text", run: () => tidyHeadings() },
       { label: "Snapshots and history", run: () => T.openHistory() },
       { label: "Save a snapshot now", run: () => { window.mmSnapshots.add("Snapshot from command palette", undefined, { force: true }); showToast("Snapshot saved."); } },
