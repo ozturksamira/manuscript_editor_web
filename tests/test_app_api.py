@@ -166,8 +166,14 @@ assert reader.post(f"/api/read/{share['token']}/comments", json={"reaction": "lo
 reacted = client.get(f"/api/projects/{project_id}/reader-comments").get_json()
 assert [(r["reaction"], r["quote"]) for r in reacted["reactions"]] == [("slow", "The lantern swung."), ("loved", "Dawn.")]
 assert len(reacted["comments"]) == 1
+assert reader.post(f"/api/read/{share['token']}/progress", json={"reader": "r-aaaaaaaa", "chapter": 2, "chapters": 3}).status_code == 200
+assert reader.post(f"/api/read/{share['token']}/progress", json={"reader": "r-aaaaaaaa", "chapter": 1, "chapters": 3}).status_code == 200
+assert reader.post(f"/api/read/{share['token']}/progress", json={"reader": "r-bbbbbbbb", "chapter": 9, "chapters": 3, "finished": True}).status_code == 200
+assert reader.post(f"/api/read/{share['token']}/progress", json={"reader": "x", "chapter": 1}).status_code == 400
+assert client.get(f"/api/projects/{project_id}/reader-comments").get_json()["progress"] == [{"furthest": 2, "chapters": 3, "finished": False}, {"furthest": 3, "chapters": 3, "finished": True}]
 assert client.delete(f"/api/projects/{project_id}/reader-reactions").status_code == 200
 assert client.get(f"/api/projects/{project_id}/reader-comments").get_json()["reactions"] == []
+assert client.get(f"/api/projects/{project_id}/reader-comments").get_json()["progress"] == []
 for c in reacted["comments"]:
     client.delete(f"/api/projects/{project_id}/reader-comments/{c['id']}")
 assert client.delete(f"/api/projects/{project_id}/share").get_json()["share"] is None

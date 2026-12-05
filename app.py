@@ -152,6 +152,7 @@ class Project(Base):
     shares = relationship("Share", cascade="all, delete-orphan", passive_deletes=True)
     reader_comments = relationship("ReaderComment", cascade="all, delete-orphan", passive_deletes=True)
     reader_reactions = relationship("ReaderReaction", cascade="all, delete-orphan", passive_deletes=True)
+    reader_progress = relationship("ReaderProgress", cascade="all, delete-orphan", passive_deletes=True)
 
 
 class Snapshot(Base):
@@ -225,6 +226,21 @@ class ReaderReaction(Base):
     created_at = Column(DateTime, nullable=False, default=lambda: datetime.utcnow())
 
 
+class ReaderProgress(Base):
+    """How far one anonymous reader of a shared manuscript got."""
+
+    __tablename__ = "reader_progress"
+
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    reader_key = Column(String(64), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    furthest = Column(Integer, nullable=False, default=0)
+    chapters = Column(Integer, nullable=False, default=0)
+    finished = Column(Integer, nullable=False, default=0)
+    updated_at = Column(DateTime, nullable=False, default=lambda: datetime.utcnow())
+
+
+MAX_READERS = 1000
 READER_REACTIONS = {"loved", "funny", "gripping", "slow", "confused"}
 MAX_READER_REACTIONS = 1000
 MAX_READER_COMMENTS = 300
@@ -1733,6 +1749,47 @@ def read_shared_comment(token):
         db.close()
 
 
+@app.route("/api/read/<token>/progress", methods=["POST"])
+def read_shared_progress(token):
+    """Public: how far an anonymous reader got. Only ever moves forward."""
+    origin = request.headers.get("Origin")
+    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+        return jsonify({"error": "Cross-origin request blocked."}), 403
+    if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token or ""):
+        return jsonify({"error": "This link has been turned off or never existed."}), 404
+    db = get_db()
+    try:
+        share = db.get(Share, token)
+        if not share:
+            return jsonify({"error": "This link has been turned off or never existed."}), 404
+        body = request.get_json(silent=True) or {}
+        key = str(body.get("reader") or "")
+        if not re.fullmatch(r"[A-Za-z0-9-]{8,64}", key):
+            return jsonify({"error": "Missing reader id."}), 400
+        def number(value):
+            try:
+                return int(float(value))
+            except (TypeError, ValueError):
+                return 0
+        chapters = max(0, min(2000, number(body.get("chapters"))))
+        furthest = max(0, min(chapters, number(body.get("chapter"))))
+        row = db.get(ReaderProgress, (share.project_id, key))
+        if not row:
+            count = db.execute(select(func.count()).select_from(ReaderProgress).where(ReaderProgress.project_id == share.project_id)).scalar() or 0
+            if count >= MAX_READERS:
+                return jsonify({"status": "full"}), 202
+            row = ReaderProgress(project_id=share.project_id, reader_key=key, user_id=share.user_id, furthest=0, chapters=0, finished=0)
+            db.add(row)
+        row.furthest = max(row.furthest or 0, furthest)
+        row.finished = max(row.finished or 0, 1 if body.get("finished") else 0)
+        row.chapters = chapters
+        row.updated_at = datetime.utcnow()
+        db.commit()
+        return jsonify({"status": "saved"})
+    finally:
+        db.close()
+
+
 @app.route("/api/projects/<int:project_id>/reader-comments", methods=["GET"])
 @app.route("/api/projects/<int:project_id>/reader-comments/<int:comment_id>", methods=["PATCH", "DELETE"])
 @api_login_required
@@ -1748,6 +1805,10 @@ def project_reader_comments(project_id, comment_id=None):
             reactions = db.execute(select(ReaderReaction).where(ReaderReaction.project_id == project.id, ReaderReaction.user_id == user.id).order_by(ReaderReaction.created_at)).scalars().all()
             return jsonify({
                 "comments": [reader_comment_payload(row) for row in rows],
+                "progress": [
+                    {"furthest": p.furthest, "chapters": p.chapters, "finished": bool(p.finished)}
+                    for p in db.execute(select(ReaderProgress).where(ReaderProgress.project_id == project.id, ReaderProgress.user_id == user.id).order_by(ReaderProgress.updated_at)).scalars().all()
+                ],
                 "reactions": [{"id": r.id, "reaction": r.reaction, "quote": r.quote, "prefix": r.prefix, "suffix": r.suffix, "created_at": r.created_at.isoformat() + "Z"} for r in reactions],
             })
         row = db.get(ReaderComment, comment_id)
@@ -1773,6 +1834,7 @@ def clear_reader_reactions(project_id):
         if not project:
             return jsonify({"error": "Project not found."}), 404
         db.query(ReaderReaction).filter(ReaderReaction.project_id == project.id, ReaderReaction.user_id == user.id).delete()
+        db.query(ReaderProgress).filter(ReaderProgress.project_id == project.id, ReaderProgress.user_id == user.id).delete()
         db.commit()
         return jsonify({"status": "cleared"})
     finally:

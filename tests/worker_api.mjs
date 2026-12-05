@@ -222,8 +222,15 @@ assert.equal((await call(`/api/read/${share.token}/comments`, { method: "POST", 
 const reacted = await (await call(`/api/projects/${project.id}/reader-comments`)).json();
 assert.deepEqual(reacted.reactions.map((r) => [r.reaction, r.quote]), [["slow", "The lantern swung."], ["loved", "Dawn."]]);
 assert.equal(reacted.comments.length, 1);
+// Anonymous reading progress: only moves forward, one row per reader.
+assert.equal((await call(`/api/read/${share.token}/progress`, { method: "POST", body: { reader: "r-aaaaaaaa", chapter: 2, chapters: 3 } })).status, 200);
+assert.equal((await call(`/api/read/${share.token}/progress`, { method: "POST", body: { reader: "r-aaaaaaaa", chapter: 1, chapters: 3 } })).status, 200);
+assert.equal((await call(`/api/read/${share.token}/progress`, { method: "POST", body: { reader: "r-bbbbbbbb", chapter: 9, chapters: 3, finished: true } })).status, 200);
+assert.equal((await call(`/api/read/${share.token}/progress`, { method: "POST", body: { reader: "x", chapter: 1 } })).status, 400);
+assert.deepEqual((await (await call(`/api/projects/${project.id}/reader-comments`)).json()).progress, [{ furthest: 2, chapters: 3, finished: false }, { furthest: 3, chapters: 3, finished: true }]);
 assert.equal((await call(`/api/projects/${project.id}/reader-reactions`, { method: "DELETE" })).status, 200);
 assert.deepEqual((await (await call(`/api/projects/${project.id}/reader-comments`)).json()).reactions, []);
+assert.deepEqual((await (await call(`/api/projects/${project.id}/reader-comments`)).json()).progress, []);
 for (const c of reacted.comments) await call(`/api/projects/${project.id}/reader-comments/${c.id}`, { method: "DELETE" });
 assert.deepEqual((await (await call(`/api/projects/${project.id}/share`, { method: "DELETE" })).json()).share, null);
 assert.equal((await call(`/api/read/${share.token}`)).status, 404, "a turned-off link stops working");

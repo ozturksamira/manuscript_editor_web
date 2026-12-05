@@ -735,6 +735,32 @@
       container.append(box);
     }
 
+    // Reader drop-off: how many readers of the share link reached each
+    // chapter, so the writer can see where people stop.
+    const progress = window.mmNotes ? window.mmNotes.readerProgress() : [];
+    if (progress.length) {
+      const spans = window.mmChapterSpans ? window.mmChapterSpans(buildTextIndex()) : [];
+      const total = Math.max(...progress.map((item) => item.chapters), 0);
+      const finished = progress.filter((item) => item.finished).length;
+      container.append(el("h3", { class: "tool-subhead", text: "Where readers stop" }));
+      container.append(el("p", { class: "tool-note", id: "readerFunnelSummary", text: progress.length + (progress.length === 1 ? " reader has" : " readers have") + " opened your share link · " + finished + " reached the end." }));
+      if (total > 0) {
+        const box = el("div", { class: "reader-funnel", id: "readerFunnel" });
+        for (let n = 1; n <= total; n += 1) {
+          const reached = progress.filter((item) => item.furthest >= n).length;
+          const share = Math.round((reached / progress.length) * 100);
+          const previous = n === 1 ? progress.length : progress.filter((item) => item.furthest >= n - 1).length;
+          const drop = previous > 0 && reached < previous && (previous - reached) / previous >= 0.3;
+          box.append(el("div", { class: "rhythm-row" + (drop ? " funnel-drop" : ""), title: drop ? "Several readers stopped before this chapter" : "" }, [
+            el("span", { class: "rhythm-label", text: (spans[n - 1] && spans[n - 1].title) || "Chapter " + n }),
+            el("span", { class: "rhythm-track" }, [el("span", { class: "rhythm-bar", style: "width:" + share + "%" })]),
+            el("span", { class: "rhythm-count", text: reached + " · " + share + "%" }),
+          ]));
+        }
+        container.append(box);
+      }
+    }
+
     // Beta readers' quick reactions, per chapter, with the spots where they
     // slowed down or got lost listed so the writer can go straight there.
     const reactions = window.mmNotes ? window.mmNotes.readerReactions() : [];
@@ -771,8 +797,10 @@
         ])));
         container.append(list);
       }
-      container.append(el("button", { type: "button", class: "link-button", id: "clearReactions", text: "Clear reactions (e.g. after revising)", onclick: async () => {
-        if (!window.confirm("Clear all " + reactions.length + " reader reactions? Comments are kept.")) return;
+    }
+    if (reactions.length || progress.length) {
+      container.append(el("button", { type: "button", class: "link-button", id: "clearReactions", text: "Clear reactions and reading progress (e.g. after revising)", onclick: async () => {
+        if (!window.confirm("Clear all reader reactions and reading progress? Comments are kept.")) return;
         try {
           const response = await fetch("/api/projects/" + encodeURIComponent(activeProjectId) + "/reader-reactions", { method: "DELETE" });
           if (!response.ok) throw new Error("failed");
@@ -835,6 +863,7 @@
   // in its own list; it is shown with the comments and counted in the badge.
   let readerComments = [];
   let readerReactions = [];
+  let readerProgress = [];
   const readerUrl = (id, commentId) => "/api/projects/" + encodeURIComponent(id) + "/reader-comments" + (commentId ? "/" + commentId : "");
   async function loadReaderComments() {
     const projectId = activeProjectId;
@@ -844,6 +873,7 @@
       const data = await response.json();
       readerComments = (data.comments || []).map((item) => ({ ...item, reader: true }));
       readerReactions = data.reactions || [];
+      readerProgress = data.progress || [];
     } catch { return; }
     renderNotesBadge();
     paintComments();
@@ -905,7 +935,7 @@
       }
     }, 600);
   }
-  document.addEventListener("mm:project-loaded", () => { readerComments = []; readerReactions = []; loadNotes(); loadReaderComments(); });
+  document.addEventListener("mm:project-loaded", () => { readerComments = []; readerReactions = []; readerProgress = []; loadNotes(); loadReaderComments(); });
 
   function locateComment(comment, index) {
     if (!comment.quote) return null;
@@ -1115,7 +1145,7 @@
     });
   }
   notesButton.addEventListener("click", () => openNotes());
-  window.mmNotes = { open: openNotes, addFromSelection: addCommentFromSelection, state: () => notes, locate: locateComment, cut: moveSelectionToCuts, openCount: notesCount, readerComments: () => readerComments, readerReactions: () => readerReactions, reloadReaderComments: loadReaderComments };
+  window.mmNotes = { open: openNotes, addFromSelection: addCommentFromSelection, state: () => notes, locate: locateComment, cut: moveSelectionToCuts, openCount: notesCount, readerComments: () => readerComments, readerReactions: () => readerReactions, readerProgress: () => readerProgress, reloadReaderComments: loadReaderComments };
   T.addShortcut(T.mod + " + Alt + X", "Move the selected passage to Cuts");
   T.addShortcut(T.mod + " + Alt + M", "Comment on the selected passage");
 

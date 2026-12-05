@@ -59,7 +59,10 @@
     const hint = document.createElement("p");
     hint.className = "hint";
     hint.textContent = "Select any passage to react or leave the author a note.";
-    reader.replaceChildren(cover, hint, book, end);
+    const privacy = document.createElement("p");
+    privacy.className = "hint privacy";
+    privacy.textContent = "The author sees how far readers get, anonymously — never who you are unless you sign a note.";
+    reader.replaceChildren(cover, hint, privacy, book, end);
 
     document.getElementById("barTitle").textContent = data.title;
     document.getElementById("bar").hidden = false;
@@ -98,6 +101,31 @@
       saveTimer = setTimeout(() => store.set(placeKey, share), 300);
     };
     addEventListener("scroll", onScroll, { passive: true });
+    // Tell the author, anonymously, how far this reader has got: the
+    // furthest chapter reached and whether they reached the end.
+    const reportKey = "mm.readReported." + token;
+    let readerId = store.get("mm.readerId", "");
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(readerId)) {
+      readerId = (crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join(""));
+      store.set("mm.readerId", readerId);
+    }
+    let reported = store.get(reportKey, { chapter: -1, finished: false });
+    let reportTimer = 0;
+    const report = () => {
+      let chapter = 0;
+      chapters.forEach((node, i) => { if (node.getBoundingClientRect().top < innerHeight * 0.6) chapter = i + 1; });
+      const finished = end.getBoundingClientRect().top < innerHeight;
+      if (finished) chapter = chapters.length;
+      if (chapter <= reported.chapter && (!finished || reported.finished)) return;
+      reported = { chapter: Math.max(chapter, reported.chapter), finished: finished || reported.finished };
+      store.set(reportKey, reported);
+      fetch("/api/read/" + encodeURIComponent(token) + "/progress", {
+        method: "POST", credentials: "omit", keepalive: true, headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reader: readerId, chapter: reported.chapter, chapters: chapters.length, finished: reported.finished }),
+      }).catch(() => {});
+    };
+    addEventListener("scroll", () => { clearTimeout(reportTimer); reportTimer = setTimeout(report, 1200); }, { passive: true });
+    setTimeout(report, 1500);
     const saved = Number(store.get(placeKey, 0)) || 0;
     if (saved > 0.01) {
       requestAnimationFrame(() => {

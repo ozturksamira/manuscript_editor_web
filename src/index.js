@@ -322,6 +322,13 @@ async function ensureReaderReactionsTable(env) {
   await run(env, "CREATE INDEX IF NOT EXISTS idx_reader_reactions_project ON reader_reactions(project_id, created_at)");
   readerReactionsReady = true;
 }
+let readerProgressReady = false;
+const MAX_READERS = 1000;
+async function ensureReaderProgressTable(env) {
+  if (readerProgressReady) return;
+  await run(env, "CREATE TABLE IF NOT EXISTS reader_progress (project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, reader_key TEXT NOT NULL, furthest INTEGER NOT NULL DEFAULT 0, chapters INTEGER NOT NULL DEFAULT 0, finished INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, PRIMARY KEY (project_id, reader_key), FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
+  readerProgressReady = true;
+}
 function readerReactionPayload(row) {
   return { id: row.id, reaction: row.reaction, quote: row.quote, prefix: row.prefix, suffix: row.suffix, created_at: row.created_at };
 }
@@ -526,6 +533,29 @@ async function handleApi(request, env) {
     return json({ status: "sent" }, 201);
   }
 
+  // Public: how far an (anonymous) reader has got, so the author can see
+  // where readers stop. Only ever moves forward.
+  const readProgressMatch = path.match(/^\/api\/read\/([A-Za-z0-9_-]{16,64})\/progress$/);
+  if (readProgressMatch) {
+    if (request.method !== "POST") return badMethod();
+    await ensureSharesTable(env);
+    const share = await first(env, "SELECT project_id, user_id FROM shares WHERE token = ? LIMIT 1", readProgressMatch[1]);
+    if (!share) return json({ error: "This link has been turned off or never existed." }, 404);
+    const body = await request.json().catch(() => ({}));
+    const key = String(body.reader || "");
+    const chapters = Math.max(0, Math.min(2000, Math.floor(Number(body.chapters) || 0)));
+    const furthest = Math.max(0, Math.min(chapters, Math.floor(Number(body.chapter) || 0)));
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(key)) return json({ error: "Missing reader id." }, 400);
+    await ensureReaderProgressTable(env);
+    const known = await first(env, "SELECT 1 AS ok FROM reader_progress WHERE project_id = ? AND reader_key = ? LIMIT 1", share.project_id, key);
+    if (!known) {
+      const count = await first(env, "SELECT COUNT(*) AS n FROM reader_progress WHERE project_id = ?", share.project_id);
+      if (Number(count && count.n) >= MAX_READERS) return json({ status: "full" }, 202);
+    }
+    await run(env, "INSERT INTO reader_progress (project_id, user_id, reader_key, furthest, chapters, finished, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(project_id, reader_key) DO UPDATE SET furthest = MAX(furthest, excluded.furthest), finished = MAX(finished, excluded.finished), chapters = excluded.chapters, updated_at = excluded.updated_at", share.project_id, share.user_id, key, furthest, chapters, body.finished ? 1 : 0, new Date().toISOString());
+    return json({ status: "saved" });
+  }
+
   // Public: a shared manuscript, rebuilt as safe HTML for the reader page.
   const readMatch = path.match(/^\/api\/read\/([A-Za-z0-9_-]{16,64})$/);
   if (readMatch && request.method === "GET") {
@@ -550,7 +580,9 @@ async function handleApi(request, env) {
       const rows = await all(env, "SELECT * FROM reader_comments WHERE project_id = ? AND user_id = ? ORDER BY created_at", projectId, user.id);
       await ensureReaderReactionsTable(env);
       const reactions = await all(env, "SELECT * FROM reader_reactions WHERE project_id = ? AND user_id = ? ORDER BY created_at", projectId, user.id);
-      return json({ comments: rows.map(readerCommentPayload), reactions: reactions.map(readerReactionPayload) });
+      await ensureReaderProgressTable(env);
+      const progress = await all(env, "SELECT furthest, chapters, finished FROM reader_progress WHERE project_id = ? AND user_id = ? ORDER BY updated_at", projectId, user.id);
+      return json({ comments: rows.map(readerCommentPayload), reactions: reactions.map(readerReactionPayload), progress: progress.map((row) => ({ furthest: Number(row.furthest), chapters: Number(row.chapters), finished: Boolean(row.finished) })) });
     }
     if (commentId && request.method === "PATCH") {
       const body = await request.json().catch(() => ({}));
@@ -573,6 +605,8 @@ async function handleApi(request, env) {
     if (!project) return json({ error: "Project not found." }, 404);
     await ensureReaderReactionsTable(env);
     await run(env, "DELETE FROM reader_reactions WHERE project_id = ? AND user_id = ?", projectId, user.id);
+    await ensureReaderProgressTable(env);
+    await run(env, "DELETE FROM reader_progress WHERE project_id = ? AND user_id = ?", projectId, user.id);
     return json({ status: "cleared" });
   }
 
@@ -784,6 +818,7 @@ async function handleApi(request, env) {
     await run(env, "DELETE FROM shares WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
     await run(env, "DELETE FROM reader_comments WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
     await run(env, "DELETE FROM reader_reactions WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
+    await run(env, "DELETE FROM reader_progress WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
     await run(env, "DELETE FROM projects WHERE id = ? AND user_id = ?", projectId, user.id);
     return json({ status: "success" });
   }
@@ -855,6 +890,7 @@ async function handleApi(request, env) {
     await run(env, "DELETE FROM shares WHERE user_id = ?", user.id).catch(() => {});
     await run(env, "DELETE FROM reader_comments WHERE user_id = ?", user.id).catch(() => {});
     await run(env, "DELETE FROM reader_reactions WHERE user_id = ?", user.id).catch(() => {});
+    await run(env, "DELETE FROM reader_progress WHERE user_id = ?", user.id).catch(() => {});
     await run(env, "DELETE FROM projects WHERE user_id = ?", user.id);
     await run(env, "DELETE FROM users WHERE id = ?", user.id);
     return json({ status: "deleted" }, 200, { "Set-Cookie": cookieHeader("", 0) });
