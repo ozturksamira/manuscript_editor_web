@@ -229,6 +229,8 @@ class ReaderInvite(Base):
     agreed_at = Column(DateTime)
     chapter_limit = Column(Integer, nullable=False, default=0)
     paused = Column(Integer, nullable=False, default=0)
+    blocked_attempts = Column(Integer, nullable=False, default=0)
+    last_blocked_at = Column(DateTime)
     opens = Column(Integer, nullable=False, default=0)
 
 
@@ -355,6 +357,8 @@ def invite_payload(row, progress=None):
         "agreed_at": iso(row.agreed_at),
         "chapter_limit": row.chapter_limit or 0,
         "paused": bool(row.paused),
+        "blocked_attempts": row.blocked_attempts or 0,
+        "last_blocked_at": iso(row.last_blocked_at),
         "progress": {"furthest": progress.furthest, "chapters": progress.chapters, "finished": bool(progress.finished)} if progress else None,
     }
 
@@ -381,6 +385,10 @@ def reader_access(db, token):
         db.commit()
         return invite, fresh, None, 200
     if not secret or not secrets.compare_digest(sha256_hex(secret), invite.device_hash):
+        # Another device tried this link: the author sees it in the roster.
+        invite.blocked_attempts = (invite.blocked_attempts or 0) + 1
+        invite.last_blocked_at = datetime.utcnow()
+        db.commit()
         return None, None, ("This invitation is already open on another device. Each invitation works on one device only, "
                             "so it can't be passed on. If you've changed device, ask the author for a new link."), 403
     return invite, None, None, 200
@@ -1421,6 +1429,10 @@ def migrate_schema():
         if "paused" not in columns:
             with engine.begin() as connection:
                 connection.execute(sql_text("ALTER TABLE reader_invites ADD COLUMN paused BOOLEAN NOT NULL DEFAULT 0"))
+        if "blocked_attempts" not in columns:
+            with engine.begin() as connection:
+                connection.execute(sql_text("ALTER TABLE reader_invites ADD COLUMN blocked_attempts INTEGER NOT NULL DEFAULT 0"))
+                connection.execute(sql_text("ALTER TABLE reader_invites ADD COLUMN last_blocked_at DATETIME"))
 
     db = get_db()
     try:
@@ -2062,6 +2074,7 @@ def project_readers(project_id, invite_id=None):
             token = secrets.token_urlsafe(18)
             row.token_hash = sha256_hex(token)
             row.device_hash = None
+            row.blocked_attempts, row.last_blocked_at = 0, None
             db.commit()
             return jsonify({"reader": invite_payload(row), "url": url_for_token(token)})
         db.query(ReaderProgress).filter(ReaderProgress.project_id == project.id, ReaderProgress.reader_key == f"invite-{row.id}").delete()

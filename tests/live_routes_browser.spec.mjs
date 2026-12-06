@@ -592,6 +592,7 @@ try {
   // Removing the reader ends the invitation at once.
   await page.evaluate(() => window.mmShare.open());
   await page.locator(".reader-row .reader-status", { hasText: "Reading on one device" }).waitFor({ timeout: 5000 }).catch(() => fail("Roster should show the claimed device"));
+  if (!(await page.locator(".reader-row .reader-status").innerText()).includes("1 attempt to open it on another device")) fail("Roster should warn about the other device: " + await page.locator(".reader-row .reader-status").innerText());
   await page.locator(".br-trace summary").click();
   await page.locator("#traceText").fill(leaked);
   await page.locator("#traceCheck").click();

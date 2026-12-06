@@ -421,12 +421,14 @@ const LOGIN_LOCK_MINUTES = 15;
 let invitesTableReady = false;
 async function ensureInvitesTable(env) {
   if (invitesTableReady) return;
-  await run(env, "CREATE TABLE IF NOT EXISTS reader_invites (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, device_hash TEXT, created_at TEXT NOT NULL, expires_at TEXT, last_seen_at TEXT, opens INTEGER NOT NULL DEFAULT 0, agreed_at TEXT, chapter_limit INTEGER NOT NULL DEFAULT 0, paused INTEGER NOT NULL DEFAULT 0, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
+  await run(env, "CREATE TABLE IF NOT EXISTS reader_invites (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, device_hash TEXT, created_at TEXT NOT NULL, expires_at TEXT, last_seen_at TEXT, opens INTEGER NOT NULL DEFAULT 0, agreed_at TEXT, chapter_limit INTEGER NOT NULL DEFAULT 0, paused INTEGER NOT NULL DEFAULT 0, blocked_attempts INTEGER NOT NULL DEFAULT 0, last_blocked_at TEXT, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
   await run(env, "CREATE INDEX IF NOT EXISTS idx_reader_invites_project ON reader_invites(project_id)");
   // Tables made before readers had to agree to keep the draft confidential.
   try { await run(env, "ALTER TABLE reader_invites ADD COLUMN agreed_at TEXT"); } catch {}
   try { await run(env, "ALTER TABLE reader_invites ADD COLUMN chapter_limit INTEGER NOT NULL DEFAULT 0"); } catch {}
   try { await run(env, "ALTER TABLE reader_invites ADD COLUMN paused INTEGER NOT NULL DEFAULT 0"); } catch {}
+  try { await run(env, "ALTER TABLE reader_invites ADD COLUMN blocked_attempts INTEGER NOT NULL DEFAULT 0"); } catch {}
+  try { await run(env, "ALTER TABLE reader_invites ADD COLUMN last_blocked_at TEXT"); } catch {}
   invitesTableReady = true;
 }
 async function sha256Hex(value) {
@@ -449,6 +451,8 @@ function invitePayload(row, progress) {
     agreed_at: row.agreed_at || null,
     chapter_limit: Number(row.chapter_limit || 0),
     paused: Boolean(row.paused),
+    blocked_attempts: Number(row.blocked_attempts || 0),
+    last_blocked_at: row.last_blocked_at || null,
     progress: progress ? { furthest: Number(progress.furthest), chapters: Number(progress.chapters), finished: Boolean(progress.finished) } : null,
   };
 }
@@ -494,6 +498,9 @@ async function readerAccess(request, env, token) {
     return { invite, cookie: `${cookieName}=${fresh}; Path=/api/read/; HttpOnly; SameSite=Strict; Max-Age=31536000${secure}` };
   }
   if (!secret || (await sha256Hex(secret)) !== invite.device_hash) {
+    // Another device tried this link: the author sees it, since it usually
+    // means the link was passed on.
+    await run(env, "UPDATE reader_invites SET blocked_attempts = blocked_attempts + 1, last_blocked_at = ? WHERE id = ?", new Date().toISOString(), invite.id);
     return { status: 403, error: "This invitation is already open on another device. Each invitation works on one device only, so it can't be passed on. If you've changed device, ask the author for a new link." };
   }
   return { invite, cookie: "" };
@@ -889,7 +896,7 @@ async function handleApi(request, env) {
     // next device to open the new one claims it.
     if (invite && readersMatch[3] && request.method === "POST") {
       const token = shareToken();
-      await run(env, "UPDATE reader_invites SET token_hash = ?, device_hash = NULL WHERE id = ?", await sha256Hex(token), invite.id);
+      await run(env, "UPDATE reader_invites SET token_hash = ?, device_hash = NULL, blocked_attempts = 0, last_blocked_at = NULL WHERE id = ?", await sha256Hex(token), invite.id);
       const row = await first(env, "SELECT * FROM reader_invites WHERE id = ? LIMIT 1", invite.id);
       return json({ reader: invitePayload(row), url: inviteUrl(token, request.url) });
     }

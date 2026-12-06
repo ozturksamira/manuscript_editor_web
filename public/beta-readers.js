@@ -78,6 +78,10 @@ body.theme-night .br-name{color:#efe3d6}`;
     if (p && p.finished) parts.push("finished");
     else if (p && p.chapters) parts.push("chapter " + Math.max(1, p.furthest) + " of " + p.chapters);
     if (reader.expires_at) parts.push("until " + dateOnly(reader.expires_at));
+    if (reader.blocked_attempts) {
+      parts.push(reader.blocked_attempts + (reader.blocked_attempts === 1 ? " attempt" : " attempts") + " to open it on another device, last " + ago(reader.last_blocked_at) + ". Was the link passed on? “New link” locks out the old one");
+      return [parts.join(" · "), true];
+    }
     return [parts.join(" · "), false];
   }
 

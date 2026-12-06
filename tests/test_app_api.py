@@ -216,6 +216,8 @@ assert thief.get(f"/api/read/{token}").status_code == 403
 thief.set_cookie(f"mmr_{invite['reader']['id']}", "guess", path="/api/read/")
 assert thief.get(f"/api/read/{token}").status_code == 403
 assert thief.post(f"/api/read/{token}/comments", json={"quote": "The lantern swung.", "text": "Mine now"}).status_code == 403
+warned = next(r for r in client.get(f"/api/projects/{project_id}/readers").get_json()["readers"] if r["name"] == "Priya")
+assert warned["blocked_attempts"] == 3 and warned["last_blocked_at"], warned
 read_page_response = reader.get(f"/read/{token}")
 assert read_page_response.status_code == 200 and read_page_response.headers.get("X-Robots-Tag") == "noindex, nofollow, noarchive"
 assert reader.get("/api/read/not-a-real-token-at-all").status_code == 404
