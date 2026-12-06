@@ -10,9 +10,11 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const fail = (message) => { throw new Error(message); };
 const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString();
 
+const dayKeyAgo = (offset) => { const d = new Date(); d.setDate(d.getDate() - offset); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 let projects = [
   { id: 1, title: "The Lantern Keeper", slug: "the-lantern-keeper", url: "/project/the-lantern-keeper/", source_filename: "lantern.docx", updated_at: hoursAgo(2), word_count: 84213 },
-  { id: 2, title: "Autumn Letters", slug: "autumn-letters", url: "/project/autumn-letters/", source_filename: "", updated_at: hoursAgo(50), word_count: 1234, shared: true, reader_feedback: 2, readers: 3, readers_finished: 1 },
+  // recent_activity: the synced writing log from the server (another device).
+  { id: 2, title: "Autumn Letters", slug: "autumn-letters", url: "/project/autumn-letters/", source_filename: "", updated_at: hoursAgo(50), word_count: 1234, shared: true, reader_feedback: 2, readers: 3, readers_finished: 1, recent_activity: { [dayKeyAgo(1)]: 300, [dayKeyAgo(2)]: 120 } },
   { id: 3, title: "Night Train", slug: "night-train", url: "/project/night-train/", source_filename: "", updated_at: hoursAgo(0.1) },
 ];
 try {
@@ -41,6 +43,10 @@ try {
   // Continue writing: the most recently edited project and its last chapter.
   if (await page.locator("#continueTitle").innerText() !== "Night Train") fail("Continue card should show the latest project");
   if (!(await page.locator("#continueMeta").innerText()).startsWith("Last in “Chapter Two” · edited")) fail("Continue card meta wrong: " + await page.locator("#continueMeta").innerText());
+  // Streak: today and three days ago here, yesterday and the day before on
+  // another device: four days in a row.
+  if (await page.locator("#continueStreak").textContent() !== " · 4-day streak") fail("Streak wrong: " + await page.locator("#continueStreak").textContent());
+  if (!await page.locator(".card", { hasText: "Autumn Letters" }).locator(".card-spark").count()) fail("Synced activity should draw a sparkline");
 
   const titles = async () => page.locator(".card h2").allInnerTexts();
   if ((await titles())[0] !== "Night Train") fail("Most recently edited project should come first");
@@ -60,7 +66,7 @@ try {
   const spark = page.locator(".card", { hasText: "The Lantern Keeper" }).locator(".card-spark");
   if ((await spark.locator(".spark-label").innerText()) !== "1,000 words in the last 14 days") fail("Sparkline total wrong: " + await spark.innerText());
   if ((await spark.locator(".spark-bars span").count()) !== 14) fail("Sparkline should have 14 days");
-  if ((await page.locator(".card", { hasText: "Autumn Letters" }).locator(".card-spark").count()) !== 0) fail("Projects without activity should have no sparkline");
+  if ((await page.locator(".card", { hasText: "Night Train" }).locator(".card-spark").count()) !== 0) fail("Projects without activity should have no sparkline");
   const autumn = page.locator(".card", { hasText: "Autumn Letters" });
   if (await autumn.locator(".card-kicker").textContent() !== "Shared with readers · 3 readers, 1 finished") fail("Shared projects should say so");
   if (await autumn.locator(".card-feedback").innerText() !== "2 reader comments to read") fail("Open reader feedback should be shown");
