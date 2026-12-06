@@ -586,6 +586,12 @@ try {
   await page.locator("#traceText").fill("The harbour was quiet.");
   await page.locator("#traceCheck").click();
   if (!(await page.locator("#traceResult").innerText()).startsWith("No trace marks found")) fail("Clean text has no marks");
+  await page.locator(".reader-row .reader-pause").click();
+  await page.locator(".reader-row .reader-status", { hasText: "Paused" }).waitFor({ timeout: 5000 }).catch(() => fail("Roster should show the pause"));
+  await reader.reload({ waitUntil: "domcontentloaded" });
+  await reader.locator(".message h1", { hasText: "Reading is paused" }).waitFor({ timeout: 5000 }).catch(() => fail("A paused reader should see the pause note"));
+  await page.locator(".reader-row .reader-pause", { hasText: "Resume" }).click();
+  await page.locator(".reader-row .reader-status", { hasText: "Reading on one device" }).waitFor({ timeout: 5000 }).catch(() => fail("Resume should restore reading"));
   await page.locator(".reader-row .reader-remove").click();
   await page.locator("#readersNote", { hasText: "No readers yet" }).waitFor({ timeout: 5000 }).catch(() => fail("Removed reader should leave the roster"));
   await reader.reload({ waitUntil: "domcontentloaded" });

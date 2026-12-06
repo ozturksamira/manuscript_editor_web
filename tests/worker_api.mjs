@@ -378,6 +378,18 @@ assert.match(sampled.html, /Epigraph[\s\S]*First\./);
 assert.doesNotMatch(sampled.html, /Secret|Third|Two/, "later chapters are never sent");
 assert.equal(sampled.words, 3, "word count covers only what was shared");
 cookie = authorCookie;
+// Pausing stops a reader (or everyone) without removing them.
+const sampleCookie = "";
+assert.equal((await call(`/api/projects/${project.id}/readers/${sample.reader.id}`, { method: "PATCH", body: { paused: "yes" } })).status, 400);
+assert.equal((await call(`/api/projects/${project.id}/readers/${sample.reader.id}`, { method: "PATCH", body: { paused: true } })).status, 200);
+assert.equal((await (await call(`/api/projects/${project.id}/readers`)).json()).readers.find((r) => r.id === sample.reader.id).paused, true);
+assert.equal((await call(`/api/projects/${project.id}/readers/99999`, { method: "PATCH", body: { paused: true } })).status, 404);
+cookie = sampleCookie;
+const pausedRead = await call(`/api/read/${sampleToken}`);
+cookie = authorCookie;
+assert.equal(pausedRead.status, 423);
+assert.equal((await call(`/api/projects/${project.id}/readers`, { method: "PATCH", body: { paused: false } })).status, 200);
+assert.ok((await (await call(`/api/projects/${project.id}/readers`)).json()).readers.every((r) => !r.paused), "resume everyone");
 
 // Long manuscripts paginate in the PDF.
 const long = Array.from({ length: 120 }, (_, i) => `<p>Paragraph ${i + 1}: ${"words flow onward ".repeat(12)}</p>`).join("");

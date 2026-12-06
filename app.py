@@ -216,6 +216,7 @@ class ReaderInvite(Base):
     last_seen_at = Column(DateTime)
     agreed_at = Column(DateTime)
     chapter_limit = Column(Integer, nullable=False, default=0)
+    paused = Column(Integer, nullable=False, default=0)
     opens = Column(Integer, nullable=False, default=0)
 
 
@@ -339,6 +340,7 @@ def invite_payload(row, progress=None):
         "opens": row.opens or 0,
         "agreed_at": iso(row.agreed_at),
         "chapter_limit": row.chapter_limit or 0,
+        "paused": bool(row.paused),
         "progress": {"furthest": progress.furthest, "chapters": progress.chapters, "finished": bool(progress.finished)} if progress else None,
     }
 
@@ -356,6 +358,8 @@ def reader_access(db, token):
         return None, None, "This invitation has been withdrawn or never existed.", 404
     if invite.expires_at and invite.expires_at < datetime.utcnow():
         return None, None, "This invitation has expired. Ask the author for a new one.", 410
+    if invite.paused:
+        return None, None, "The author has paused reading for now, perhaps while revising. Your place and notes are kept; try again later.", 423
     secret = request.cookies.get(f"mmr_{invite.id}", "")
     if not invite.device_hash:
         fresh = secrets.token_urlsafe(32)
@@ -1395,6 +1399,9 @@ def migrate_schema():
         if "chapter_limit" not in columns:
             with engine.begin() as connection:
                 connection.execute(sql_text("ALTER TABLE reader_invites ADD COLUMN chapter_limit INTEGER NOT NULL DEFAULT 0"))
+        if "paused" not in columns:
+            with engine.begin() as connection:
+                connection.execute(sql_text("ALTER TABLE reader_invites ADD COLUMN paused BOOLEAN NOT NULL DEFAULT 0"))
 
     db = get_db()
     try:
@@ -1923,8 +1930,8 @@ def project_share(project_id):
     return jsonify({"error": "Open share links have been replaced by personal reader invitations (Projects → Beta readers)."}), 410
 
 
-@app.route("/api/projects/<int:project_id>/readers", methods=["GET", "POST"])
-@app.route("/api/projects/<int:project_id>/readers/<int:invite_id>", methods=["DELETE"])
+@app.route("/api/projects/<int:project_id>/readers", methods=["GET", "POST", "PATCH"])
+@app.route("/api/projects/<int:project_id>/readers/<int:invite_id>", methods=["DELETE", "PATCH"])
 @app.route("/api/projects/<int:project_id>/readers/<int:invite_id>/link", methods=["POST"])
 @api_login_required
 def project_readers(project_id, invite_id=None):
@@ -1936,6 +1943,18 @@ def project_readers(project_id, invite_id=None):
         if not project:
             return jsonify({"error": "Project not found."}), 404
         url_for_token = lambda token: request.host_url.rstrip("/") + "/read/" + token
+        if request.method == "PATCH":
+            body = request.get_json(silent=True) or {}
+            if not isinstance(body.get("paused"), bool):
+                return jsonify({"error": "Say whether reading is paused."}), 400
+            query = db.query(ReaderInvite).filter(ReaderInvite.project_id == project.id, ReaderInvite.user_id == user.id)
+            if invite_id is not None:
+                query = query.filter(ReaderInvite.id == invite_id)
+            changed = query.update({ReaderInvite.paused: 1 if body["paused"] else 0}, synchronize_session=False)
+            db.commit()
+            if invite_id is not None and not changed:
+                return jsonify({"error": "Reader not found."}), 404
+            return jsonify({"status": "paused" if body["paused"] else "resumed"})
         if invite_id is None and request.method == "GET":
             rows = db.execute(select(ReaderInvite).where(ReaderInvite.project_id == project.id, ReaderInvite.user_id == user.id).order_by(ReaderInvite.created_at, ReaderInvite.id)).scalars().all()
             progress = {p.reader_key: p for p in db.execute(select(ReaderProgress).where(ReaderProgress.project_id == project.id, ReaderProgress.user_id == user.id)).scalars().all()}

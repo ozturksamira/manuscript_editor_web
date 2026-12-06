@@ -36,6 +36,8 @@
 .br-trace textarea{width:100%;box-sizing:border-box;min-height:80px;border:1px solid var(--line,#e3d9cf);border-radius:10px;padding:8px 10px;font:13px system-ui,sans-serif;background:#fff;color:#2b211b}
 .br-trace-row{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
 .br-trace-result{font-size:13px;color:var(--burgundy,#4a2c24)}
+.br-list-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.br-list-head .br-button{margin-left:auto}
 .br-empty{margin:0;color:var(--umber,#7b5c4b);font-size:13px}
 body.theme-night .br-fresh,body.theme-night .br-form input,body.theme-night .br-form select,body.theme-night .br-button{background:#2a231f;color:#efe3d6;border-color:#4a3d35}
 body.theme-night .br-button.primary{background:#7b5c4b;color:#fff}
@@ -65,6 +67,7 @@ body.theme-night .br-name{color:#efe3d6}`;
 
   function status(reader) {
     if (reader.expired) return ["Invitation expired " + dateOnly(reader.expires_at), true];
+    if (reader.paused) return ["Paused: the link shows a “come back later” note, nothing else", true];
     const parts = [];
     if (!reader.claimed) parts.push("Not opened yet");
     else if (!reader.agreed_at) parts.push("Opened on one device · hasn't agreed to keep it confidential yet, so no text has been sent");
@@ -121,6 +124,8 @@ body.theme-night .br-name{color:#efe3d6}`;
     const fresh = el("div", { class: "br-fresh", id: "inviteFresh", hidden: "" });
     const note = el("p", { class: "br-empty", id: "readersNote", "aria-live": "polite" });
     const list = el("ul", { class: "br-list", id: "readerList" });
+    const bulk = el("button", { type: "button", class: "br-button", id: "readersPauseAll", hidden: "", title: "Stop or restart reading for every reader at once, for example while you revise" });
+    const listHead = el("div", { class: "br-list-head" }, [note, bulk]);
     // Trace a leak: paste text or a screenshot's trace code to see whose copy it was.
     let roster = [];
     const traceText = el("textarea", { id: "traceText", placeholder: "Paste the leaked text, or the code from a screenshot (like 0004-1a2b3c)", "aria-label": "Leaked text or trace code" });
@@ -132,7 +137,7 @@ body.theme-night .br-name{color:#efe3d6}`;
       traceText,
       el("div", { class: "br-trace-row" }, [traceCheck, traceResult]),
     ]);
-    root.append(promise, form, fresh, note, list, traceBox);
+    root.append(promise, form, fresh, listHead, list, traceBox);
     container.replaceChildren(root);
 
     function showLink(reader, url) {
@@ -152,6 +157,10 @@ body.theme-night .br-name{color:#efe3d6}`;
       roster = readers;
       list.replaceChildren();
       note.textContent = readers.length ? "" : "No readers yet. Invite someone above.";
+      const allPaused = readers.length > 0 && readers.every((reader) => reader.paused);
+      bulk.hidden = readers.length < 2;
+      bulk.textContent = allPaused ? "Resume everyone" : "Pause everyone";
+      bulk.onclick = () => setPaused("", !allPaused);
       for (const reader of readers) {
         const [text, warn] = status(reader);
         const relink = el("button", { type: "button", class: "br-button reader-relink", text: "New link", title: "Make a new link for this reader; the old one stops working", onclick: async () => {
@@ -162,6 +171,7 @@ body.theme-night .br-name{color:#efe3d6}`;
           showLink(data.reader, data.url);
           load();
         } });
+        const pause = el("button", { type: "button", class: "br-button reader-pause", text: reader.paused ? "Resume" : "Pause", title: reader.paused ? "Let " + reader.name + " read again" : "Stop " + reader.name + " reading for now, without removing them", onclick: () => setPaused("/" + reader.id, !reader.paused) });
         const remove = el("button", { type: "button", class: "br-button danger reader-remove", text: "Remove", onclick: async () => {
           if (!confirm("Remove " + reader.name + "? Their link stops working at once. Their comments stay in your Notes.")) return;
           const response = await fetch(api("/" + reader.id), { method: "DELETE" });
@@ -171,11 +181,16 @@ body.theme-night .br-name{color:#efe3d6}`;
         } });
         list.append(el("li", { class: "br-row reader-row", "data-id": String(reader.id) }, [
           el("div", { class: "br-who" }, [el("span", { class: "br-name", text: reader.name }), el("span", { class: "br-status reader-status" + (warn ? " warn" : ""), text: text })]),
-          el("div", { class: "br-actions" }, [relink, remove]),
+          el("div", { class: "br-actions" }, [pause, relink, remove]),
         ]));
       }
     }
 
+    async function setPaused(suffix, paused) {
+      const response = await fetch(api(suffix), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paused }) });
+      if (!response.ok) { note.textContent = "That didn't go through. Try again."; return; }
+      await load();
+    }
     async function load() {
       try {
         const response = await fetch(api());

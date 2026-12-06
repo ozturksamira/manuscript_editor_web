@@ -409,11 +409,12 @@ const MAX_INVITES = 50;
 let invitesTableReady = false;
 async function ensureInvitesTable(env) {
   if (invitesTableReady) return;
-  await run(env, "CREATE TABLE IF NOT EXISTS reader_invites (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, device_hash TEXT, created_at TEXT NOT NULL, expires_at TEXT, last_seen_at TEXT, opens INTEGER NOT NULL DEFAULT 0, agreed_at TEXT, chapter_limit INTEGER NOT NULL DEFAULT 0, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
+  await run(env, "CREATE TABLE IF NOT EXISTS reader_invites (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, device_hash TEXT, created_at TEXT NOT NULL, expires_at TEXT, last_seen_at TEXT, opens INTEGER NOT NULL DEFAULT 0, agreed_at TEXT, chapter_limit INTEGER NOT NULL DEFAULT 0, paused INTEGER NOT NULL DEFAULT 0, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
   await run(env, "CREATE INDEX IF NOT EXISTS idx_reader_invites_project ON reader_invites(project_id)");
   // Tables made before readers had to agree to keep the draft confidential.
   try { await run(env, "ALTER TABLE reader_invites ADD COLUMN agreed_at TEXT"); } catch {}
   try { await run(env, "ALTER TABLE reader_invites ADD COLUMN chapter_limit INTEGER NOT NULL DEFAULT 0"); } catch {}
+  try { await run(env, "ALTER TABLE reader_invites ADD COLUMN paused INTEGER NOT NULL DEFAULT 0"); } catch {}
   invitesTableReady = true;
 }
 async function sha256Hex(value) {
@@ -435,6 +436,7 @@ function invitePayload(row, progress) {
     opens: Number(row.opens || 0),
     agreed_at: row.agreed_at || null,
     chapter_limit: Number(row.chapter_limit || 0),
+    paused: Boolean(row.paused),
     progress: progress ? { furthest: Number(progress.furthest), chapters: Number(progress.chapters), finished: Boolean(progress.finished) } : null,
   };
 }
@@ -467,6 +469,7 @@ async function readerAccess(request, env, token) {
   const invite = await first(env, "SELECT i.*, p.title AS project_title FROM reader_invites i JOIN projects p ON p.id = i.project_id AND p.user_id = i.user_id WHERE i.token_hash = ? LIMIT 1", await sha256Hex(token));
   if (!invite) return { status: 404, error: "This invitation has been withdrawn or never existed." };
   if (invite.expires_at && invite.expires_at < new Date().toISOString()) return { status: 410, error: "This invitation has expired. Ask the author for a new one." };
+  if (invite.paused) return { status: 423, error: "The author has paused reading for now, perhaps while revising. Your place and notes are kept; try again later." };
   const cookieName = "mmr_" + invite.id;
   const secret = readCookie(request, cookieName);
   if (!invite.device_hash) {
@@ -831,6 +834,16 @@ async function handleApi(request, env) {
       await run(env, "INSERT INTO reader_invites (project_id, user_id, name, token_hash, created_at, expires_at, chapter_limit) VALUES (?, ?, ?, ?, ?, ?, ?)", projectId, user.id, name, await sha256Hex(token), now, expires, chapterLimit);
       const row = await first(env, "SELECT * FROM reader_invites WHERE token_hash = ? LIMIT 1", await sha256Hex(token));
       return json({ reader: invitePayload(row), url: inviteUrl(token, request.url) }, 201);
+    }
+    // Pause or resume reading: one reader, or (no reader id) everyone.
+    if (request.method === "PATCH" && !readersMatch[3]) {
+      const body = await request.json().catch(() => ({}));
+      if (typeof body.paused !== "boolean") return json({ error: "Say whether reading is paused." }, 400);
+      const result = inviteId
+        ? await run(env, "UPDATE reader_invites SET paused = ? WHERE id = ? AND project_id = ? AND user_id = ?", body.paused ? 1 : 0, inviteId, projectId, user.id)
+        : await run(env, "UPDATE reader_invites SET paused = ? WHERE project_id = ? AND user_id = ?", body.paused ? 1 : 0, projectId, user.id);
+      if (inviteId && !(result && result.meta && result.meta.changes)) return json({ error: "Reader not found." }, 404);
+      return json({ status: body.paused ? "paused" : "resumed" });
     }
     const invite = inviteId ? await first(env, "SELECT * FROM reader_invites WHERE id = ? AND project_id = ? AND user_id = ? LIMIT 1", inviteId, projectId, user.id) : null;
     if (inviteId && !invite) return json({ error: "Reader not found." }, 404);

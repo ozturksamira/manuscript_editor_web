@@ -237,6 +237,13 @@ agent.post(f"/api/read/{sample_token}/agree")
 sampled = agent.get(f"/api/read/{sample_token}").get_json()
 assert sampled["partial"] and "First." in sampled["html"] and "Epigraph" in sampled["html"], sampled
 assert "Secret" not in sampled["html"] and "Two" not in sampled["html"], "later chapters are never sent"
+# Pausing stops a reader (or everyone) without removing them.
+assert client.patch(f"/api/projects/{project_id}/readers/{sample['reader']['id']}", json={"paused": "yes"}).status_code == 400
+assert client.patch(f"/api/projects/{project_id}/readers/{sample['reader']['id']}", json={"paused": True}).status_code == 200
+assert agent.get(f"/api/read/{sample_token}").status_code == 423
+assert client.patch(f"/api/projects/{project_id}/readers/99999", json={"paused": True}).status_code == 404
+assert client.patch(f"/api/projects/{project_id}/readers", json={"paused": False}).status_code == 200
+assert agent.get(f"/api/read/{sample_token}").status_code == 200
 client.delete(f"/api/projects/{project_id}/readers/{sample['reader']['id']}")
 client.post(f"/api/projects/{project_id}", json={"content": saved_content, "force": True})
 assert client.delete(f"/api/projects/{project_id}/reader-reactions").status_code == 200

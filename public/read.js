@@ -127,6 +127,7 @@
       const body = await response.json().catch(() => ({}));
       if (response.status === 404) { message("This invitation has been withdrawn", body.error || "The author has stopped sharing this manuscript with this link."); return; }
       if (response.status === 403) { message("Open on another device", body.error || "This invitation is already open on another device."); return; }
+      if (response.status === 423) { message("Reading is paused", body.error || "The author has paused reading for now. Try again later."); return; }
       if (response.status === 410) { message("This invitation has expired", body.error || "Ask the author for a new one."); return; }
       if (!response.ok) throw new Error("load failed");
       data = body;
