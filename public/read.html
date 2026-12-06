@@ -15,6 +15,7 @@
 body{margin:0;background:var(--pearl);color:var(--ink);font-family:Alice,Georgia,serif}
 .progress{position:fixed;top:0;left:0;height:3px;width:0;background:var(--umber);z-index:5;transition:width .1s}
 .bar{position:sticky;top:0;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 18px;background:rgba(247,245,242,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);font:13px system-ui,sans-serif}
+.time-left{font:12px system-ui,sans-serif;color:var(--umber);white-space:nowrap;margin-right:4px}.time-left:empty{display:none}
 .bar-title{font:600 15px "Playfair Display",Georgia,serif;color:var(--burgundy);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar-tools{display:flex;gap:6px;flex:none}
 .bar button,.bar select{border:1px solid var(--line);background:var(--paper);color:var(--burgundy);border-radius:999px;padding:6px 11px;font:700 12px system-ui,sans-serif;cursor:pointer;min-height:32px}
@@ -61,6 +62,7 @@ body.theme-night .bar{background:rgba(29,24,21,.92)}
 <header class="bar" id="bar" hidden>
   <span class="bar-title" id="barTitle"></span>
   <span class="bar-tools">
+    <span class="time-left" id="timeLeft" aria-live="off"></span>
     <select id="chapterSelect" aria-label="Jump to chapter"></select>
     <button type="button" id="smaller" aria-label="Smaller text">A−</button>
     <button type="button" id="larger" aria-label="Larger text">A+</button>

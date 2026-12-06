@@ -486,6 +486,11 @@ try {
   if (await reader.locator("#chapterSelect option").count() !== 3) fail("Reader should offer a chapter menu");
   await reader.locator("#larger").click();
   if (await reader.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--size").trim()) !== "21px") fail("Text size should grow");
+  // Once reading, the bar says how long is left; at the end, almost done.
+  if (await reader.locator("#timeLeft").textContent() !== "") fail("Time left should wait until reading starts");
+  await reader.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await reader.waitForFunction(() => document.getElementById("timeLeft").textContent === "Almost done", null, { timeout: 3000 }).catch(() => fail("Time left should say almost done at the end"));
+  await reader.evaluate(() => scrollTo(0, 0));
   if (process.env.SHOTS) await reader.screenshot({ path: process.env.SHOTS + "/23-reader.png" });
   // A reader selects a passage and leaves a comment; the author sees it in Notes.
   await reader.evaluate(() => {

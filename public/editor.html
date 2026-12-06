@@ -391,7 +391,7 @@ body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.them
         <div class="editor-top-actions" aria-label="Writing analysis actions">
           <div class="left-actions">
             <button class="primary" id="analyseButton" type="button" onclick="analyseProject()">Analyse manuscript</button>
-            <button class="primary" id="analyseChapterButton" type="button" onclick="analyseChapter()">Analyse Chapter</button>
+            <button class="primary" id="analyseChapterButton" type="button" onclick="analyseChapter()">Analyse chapter</button>
             <button class="ghost" id="saveNowButton" type="button" onclick="saveProject()">Save now</button>
           </div>
         </div>
@@ -1981,7 +1981,7 @@ async function analyseChapter(){
   }catch(error){
     analysisStatus.textContent='Chapter analysis failed';showToast(error.message||'The chapter could not be analysed.');
   }finally{
-    analyseChapterButton.disabled=false;analyseButton.disabled=false;analyseChapterButton.textContent='Analyse Chapter';
+    analyseChapterButton.disabled=false;analyseButton.disabled=false;analyseChapterButton.textContent='Analyse chapter';
   }
 }
 function updateExportLinks(){

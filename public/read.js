@@ -115,11 +115,15 @@
 
     // Reading progress, and the place to come back to.
     const progress = document.getElementById("progress");
+    const timeLeft = document.getElementById("timeLeft");
     let saveTimer = 0;
     const onScroll = () => {
       const max = document.documentElement.scrollHeight - innerHeight;
       const share = max > 0 ? Math.min(1, scrollY / max) : 1;
       progress.style.width = (share * 100).toFixed(1) + "%";
+      // Time left at about 250 words a minute, once the reader has started.
+      const left = Math.round(minutes * (1 - share));
+      timeLeft.textContent = share < 0.01 ? "" : share >= 0.995 || left < 1 ? "Almost done" : (left >= 60 ? Math.floor(left / 60) + " h " + (left % 60) + " min" : left + " min") + " left";
       clearTimeout(saveTimer);
       saveTimer = setTimeout(() => store.set(placeKey, share), 300);
     };
