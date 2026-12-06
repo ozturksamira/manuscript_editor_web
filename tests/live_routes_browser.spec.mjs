@@ -484,7 +484,14 @@ try {
   const reader = await readerContext.newPage();
   const readerErrors = [];
   reader.on("pageerror", (error) => readerErrors.push(error.message));
+  reader.on("console", (message) => { if (message.type() === "error" && /Content Security Policy/.test(message.text())) readerErrors.push(message.text()); });
   await reader.goto(shareUrl, { waitUntil: "domcontentloaded" });
+  // First the reader agrees to keep the draft confidential; no text until then.
+  await reader.locator("#agreeButton").waitFor();
+  if (await reader.locator(".book").count()) fail("No text before the agreement");
+  if (!(await reader.locator(".agreement").innerText()).includes("in confidence with Priya")) fail("Agreement should name the reader");
+  if (process.env.SHOTS) await reader.screenshot({ path: process.env.SHOTS + "/22c-agreement.png" });
+  await reader.locator("#agreeButton").click();
   await reader.locator(".cover h1").waitFor();
   if (await reader.locator(".cover h1").innerText() !== "Harbour Lights") fail("Reader should show the title");
   if ((await reader.locator(".book h1").allInnerTexts()).join("|") !== "Chapter One|Chapter Two") fail("Reader should show the chapters");

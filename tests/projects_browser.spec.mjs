@@ -96,7 +96,7 @@ try {
       invited = { url: route.request().url(), body: route.request().postDataJSON() };
       return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ reader: { id: 5, name: invited.body.name }, url: "http://127.0.0.1/read/abcdefghijklmnopqrstuvwx" }) });
     }
-    const readers = route.request().url().includes("/projects/2/") ? [{ id: 4, name: "Priya", claimed: true, expired: false, last_seen_at: hoursAgo(1), expires_at: hoursAgo(-24 * 20), progress: { furthest: 2, chapters: 5, finished: false } }] : [];
+    const readers = route.request().url().includes("/projects/2/") ? [{ id: 4, name: "Priya", claimed: true, agreed_at: hoursAgo(3), expired: false, last_seen_at: hoursAgo(1), expires_at: hoursAgo(-24 * 20), progress: { furthest: 2, chapters: 5, finished: false } }] : [];
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ readers }) });
   });
   await page.locator("#tabReaders").click();

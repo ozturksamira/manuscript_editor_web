@@ -66,6 +66,7 @@ body.theme-night .br-name{color:#efe3d6}`;
     if (reader.expired) return ["Invitation expired " + dateOnly(reader.expires_at), true];
     const parts = [];
     if (!reader.claimed) parts.push("Not opened yet");
+    else if (!reader.agreed_at) parts.push("Opened on one device · hasn't agreed to keep it confidential yet, so no text has been sent");
     else parts.push("Reading on one device" + (reader.last_seen_at ? " · last seen " + ago(reader.last_seen_at) : ""));
     const p = reader.progress;
     if (p && p.finished) parts.push("finished");
@@ -103,6 +104,7 @@ body.theme-night .br-name{color:#efe3d6}`;
       document.createTextNode("Each reader gets their own invitation:"),
       el("ul", {}, [
         el("li", { text: "it opens on one device only, so a forwarded link is useless to anyone else;" }),
+        el("li", { text: "no text is sent until the reader agrees to keep your draft confidential;" }),
         el("li", { text: "copying, printing, saving and right-click are turned off, and the text hides when the window loses focus;" }),
         el("li", { text: "every page carries the reader's name and a trace code, so a leaked screenshot shows whose copy it was;" }),
         el("li", { text: "you can end it any time, or let it expire. Links are stored only as fingerprints, so even we can't read them back." }),

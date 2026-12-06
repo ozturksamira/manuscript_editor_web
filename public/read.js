@@ -82,6 +82,43 @@
     document.body.append(layer);
   }
 
+  // Before any text is sent, the reader agrees to keep the draft to themselves.
+  function agreement(data) {
+    document.title = data.title + " — Magnolia Margin";
+    reader.replaceChildren();
+    const box = document.createElement("section");
+    box.className = "message agreement";
+    box.setAttribute("aria-labelledby", "agreementTitle");
+    const eyebrow = document.createElement("p"); eyebrow.className = "agreement-eyebrow"; eyebrow.textContent = "An unpublished manuscript";
+    const h = document.createElement("h1"); h.id = "agreementTitle"; h.textContent = data.title;
+    const intro = document.createElement("p");
+    intro.textContent = "The author has shared this draft in confidence with " + (data.reader && data.reader.name ? data.reader.name : "you") + ", to read and give feedback on. Before you start, please agree:";
+    const terms = document.createElement("ul");
+    for (const line of [
+      "I'll keep this draft to myself: I won't copy, photograph, record or share any of it.",
+      "I'll read it only on this device; the invitation won't open anywhere else.",
+      "My name and a trace code are woven into every page I see, visibly and invisibly.",
+    ]) { const li = document.createElement("li"); li.textContent = line; terms.append(li); }
+    const agree = document.createElement("button");
+    agree.type = "button"; agree.className = "primary"; agree.id = "agreeButton";
+    agree.textContent = "I agree — start reading";
+    const status = document.createElement("p"); status.className = "agreement-status"; status.setAttribute("role", "status");
+    agree.addEventListener("click", async () => {
+      agree.disabled = true;
+      try {
+        const response = await fetch(api("/agree"), { method: "POST", credentials: "same-origin" });
+        if (!response.ok) throw new Error();
+        load();
+      } catch {
+        agree.disabled = false;
+        status.textContent = "That didn't go through. Check your connection and try again.";
+      }
+    });
+    box.append(eyebrow, h, intro, terms, agree, status);
+    reader.append(box);
+    agree.focus();
+  }
+
   async function load() {
     if (!token) { message("Invitation not found", "This doesn't look like a complete invitation link. Check that you have all of it."); return; }
     let data;
@@ -97,6 +134,7 @@
       message("Couldn't open the manuscript", "Check your connection and reload the page.");
       return;
     }
+    if (data.agreement_needed) { agreement(data); return; }
     document.title = data.title + " — Magnolia Margin";
     document.body.classList.add("protected");
     if (data.reader) watermark(data.reader);

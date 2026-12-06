@@ -401,8 +401,10 @@ const MAX_INVITES = 50;
 let invitesTableReady = false;
 async function ensureInvitesTable(env) {
   if (invitesTableReady) return;
-  await run(env, "CREATE TABLE IF NOT EXISTS reader_invites (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, device_hash TEXT, created_at TEXT NOT NULL, expires_at TEXT, last_seen_at TEXT, opens INTEGER NOT NULL DEFAULT 0, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
+  await run(env, "CREATE TABLE IF NOT EXISTS reader_invites (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, device_hash TEXT, created_at TEXT NOT NULL, expires_at TEXT, last_seen_at TEXT, opens INTEGER NOT NULL DEFAULT 0, agreed_at TEXT, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
   await run(env, "CREATE INDEX IF NOT EXISTS idx_reader_invites_project ON reader_invites(project_id)");
+  // Tables made before readers had to agree to keep the draft confidential.
+  try { await run(env, "ALTER TABLE reader_invites ADD COLUMN agreed_at TEXT"); } catch {}
   invitesTableReady = true;
 }
 async function sha256Hex(value) {
@@ -422,6 +424,7 @@ function invitePayload(row, progress) {
     claimed: Boolean(row.device_hash),
     last_seen_at: row.last_seen_at || null,
     opens: Number(row.opens || 0),
+    agreed_at: row.agreed_at || null,
     progress: progress ? { furthest: Number(progress.furthest), chapters: Number(progress.chapters), finished: Boolean(progress.finished) } : null,
   };
 }
@@ -435,6 +438,9 @@ const READER_HEADERS = {
   "Content-Security-Policy": "frame-ancestors 'none'",
   "X-Content-Type-Options": "nosniff",
 };
+// The reader page itself: only our own scripts, no framing, no forms
+// posting elsewhere, nothing that could carry the text off the page.
+const READER_PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'";
 const readerJson = (data, status = 200, extra = {}) => json(data, status, { ...READER_HEADERS, ...extra });
 function readCookie(request, name) {
   const header = request.headers.get("Cookie") || "";
@@ -663,6 +669,7 @@ async function handleApi(request, env) {
     if (request.method !== "POST") return badMethod();
     const access = await readerAccess(request, env, readCommentMatch[1]);
     if (access.error) return readerJson({ error: access.error }, access.status);
+    if (!access.invite.agreed_at) return readerJson({ error: "Agree to keep the draft confidential first." }, 403);
     const share = access.invite;
     await ensureReaderCommentsTable(env);
     const body = await request.json().catch(() => ({}));
@@ -692,6 +699,7 @@ async function handleApi(request, env) {
     if (request.method !== "POST") return badMethod();
     const access = await readerAccess(request, env, readProgressMatch[1]);
     if (access.error) return readerJson({ error: access.error }, access.status);
+    if (!access.invite.agreed_at) return readerJson({ error: "Agree to keep the draft confidential first." }, 403);
     const share = access.invite;
     const body = await request.json().catch(() => ({}));
     const key = "invite-" + share.id;
@@ -704,15 +712,26 @@ async function handleApi(request, env) {
 
   // The manuscript for an invited reader on their own device, rebuilt as
   // safe HTML, with the reader's name for the page's watermark.
+  // The reader agrees to keep the draft confidential before any text is sent.
+  const readAgreeMatch = path.match(/^\/api\/read\/([A-Za-z0-9_-]{16,64})\/agree$/);
+  if (readAgreeMatch) {
+    if (request.method !== "POST") return badMethod();
+    const access = await readerAccess(request, env, readAgreeMatch[1]);
+    if (access.error) return readerJson({ error: access.error }, access.status);
+    await run(env, "UPDATE reader_invites SET agreed_at = ? WHERE id = ? AND agreed_at IS NULL", new Date().toISOString(), access.invite.id);
+    return readerJson({ status: "agreed" }, 200, access.cookie ? { "Set-Cookie": access.cookie } : {});
+  }
   const readMatch = path.match(/^\/api\/read\/([A-Za-z0-9_-]{16,64})$/);
   if (readMatch && request.method === "GET") {
     const access = await readerAccess(request, env, readMatch[1]);
     if (access.error) return readerJson({ error: access.error }, access.status);
     const invite = access.invite;
     const row = await first(env, "SELECT title, content, updated_at FROM projects WHERE id = ? AND user_id = ? LIMIT 1", invite.project_id, invite.user_id);
-    const now = new Date().toISOString();
-    await run(env, "UPDATE reader_invites SET last_seen_at = ?, opens = opens + 1 WHERE id = ?", now, invite.id);
     const content = (row && row.content) || "";
+    if (!invite.agreed_at) {
+      return readerJson({ agreement_needed: true, title: (row && row.title) || "Untitled manuscript", words: countWords(htmlToText(content)), reader: { name: invite.name }, expires_at: invite.expires_at || null }, 200, access.cookie ? { "Set-Cookie": access.cookie } : {});
+    }
+    await run(env, "UPDATE reader_invites SET last_seen_at = ?, opens = opens + 1 WHERE id = ?", new Date().toISOString(), invite.id);
     return readerJson({
       title: (row && row.title) || "Untitled manuscript",
       html: fingerprintHtml(buildReaderHtml(content), invite.id),
@@ -1164,6 +1183,8 @@ export default {
         const page = await asset(request, env, "/read.html");
         const headers = new Headers(page.headers);
         for (const [key, value] of Object.entries(READER_HEADERS)) headers.set(key, value);
+        headers.set("Content-Security-Policy", READER_PAGE_CSP);
+        headers.set("Permissions-Policy", "clipboard-read=(), clipboard-write=(self), display-capture=(), camera=(), microphone=()");
         return new Response(page.body, { status: page.status, headers });
       }
       if (url.pathname === "/404.html") return asset(request, env, "/not_found.html");

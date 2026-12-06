@@ -214,6 +214,7 @@ class ReaderInvite(Base):
     created_at = Column(DateTime, nullable=False, default=lambda: datetime.utcnow())
     expires_at = Column(DateTime)
     last_seen_at = Column(DateTime)
+    agreed_at = Column(DateTime)
     opens = Column(Integer, nullable=False, default=0)
 
 
@@ -293,6 +294,8 @@ READER_HEADERS = {
     "X-Content-Type-Options": "nosniff",
 }
 
+READER_PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
+
 
 def sha256_hex(value):
     return hashlib.sha256(str(value).encode("utf-8")).hexdigest()
@@ -323,6 +326,7 @@ def invite_payload(row, progress=None):
         "claimed": bool(row.device_hash),
         "last_seen_at": iso(row.last_seen_at),
         "opens": row.opens or 0,
+        "agreed_at": iso(row.agreed_at),
         "progress": {"furthest": progress.furthest, "chapters": progress.chapters, "finished": bool(progress.finished)} if progress else None,
     }
 
@@ -1371,6 +1375,11 @@ def migrate_schema():
         if "slug" not in columns:
             with engine.begin() as connection:
                 connection.execute(sql_text("ALTER TABLE projects ADD COLUMN slug VARCHAR(180)"))
+    if "reader_invites" in tables:
+        columns = {column["name"] for column in inspector.get_columns("reader_invites")}
+        if "agreed_at" not in columns:
+            with engine.begin() as connection:
+                connection.execute(sql_text("ALTER TABLE reader_invites ADD COLUMN agreed_at DATETIME"))
 
     db = get_db()
     try:
@@ -1960,17 +1969,40 @@ def read_shared(token):
         if error:
             return reader_response({"error": error}, status)
         project = db.get(Project, invite.project_id)
+        content = project.content or ""
+        words = len(re.findall(r"[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?", html_to_text(content)))
+        if not invite.agreed_at:
+            gate = {"agreement_needed": True, "title": project.title or "Untitled manuscript", "words": words, "reader": {"name": invite.name}, "expires_at": iso(invite.expires_at)}
+            db.commit()
+            return reader_response(gate, 200, invite, cookie)
         invite.last_seen_at = datetime.utcnow()
         invite.opens = (invite.opens or 0) + 1
         db.commit()
-        content = project.content or ""
-        words = len(re.findall(r"[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?", html_to_text(content)))
         payload = {
             "title": project.title or "Untitled manuscript", "html": fingerprint_html(reader_html(content), invite.id), "words": words, "updated_at": iso(project.updated_at),
             "reader": {"name": invite.name, "code": f"{invite.id:04d}-" + sha256_hex(invite.token_hash)[:6]},
             "expires_at": iso(invite.expires_at),
         }
         return reader_response(payload, 200, invite, cookie)
+    finally:
+        db.close()
+
+
+@app.route("/api/read/<token>/agree", methods=["POST"])
+def read_shared_agree(token):
+    """The reader agrees to keep the draft confidential before any text is sent."""
+    origin = request.headers.get("Origin")
+    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+        return jsonify({"error": "Cross-origin request blocked."}), 403
+    db = get_db()
+    try:
+        invite, cookie, error, status = reader_access(db, token)
+        if error:
+            return reader_response({"error": error}, status)
+        if not invite.agreed_at:
+            invite.agreed_at = datetime.utcnow()
+            db.commit()
+        return reader_response({"status": "agreed"}, 200, invite, cookie)
     finally:
         db.close()
 
@@ -1988,6 +2020,8 @@ def read_shared_comment(token):
         share, cookie, error, status = reader_access(db, token)
         if error:
             return reader_response({"error": error}, status)
+        if not share.agreed_at:
+            return reader_response({"error": "Agree to keep the draft confidential first."}, 403)
         body = request.get_json(silent=True) or {}
         text = clip(body.get("text"), 2000).strip()
         reaction = body.get("reaction") if body.get("reaction") in READER_REACTIONS else ""
@@ -2031,6 +2065,8 @@ def read_shared_progress(token):
         share, cookie, error, status = reader_access(db, token)
         if error:
             return reader_response({"error": error}, status)
+        if not share.agreed_at:
+            return reader_response({"error": "Agree to keep the draft confidential first."}, 403)
         body = request.get_json(silent=True) or {}
         key = f"invite-{share.id}"
         def number(value):
@@ -2114,6 +2150,8 @@ def read_page(token):
     response = make_response(frontend_page("read.html"))
     for key, value in READER_HEADERS.items():
         response.headers[key] = value
+    response.headers["Content-Security-Policy"] = READER_PAGE_CSP
+    response.headers["Permissions-Policy"] = "clipboard-read=(), clipboard-write=(self), display-capture=(), camera=(), microphone=()"
     return response
 
 

@@ -175,6 +175,11 @@ assert public.status_code == 200, public.get_data(as_text=True)
 for header, value in {"Cache-Control": "no-store, max-age=0", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"}.items():
     assert public.headers.get(header) == value, (header, public.headers.get(header))
 assert "HttpOnly" in public.headers.get("Set-Cookie", "") and "SameSite=Strict" in public.headers.get("Set-Cookie", "")
+gate = public.get_json()
+assert gate["agreement_needed"] and "html" not in gate and gate["reader"]["name"] == "Priya", gate
+assert reader.post(f"/api/read/{token}/comments", json={"quote": "The lantern swung.", "text": "Early"}).status_code == 403, "no feedback before the agreement"
+assert reader.post(f"/api/read/{token}/agree").status_code == 200
+public = reader.get(f"/api/read/{token}")
 marked = public.get_json()["html"]
 assert re.sub("[\u200b\u200c\u2060]", "", marked) == "<h1>Chapter One</h1>\n<p>The <em>lantern</em> swung.</p>", marked
 assert re.search("<p>The \u2060[\u200b\u200c]{16}\u2060<em>", marked), "paragraphs carry the reader's trace mark"
@@ -213,6 +218,7 @@ assert len(reacted["comments"]) == 1
 sam = app.test_client()
 assert reader.post(f"/api/read/{token}/progress", json={"chapter": 2, "chapters": 3}).status_code == 200
 assert reader.post(f"/api/read/{token}/progress", json={"chapter": 1, "chapters": 3}).status_code == 200
+assert sam.post(f"/api/read/{second_token}/agree").status_code == 200
 assert sam.post(f"/api/read/{second_token}/progress", json={"chapter": 9, "chapters": 3, "finished": True}).status_code == 200
 assert client.get(f"/api/projects/{project_id}/reader-comments").get_json()["progress"] == [{"furthest": 2, "chapters": 3, "finished": False}, {"furthest": 3, "chapters": 3, "finished": True}]
 roster = client.get(f"/api/projects/{project_id}/readers").get_json()["readers"]
