@@ -166,6 +166,13 @@ try {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.locator("#mobileIssuesTab").click();
   await page.locator(".issue-tab", { hasText: "Words" }).click();
+  // Issue tabs are a tablist: arrow keys move along it and End wraps to Style.
+  await page.keyboard.press("ArrowRight");
+  const tabState = await page.evaluate(() => [document.activeElement.textContent, Array.from(document.querySelectorAll(".issue-tab")).map((tab) => tab.getAttribute("aria-selected")).join(",")]);
+  if (!/^Passive/.test(tabState[0]) || tabState[1] !== "false,true,false,false") fail("Arrow keys should move along the issue tabs: " + tabState.join(" "));
+  await page.keyboard.press("End");
+  if (!await page.locator("#styleView.active").count()) fail("End should open the last issue tab");
+  await page.keyboard.press("Home");
   await page.locator("#writingJumpBottom").click();
   await sleep(700);
   const scrolled = await page.evaluate(() => window.scrollY + document.querySelector(".issue-list").scrollTop);

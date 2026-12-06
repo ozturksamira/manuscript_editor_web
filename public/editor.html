@@ -414,11 +414,11 @@ body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.them
       <div class="issues-head">
         <div class="issues-title-row"><h2 class="issues-title">Issues</h2><div class="issue-count" id="issueCount">0</div></div>
         <div class="stale-banner" id="staleBanner" hidden>The manuscript changed since this analysis. <button type="button" class="link-button" onclick="analyseProject()">Re-analyse</button></div>
-        <div class="issue-tabs">
-          <button class="issue-tab active" type="button" onclick="openIssueView('words',this)">Words<span id="wordsCount">0</span></button>
-          <button class="issue-tab" type="button" onclick="openIssueView('passive',this)">Passive<span id="passiveCount">0</span></button>
-          <button class="issue-tab" type="button" onclick="openIssueView('pacing',this)">Pacing<span id="pacingCount">0</span></button>
-          <button class="issue-tab" type="button" id="styleTab" onclick="openIssueView('style',this)">Style<span id="styleCount">0</span></button>
+        <div class="issue-tabs" role="tablist" aria-label="Issue types">
+          <button class="issue-tab active" type="button" role="tab" aria-selected="true" onclick="openIssueView('words',this)">Words<span id="wordsCount">0</span></button>
+          <button class="issue-tab" type="button" role="tab" aria-selected="false" tabindex="-1" onclick="openIssueView('passive',this)">Passive<span id="passiveCount">0</span></button>
+          <button class="issue-tab" type="button" role="tab" aria-selected="false" tabindex="-1" onclick="openIssueView('pacing',this)">Pacing<span id="pacingCount">0</span></button>
+          <button class="issue-tab" type="button" role="tab" aria-selected="false" tabindex="-1" id="styleTab" onclick="openIssueView('style',this)">Style<span id="styleCount">0</span></button>
         </div>
       </div>
       <div class="issue-list">
@@ -1696,8 +1696,8 @@ function getOccurrenceContext(start,end){
 
 function openIssueView(viewName,button){
   document.querySelectorAll('.issue-view').forEach(function(view){view.classList.remove('active')});
-  document.querySelectorAll('.issue-tab').forEach(function(tab){tab.classList.remove('active')});
-  document.getElementById(viewName+'View').classList.add('active');button.classList.add('active');
+  document.querySelectorAll('.issue-tab').forEach(function(tab){tab.classList.remove('active');tab.setAttribute('aria-selected','false');tab.tabIndex=-1});
+  document.getElementById(viewName+'View').classList.add('active');button.classList.add('active');button.setAttribute('aria-selected','true');button.tabIndex=0;
 }
 
 function buildTextIndex(root){

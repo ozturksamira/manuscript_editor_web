@@ -2854,3 +2854,25 @@ window.mmTidyHeadings = tidyHeadings;
   addEventListener("scroll", hide, { passive: true });
   window.mmNameNotes = { lookup };
 })();
+
+// Tab sets (Issues, Notes, Writing/Issues on phones) follow the usual
+// keyboard pattern: arrow keys move between tabs and open them, Home and
+// End jump to the first and last. Focus stays on the tab.
+(() => {
+  document.addEventListener("keydown", (event) => {
+    const current = event.target.closest && event.target.closest('[role="tab"]');
+    const list = current && current.closest('[role="tablist"]');
+    if (!list || event.altKey || event.ctrlKey || event.metaKey) return;
+    const tabs = Array.from(list.querySelectorAll('[role="tab"]')).filter((tab) => tab.offsetParent !== null);
+    const at = tabs.indexOf(current);
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    let next = -1;
+    if (step) next = (at + step + tabs.length) % tabs.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = tabs.length - 1;
+    if (next < 0 || at < 0) return;
+    event.preventDefault();
+    tabs[next].click();
+    tabs[next].focus();
+  });
+})();
