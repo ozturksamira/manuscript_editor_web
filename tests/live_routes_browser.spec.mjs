@@ -467,6 +467,20 @@ try {
   await page.waitForFunction(() => Array.from(editor.querySelectorAll("p"))[1].textContent.includes("Last line. Cut this darling sentence."), null, { timeout: 3000 }).catch(async () => fail("Put back should insert at the cursor: " + await page.evaluate(() => editor.innerHTML)));
   if (await page.evaluate(() => window.mmNotes.state().cuts.length) !== 0) fail("Put back should remove the cut");
 
+  // Text above the first heading gets its own Contents entry, so it can't hide.
+  await page.evaluate(() => window.mmTools.setManuscriptHtml("<p>A prologue with no heading.</p><h1>Chapter One</h1><p>One.</p><h1>Chapter Two</h1><p>Two.</p>"));
+  await page.locator("#outlineList .outline-opening").waitFor({ timeout: 3000 }).catch(() => fail("Text before the first heading needs a Contents entry"));
+  if (!(await page.locator("#outlineList .outline-opening").innerText()).startsWith("Opening (no heading)")) fail("Opening entry label wrong");
+  await page.locator("#outlineList .outline-item", { hasText: "Chapter Two" }).click();
+  if (await page.locator(".mm-section-active").innerText().then((t) => t.includes("prologue"))) fail("Chapter Two should be showing");
+  await page.locator("#outlineList .outline-opening").click();
+  await page.waitForFunction(() => document.querySelector(".mm-section-active") && document.querySelector(".mm-section-active").textContent.includes("A prologue with no heading."), null, { timeout: 3000 }).catch(() => fail("The opening should be reachable from Contents"));
+  if (!(await page.locator("#outlineList .outline-opening").getAttribute("class")).includes("active")) fail("The opening entry should be marked active");
+  { const navLabel = await page.locator("#sectionNavLabel").textContent(); if (!navLabel.startsWith("Opening (no heading)")) fail("Section nav should name the opening, got: " + navLabel); }
+  // The browser's saved details stay out of the app's own boxes.
+  const autofillable = await page.evaluate(() => Array.from(document.querySelectorAll("input, textarea")).filter((field) => !["password", "email", "file", "checkbox", "radio", "range", "hidden", "date", "color"].includes(field.type) && !["off", "name"].includes(field.getAttribute("autocomplete"))).map((field) => field.id || field.className));
+  if (autofillable.length) fail("These boxes still invite autofill: " + autofillable.join(", "));
+
   // Beta readers: a personal invitation that opens on one device only, with
   // copying turned off, a watermark, and a note box beside each paragraph.
   await page.evaluate(() => window.mmTools.setManuscriptHtml("<h1>Chapter One</h1><p>The harbour was quiet.</p><hr><p>Morning came.</p><h1>Chapter Two</h1><p>The ferry was late.</p>"));

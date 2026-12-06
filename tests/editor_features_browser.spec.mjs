@@ -51,7 +51,7 @@ try {
 
   // Nested headings continue their chapter instead of starting new pages.
   if (await page.locator(".mm-section").count() !== 3) fail("Expected preface + two chapter sections, got " + await page.locator(".mm-section").count());
-  if (await page.locator(".outline-item").count() !== 3) fail("Contents should list both chapters and the nested heading");
+  if (await page.locator(".outline-item:not(.outline-opening)").count() !== 3) fail("Contents should list both chapters and the nested heading");
   await page.locator(".outline-item", { hasText: "The Garden" }).click();
   const active = await page.locator(".mm-section-active").innerText();
   if (!active.includes("Chapter One") || !active.includes("The Garden")) fail("Nested heading should open inside its parent chapter");

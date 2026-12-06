@@ -345,7 +345,7 @@
     }
     reactions.hidden = isOverall;
     const text = document.createElement("textarea");
-    text.id = "commentText"; text.maxLength = 2000;
+    text.id = "commentText"; text.maxLength = 2000; text.setAttribute("autocomplete", "off");
     text.placeholder = isOverall ? "The characters, the pace, the ending, anything that confused you…" : "Anything to add? Optional with a reaction — a typo, a question, what you felt…";
     const actions = document.createElement("div"); actions.className = "sheet-actions";
     const note = document.createElement("span"); note.textContent = "Only the author sees this.";

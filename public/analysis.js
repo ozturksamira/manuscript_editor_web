@@ -194,8 +194,7 @@ export function analyseText(value) {
     .map(([word, count]) => ({ word: nameDisplay.get(word) || word, count }));
   const frequent = [...counts.entries()]
     .filter(([, count]) => count > 3)
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, 100);
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const frequentSet = new Set(frequent.map(([word]) => word));
   const contexts = {};
   for (const item of spans) {
@@ -214,7 +213,6 @@ export function analyseText(value) {
     const row = { ...profile(item.sentence), ...item };
     profiles.push(row);
     passive.push(...passiveFindings(item.sentence, item.start));
-    if (passive.length >= 120) break;
   }
   const pacing = [];
   const windowText = (window) => window.map((item) => item.sentence.trim()).join(" ");
@@ -228,9 +226,8 @@ export function analyseText(value) {
     if (shortSentences >= 2 && eventTotal >= 2 && avgWords <= 17 && eventDensity >= 0.055) {
       pacing.push({ sentence: windowText(window).slice(0, 650), start: window[0].start, end: window[2].end, reason: "Too fast — possible event compression", word_count: totalWords, confidence: "medium" });
     }
-    if (pacing.length >= 80) break;
   }
-  if (pacing.length < 80) {
+  {
     for (let i = 0; i <= profiles.length - 4; i++) {
       const window = profiles.slice(i, i + 4);
       const totalWords = window.reduce((sum, item) => sum + item.word_count, 0);
@@ -244,10 +241,9 @@ export function analyseText(value) {
       if (avgWords >= 12 && eventTotal <= 2 && eventDensity <= 0.04 && dragSignal) {
         pacing.push({ sentence: windowText(window).slice(0, 700), start: window[0].start, end: window[3].end, reason: "Too slow — possible dragging passage", word_count: totalWords, confidence: "medium" });
       }
-      if (pacing.length >= 80) break;
-    }
+      }
   }
-  if (pacing.length < 100 && profiles.length >= 8) {
+  if (profiles.length >= 8) {
     for (let i = 0; i <= profiles.length - 8; i++) {
       const window = profiles.slice(i, i + 8);
       const lengths = window.map((item) => item.word_count);
@@ -263,11 +259,9 @@ export function analyseText(value) {
       if (meanLen >= 5 && meanLen <= 28 && stdev <= 4.5 && eventRange <= 1 && rhythmStdev <= 1.7) {
         pacing.push({ sentence: windowText(window).slice(0, 750), start: window[0].start, end: window[7].end, reason: "Flat dynamics — sustained single-gear rhythm", word_count: lengths.reduce((a, b) => a + b, 0), confidence: "medium" });
       }
-      if (pacing.length >= 100) break;
     }
   }
   for (const item of profiles) {
-    if (pacing.length >= 100) break;
     if (item.word_count > OVERLONG_SENTENCE_WORDS) {
       pacing.push({ sentence: item.sentence.slice(0, 650), start: item.start, end: item.end, reason: "Overlong sentence — consider splitting", word_count: item.word_count, confidence: "medium" });
     }
@@ -284,9 +278,9 @@ export function analyseText(value) {
     word_count: wordsIn(text).length,
     words: frequent.map(([word, count]) => ({ word, count, contexts: contexts[word] || [] })),
     names,
-    passive: passive.slice(0, 120),
-    pacing: deduped.slice(0, 100).sort((a, b) => a.start - b.start || a.end - b.end),
-    flagged_count: frequent.length + Math.min(passive.length, 120) + Math.min(deduped.length, 100),
+    passive,
+    pacing: deduped.sort((a, b) => a.start - b.start || a.end - b.end),
+    flagged_count: frequent.length + passive.length + deduped.length,
   };
 }
 

@@ -57,4 +57,11 @@ assert.equal(longFlag.start, 14);
 const starts = fast.pacing.map((item) => item.start);
 assert.deepEqual(starts, [...starts].sort((a, b) => a - b));
 
+// No cap on how many issues a long manuscript can have.
+const vocabulary = Array.from({ length: 160 }, (_, i) => "word" + String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 + Math.floor(i / 26)));
+const big = analyseText(Array.from({ length: 200 }, (_, i) => `The ${vocabulary[i % 160]} was taken by the ${vocabulary[(i + 1) % 160]} ${vocabulary[(i + 2) % 160]} ${vocabulary[(i + 3) % 160]}.`).join(" ") + " " + Array.from({ length: 130 }, () => "word ".repeat(70).trim() + ".").join(" "));
+assert.ok(big.passive.length > 120, "passive findings are not capped: " + big.passive.length);
+assert.ok(big.words.length > 100, "overused words are not capped: " + big.words.length);
+assert.ok(big.pacing.length > 100, "pacing findings are not capped: " + big.pacing.length);
+
 console.log("Cloudflare analysis tests passed.");

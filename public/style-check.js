@@ -195,7 +195,7 @@ function matchCase(original, replacement) {
 
 export function styleIssues(input, options = {}) {
   const text = String(input || "");
-  const limit = options.limit || 250;
+  const limit = options.limit || Infinity;
   const sentences = sentencesWithOffsets(text);
   const quotes = quoteSpans(text);
   const issues = [];

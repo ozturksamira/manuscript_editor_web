@@ -53,34 +53,34 @@ try {
   await page.locator(".export-cancel").click();
   await page.locator(".mm-section").first().waitFor();
   if(await page.locator(".mm-section").count()!==4)throw new Error("Initial section build failed");
-  if(await page.locator(".outline-item").count()!==3)throw new Error("Initial Contents build failed");
+  if(await page.locator(".outline-item:not(.outline-opening)").count()!==3)throw new Error("Initial Contents build failed");
   const canonicalOnOpen=await page.evaluate(()=>serializeEditorContent());
   if(!canonicalOnOpen.includes("<p>Preface text.</p>"))throw new Error("Opening the manuscript mutated canonical prose");
   await page.evaluate(()=>{const e=document.getElementById("richEditor");e.innerHTML="<h1>Chapter One</h1><p>Intro.</p><div><h2>Nested Section</h2><p>Nested text.</p></div><h1>Chapter Two</h1><p>More.</p><h1>Chapter Three</h1><p>End.</p>";e.dispatchEvent(new Event("input",{bubbles:true}));});
-  for(let i=0;i<30&&await page.locator(".outline-item").count()!==4;i++) await sleep(100);
-  if(await page.locator(".outline-item").count()!==4)throw new Error("Nested canonical heading disappeared from Contents");
-  if(await page.locator(".outline-item").filter({hasText:"Nested Section"}).count()!==1)throw new Error("Nested canonical heading was not navigable in Contents");
+  for(let i=0;i<30&&await page.locator(".outline-item:not(.outline-opening)").count()!==4;i++) await sleep(100);
+  if(await page.locator(".outline-item:not(.outline-opening)").count()!==4)throw new Error("Nested canonical heading disappeared from Contents");
+  if(await page.locator(".outline-item:not(.outline-opening)").filter({hasText:"Nested Section"}).count()!==1)throw new Error("Nested canonical heading was not navigable in Contents");
   await page.evaluate(()=>{const e=document.getElementById("richEditor");e.innerHTML="<p>Preface text.</p><h1>Chapter One</h1><p>John ran. John jumped. John screamed. John shouted. The ball was thrown by John.</p><h1>Chapter Two</h1><p>alpha alpha alpha alpha.</p><h1>Chapter Three</h1><p>alpha alpha alpha alpha.</p>";e.dispatchEvent(new Event("input",{bubbles:true}));});
   for(let i=0;i<30&&await page.locator(".mm-section").count()!==4;i++) await sleep(100);
-  await page.locator(".outline-item").nth(2).click();
+  await page.locator(".outline-item:not(.outline-opening)").nth(2).click();
   if(!(await page.locator(".mm-section-active").innerText()).includes("Chapter Three"))throw new Error("Contents navigation failed");
 
   await page.evaluate(()=>{const e=document.getElementById("richEditor");e.innerHTML="<p>Preface text.</p><h1>Chapter One</h1><p>John ran. John jumped. John screamed. John shouted. The ball was thrown by John.</p><h1>Chapter Two</h1><p>alpha alpha alpha alpha.</p><h1>Chapter Three</h1><p>alpha alpha alpha alpha.</p><h1>Chapter Four</h1><p>alpha alpha alpha alpha.</p>";e.dispatchEvent(new Event("input",{bubbles:true}));});
   for(let i=0;i<30&&await page.locator(".mm-section").count()!==5;i++) await sleep(100);
-  if(await page.locator(".mm-section").count()!==5||await page.locator(".outline-item").count()!==4)throw new Error("New heading refresh failed");
+  if(await page.locator(".mm-section").count()!==5||await page.locator(".outline-item:not(.outline-opening)").count()!==4)throw new Error("New heading refresh failed");
 
   await page.waitForTimeout(1200);
   if(!savedContent||savedContent.includes("mm-section"))throw new Error("Saved content should be canonical manuscript HTML without runtime section wrappers");
   await page.reload({waitUntil:"domcontentloaded"});
   await page.locator(".mm-section").first().waitFor();
   if(await page.evaluate(()=>window.CSS?.highlights?.has("mm-editor-issue") ? window.CSS.highlights.get("mm-editor-issue").size : 0)!==0)throw new Error("Transient issue focus survived a page reload");
-  if(await page.locator(".mm-section").count()!==5||await page.locator(".outline-item").count()!==4)throw new Error("Contents did not rebuild after refresh");
+  if(await page.locator(".mm-section").count()!==5||await page.locator(".outline-item:not(.outline-opening)").count()!==4)throw new Error("Contents did not rebuild after refresh");
 
   await page.locator("a.brand").click();
   await page.locator("#returnToProject").waitFor();
   await page.locator("#returnToProject").click();
   await page.locator(".mm-section").first().waitFor();
-  if(await page.locator(".mm-section").count()!==5||await page.locator(".outline-item").count()!==4)throw new Error("Contents did not survive project-page round trip");
+  if(await page.locator(".mm-section").count()!==5||await page.locator(".outline-item:not(.outline-opening)").count()!==4)throw new Error("Contents did not survive project-page round trip");
   await page.evaluate(()=>{
     currentAnalysis={
       word_count:29,
@@ -153,10 +153,10 @@ try {
   if(await page.evaluate(()=>window.CSS?.highlights?.has("mm-editor-issue") ? window.CSS.highlights.get("mm-editor-issue").size : 0)!==0)throw new Error("Issue highlight did not clear when closing focus");
   await page.evaluate(()=>{const e=document.getElementById("richEditor");e.innerHTML="<p>Preface text.</p><h1>Chapter One</h1><p>John ran. John jumped. John screamed. John shouted. The ball was thrown by John.</p><h1>Chapter Two</h1><p>alpha alpha alpha alpha.</p><h1>Chapter Three</h1><p>alpha alpha alpha alpha.</p>";e.dispatchEvent(new Event("input",{bubbles:true}));});
   for(let i=0;i<30&&await page.locator(".mm-section").count()!==4;i++) await sleep(100);
-  if(await page.locator(".mm-section").count()!==4||await page.locator(".outline-item").count()!==3)throw new Error("Deleting a heading did not remove the stale Contents entry");
+  if(await page.locator(".mm-section").count()!==4||await page.locator(".outline-item:not(.outline-opening)").count()!==3)throw new Error("Deleting a heading did not remove the stale Contents entry");
   await page.waitForTimeout(1200);
   await page.reload({waitUntil:"domcontentloaded"});
   await page.locator(".mm-section").first().waitFor();
-  if(await page.locator(".mm-section").count()!==4||await page.locator(".outline-item").count()!==3)throw new Error("Deleted heading returned after reload");
+  if(await page.locator(".mm-section").count()!==4||await page.locator(".outline-item:not(.outline-opening)").count()!==3)throw new Error("Deleted heading returned after reload");
   await browser.close();
 } finally { server.kill("SIGTERM"); }

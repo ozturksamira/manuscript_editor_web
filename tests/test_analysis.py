@@ -7,6 +7,15 @@ from app import analyse_text
 import unittest
 
 class AnalysisRulesTest(unittest.TestCase):
+    def test_issue_counts_are_not_capped(self):
+        vocab = ["word" + chr(97 + i % 26) + chr(97 + i // 26) for i in range(160)]
+        text = " ".join(f"The {vocab[i % 160]} was taken by the {vocab[(i + 1) % 160]} {vocab[(i + 2) % 160]} {vocab[(i + 3) % 160]}." for i in range(200))
+        text += " " + " ".join(("word " * 70).strip() + "." for _ in range(130))
+        result = analyse_text(text)
+        self.assertGreater(len(result["passive"]), 120)
+        self.assertGreater(len(result["words"]), 100)
+        self.assertGreater(len(result["pacing"]), 100)
+
     def test_overused_words_ignore_editorial_function_words(self):
         text = (
             "dragon dragon dragon dragon. "

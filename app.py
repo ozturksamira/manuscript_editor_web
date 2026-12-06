@@ -1223,7 +1223,7 @@ def analyse_text(value):
     frequent = sorted(
         ((word, count) for word, count in counts.items() if count > 3),
         key=lambda pair: (-pair[1], pair[0]),
-    )[:100]
+    )
     frequent_set = {word for word, _ in frequent}
 
     contexts = {}
@@ -1249,9 +1249,6 @@ def analyse_text(value):
         profile.update({"start": start, "end": end, "sentence": snippet})
         profiles.append(profile)
         passive.extend(_passive_findings(snippet, start))
-        if len(passive) >= 120:
-            passive = passive[:120]
-            # Continue building sentence profiles for pacing.
 
     pacing = []
 
@@ -1282,47 +1279,42 @@ def analyse_text(value):
                 "word_count": total_words,
                 "confidence": "medium",
             })
-        if len(pacing) >= 80:
-            break
 
     # Too slow / dragging: several long sentences with little event movement,
     # heavy description, repetitive content vocabulary, or dialogue that keeps
     # the plot in place without a change in stakes.
-    if len(pacing) < 80:
-        for i in range(max(0, len(profiles) - 3)):
-            window = profiles[i:i + 4]
-            total_words = sum(item["word_count"] for item in window)
-            avg_words = total_words / 4
-            event_total = sum(item["event_count"] for item in window)
-            event_density = event_total / total_words if total_words else 0.0
-            description_density = sum(item["description_count"] for item in window) / total_words if total_words else 0.0
-            dialogue_rate = sum(item["dialogue"] for item in window) / 4
-            variety = sum(item["content_variety"] for item in window) / 4
-            drag_signal = (
-                description_density >= 0.06
-                or dialogue_rate >= 0.5
-                or variety <= 0.62
-            )
-            if (
-                avg_words >= 12
-                and event_total <= 2
-                and event_density <= 0.04
-                and drag_signal
-            ):
-                pacing.append({
-                    "sentence": window_text(window)[:700],
-                    "start": window[0]["start"],
-                    "end": window[-1]["end"],
-                    "reason": "Too slow — possible dragging passage",
-                    "word_count": total_words,
-                    "confidence": "medium",
-                })
-            if len(pacing) >= 80:
-                break
+    for i in range(max(0, len(profiles) - 3)):
+        window = profiles[i:i + 4]
+        total_words = sum(item["word_count"] for item in window)
+        avg_words = total_words / 4
+        event_total = sum(item["event_count"] for item in window)
+        event_density = event_total / total_words if total_words else 0.0
+        description_density = sum(item["description_count"] for item in window) / total_words if total_words else 0.0
+        dialogue_rate = sum(item["dialogue"] for item in window) / 4
+        variety = sum(item["content_variety"] for item in window) / 4
+        drag_signal = (
+            description_density >= 0.06
+            or dialogue_rate >= 0.5
+            or variety <= 0.62
+        )
+        if (
+            avg_words >= 12
+            and event_total <= 2
+            and event_density <= 0.04
+            and drag_signal
+        ):
+            pacing.append({
+                "sentence": window_text(window)[:700],
+                "start": window[0]["start"],
+                "end": window[-1]["end"],
+                "reason": "Too slow — possible dragging passage",
+                "word_count": total_words,
+                "confidence": "medium",
+            })
 
     # Flat dynamics: a run of medium-length sentences with almost identical
     # rhythm and event activity, indicating a sustained single-gear passage.
-    if len(pacing) < 100 and len(profiles) >= 8:
+    if len(profiles) >= 8:
         for i in range(len(profiles) - 7):
             window = profiles[i:i + 8]
             lengths = [item["word_count"] for item in window]
@@ -1355,13 +1347,9 @@ def analyse_text(value):
                     "word_count": sum(lengths),
                     "confidence": "medium",
                 })
-            if len(pacing) >= 100:
-                break
 
     # Overlong sentences: a single sentence long enough to lose the reader.
     for item in profiles:
-        if len(pacing) >= 100:
-            break
         if item["word_count"] > OVERLONG_SENTENCE_WORDS:
             pacing.append({
                 "sentence": item["sentence"][:650],
@@ -1384,8 +1372,7 @@ def analyse_text(value):
         deduped.append(item)
         last_end_by_reason[reason] = item["end"]
 
-    pacing = sorted(deduped[:100], key=lambda item: (item["start"], item["end"]))
-    passive = passive[:120]
+    pacing = sorted(deduped, key=lambda item: (item["start"], item["end"]))
 
     return {
         "word_count": word_count,

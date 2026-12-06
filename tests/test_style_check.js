@@ -73,3 +73,7 @@ assert.equal(styleIssues("Then he looked at her, and then he left. Her own life 
 const dialogue = styleIssues("“Come here.” she said. “No,” She said. “Fine,” he said. “Go.” He left. “Why?” she asked. “Stay.” Mara said.").filter((i) => i.kind === "dialoguePunct").map((i) => [i.phrase, i.replacement]);
 assert.deepEqual(dialogue, [[".”", ",”"], ["She", "she"], [".”", ",”"]]);
 console.log("Style check and thesaurus tests passed.");
+
+// No cap on style findings in a long manuscript.
+const manyStyle = styleIssues(Array.from({ length: 300 }, (_, i) => `Case ${i} ran out the statue of limitations.`).join(" "));
+assert.ok(manyStyle.length > 250, "style findings are not capped: " + manyStyle.length);

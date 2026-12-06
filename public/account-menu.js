@@ -98,7 +98,7 @@ body.theme-night .acct-modal h2{color:#efe3d6}`;
       settingsDialog = document.createElement("div");
       settingsDialog.className = "acct-backdrop";
       settingsDialog.id = "settingsBackdrop";
-      settingsDialog.innerHTML = '<section class="acct-modal" role="dialog" aria-modal="true" aria-labelledby="acctTitle"><h2 id="acctTitle">Account settings</h2><p class="acct-email"></p><p>Your manuscripts are private to this account. Beta readers see only what you invite them to, on one device each.</p><div class="acct-delete"><strong>Delete account permanently</strong><p>Enter your current password and type DELETE to confirm. Every project, note and reader invitation goes too. This cannot be undone.</p><input id="deletePassword" type="password" autocomplete="current-password" placeholder="Current password"><input id="deleteConfirmation" type="text" autocomplete="off" placeholder="Type DELETE"><div class="acct-error" id="settingsError" role="alert"></div><div class="acct-actions"><button type="button" class="acct-cancel">Cancel</button><button type="button" class="danger acct-go">Delete account</button></div></div></section>';
+      settingsDialog.innerHTML = '<section class="acct-modal" role="dialog" aria-modal="true" aria-labelledby="acctTitle"><h2 id="acctTitle">Account settings</h2><p class="acct-email"></p><p>Your manuscripts are private to this account. Beta readers see only what you invite them to, on one device each.</p><div class="acct-delete"><strong>Delete account permanently</strong><p>Enter your current password and type DELETE to confirm. Every project, note and reader invitation goes too. This cannot be undone.</p><form class="acct-delete-form" autocomplete="on"><input type="email" class="acct-username" name="username" autocomplete="username" hidden readonly aria-hidden="true" tabindex="-1"><input id="deletePassword" name="password" type="password" autocomplete="current-password" placeholder="Current password"><input id="deleteConfirmation" type="text" autocomplete="off" placeholder="Type DELETE"></form><div class="acct-error" id="settingsError" role="alert"></div><div class="acct-actions"><button type="button" class="acct-cancel">Cancel</button><button type="button" class="danger acct-go">Delete account</button></div></div></section>';
       document.body.append(settingsDialog);
       const closeDialog = () => { settingsDialog.hidden = true; settingsDialog.querySelectorAll("input").forEach((field) => { field.value = ""; }); button.focus(); };
       settingsDialog.addEventListener("click", (event) => { if (event.target === settingsDialog) closeDialog(); });
@@ -119,6 +119,8 @@ body.theme-night .acct-modal h2{color:#efe3d6}`;
       });
     }
     addSessionsBlock(settingsDialog);
+    settingsDialog.querySelector(".acct-username").value = email ? email.textContent.trim() : "";
+    settingsDialog.querySelector(".acct-delete-form").onsubmit = (event) => { event.preventDefault(); settingsDialog.querySelector(".acct-go").click(); };
     settingsDialog.querySelector(".acct-email").textContent = email && email.textContent.trim() ? "Signed in as " + email.textContent.trim() + "." : "";
     settingsDialog.hidden = false;
     settingsDialog.querySelector("#deletePassword").focus();
