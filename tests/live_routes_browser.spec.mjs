@@ -641,6 +641,12 @@ try {
   if (await page.evaluate(async () => (await fetch("/api/account")).status) !== 200) fail("This device should stay signed in");
   await page.keyboard.press("Escape");
   await page.evaluate(() => typeof closeSettings === "function" && closeSettings());
+  await page.locator("#accountButton").click();
+  await Promise.all([page.waitForURL(/\/projects\/\?tab=readers&project=\d+/), page.locator("#accountMenu a", { hasText: "Beta readers" }).click()]);
+  await page.locator("#readersPanel").waitFor();
+  if (await page.locator("#readersProject").inputValue() !== String(await page.evaluate(() => new URLSearchParams(location.search).get("project")))) fail("Beta readers tab should open on the edited project");
+  await page.goBack();
+  await page.waitForFunction(() => window.mmTools && window.mmNotes, null, { timeout: 10000 });
 
   // Project menu: duplicate, then delete the copy.
   const projectCount = await page.locator("#projectSelect option").count();

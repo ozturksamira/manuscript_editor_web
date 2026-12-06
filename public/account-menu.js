@@ -78,7 +78,14 @@ body.theme-night .acct-modal h2{color:#efe3d6}`;
     item(button);
   }
   if (!/^\/projects/.test(location.pathname)) link("/projects/", "All projects");
-  link("/projects/?tab=readers", "Beta readers");
+  const readersLink = link("/projects/?tab=readers", "Beta readers");
+  // From the editor, open the tab on the project being edited.
+  readersLink.addEventListener("click", () => {
+    try {
+      // eslint-disable-next-line no-undef
+      if (typeof activeProjectId !== "undefined" && activeProjectId) readersLink.href = "/projects/?tab=readers&project=" + encodeURIComponent(activeProjectId);
+    } catch {}
+  });
   if (logout) item(logout);
   const stack = account.querySelector(".account-stack");
   if (stack && !stack.children.length) stack.remove();
