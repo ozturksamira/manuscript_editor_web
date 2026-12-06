@@ -123,7 +123,7 @@ body.theme-night .br-name{color:#efe3d6}`;
     const name = el("input", { id: "readerName", type: "text", maxlength: "60", placeholder: "Reader's name, e.g. Priya", "aria-label": "Reader's name", autocomplete: "off" });
     const days = el("select", { id: "readerDays", "aria-label": "Invitation length" }, [["7", "For 7 days"], ["30", "For 30 days"], ["90", "For 90 days"], ["0", "No end date"]].map(([value, label]) => el("option", { value, text: label })));
     days.value = "30";
-    const chapters = el("select", { id: "readerChapters", "aria-label": "How much to share" }, [["0", "Whole manuscript"], ["1", "First chapter"], ["3", "First 3 chapters"], ["5", "First 5 chapters"], ["10", "First 10 chapters"]].map(([value, label]) => el("option", { value, text: label })));
+    const chapters = el("select", { id: "readerChapters", "aria-label": "How much to share" }, [["0", "Whole book"], ["1", "First chapter"], ["3", "First 3 chapters"], ["5", "First 5 chapters"], ["10", "First 10 chapters"]].map(([value, label]) => el("option", { value, text: label })));
     const invite = el("button", { type: "submit", class: "br-button primary", id: "readerInvite", text: "Invite reader" });
     const form = el("form", { class: "br-form" }, [name, chapters, days, invite]);
     const fresh = el("div", { class: "br-fresh", id: "inviteFresh", hidden: "" });
@@ -166,6 +166,8 @@ body.theme-night .br-name{color:#efe3d6}`;
       );
       fresh.dataset.message = letter;
       fresh.hidden = false;
+      promise.open = false;
+      requestAnimationFrame(() => fresh.scrollIntoView({ block: "nearest", behavior: "smooth" }));
     }
 
     let firstRender = true;
