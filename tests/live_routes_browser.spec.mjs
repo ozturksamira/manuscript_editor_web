@@ -87,6 +87,12 @@ try {
   // Writing tools are grouped; palette, theme and help sit in the top bar.
   const groups = await page.evaluate(() => Array.from(document.querySelectorAll(".utility-actions .tool-group")).map((group) => group.dataset.group + ":" + Array.from(group.querySelectorAll("button")).map((b) => b.id.replace("ToolButton", "")).join(",")));
   if (groups.join(" ") !== "edit:find,rewrite,history review:insights,view,notes write:sprint,focus") fail("Tool groups wrong: " + groups.join(" "));
+  // Every tool is the same pill, and at desktop width they sit in one row.
+  const toolShape = await page.evaluate(() => {
+    const buttons = Array.from(document.querySelectorAll(".utility-actions button"));
+    return { heights: new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().height))).size, rows: new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().top))).size };
+  });
+  if (toolShape.heights !== 1 || toolShape.rows !== 1) fail("Tool bar is uneven: " + JSON.stringify(toolShape));
   const topbarIcons = await page.evaluate(() => Array.from(document.querySelectorAll(".topbar .topbar-tools button")).map((b) => b.id).join(","));
   if (topbarIcons !== "paletteToolButton,themeToolButton,shortcutsToolButton") fail("Top bar icons wrong: " + topbarIcons);
 
