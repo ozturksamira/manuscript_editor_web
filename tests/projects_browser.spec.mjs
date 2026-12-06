@@ -68,7 +68,7 @@ try {
   if ((await spark.locator(".spark-bars span").count()) !== 14) fail("Sparkline should have 14 days");
   if ((await page.locator(".card", { hasText: "Night Train" }).locator(".card-spark").count()) !== 0) fail("Projects without activity should have no sparkline");
   const autumn = page.locator(".card", { hasText: "Autumn Letters" });
-  if (await autumn.locator(".card-kicker").textContent() !== "Shared with readers · 3 readers, 1 finished") fail("Shared projects should say so");
+  if (await autumn.locator(".card-kicker").textContent() !== "Shared · 3 readers, 1 finished") fail("Shared projects should say so");
   if (await autumn.locator(".card-feedback").innerText() !== "2 reader comments to read") fail("Open reader feedback should be shown");
   if (await page.locator(".card", { hasText: "Night Train" }).locator(".card-feedback").count() !== 0) fail("No feedback badge without reader comments");
   if (shots) await page.screenshot({ path: shots + "/09-projects.png" });

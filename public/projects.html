@@ -21,7 +21,7 @@ h1{font:500 clamp(2.9rem,6vw,5rem) "Playfair Display",Georgia,serif;line-height:
 .card:hover{transform:translateY(-5px);box-shadow:0 18px 42px rgba(23,20,17,.09);border-color:var(--tuscany)}
 .card{position:relative;cursor:pointer}.card-actions{position:absolute;top:16px;right:16px}.more-button{width:34px;height:34px;border:1px solid var(--line);border-radius:50%;background:rgba(247,245,242,.82);color:var(--burgundy);font:700 18px/1 system-ui,sans-serif;letter-spacing:2px;padding:0 0 5px}.more-button:hover,.more-button[aria-expanded="true"]{background:var(--tuscany)}
 .project-menu{position:absolute;right:0;top:40px;z-index:20;min-width:150px;padding:5px;background:var(--pearl);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 35px rgba(23,20,17,.14);display:none}.project-menu.open{display:block}.project-menu button{display:block;width:100%;border:0;background:transparent;text-align:left;border-radius:8px;padding:9px 11px;color:var(--burgundy);font:12px system-ui,sans-serif}.project-menu button:hover{background:var(--platinum)}.project-menu .menu-delete{color:#6d3428}
-.card-kicker{text-transform:uppercase;letter-spacing:.15em;font-size:.67rem;color:var(--umber)}
+.card-kicker{text-transform:uppercase;letter-spacing:.15em;font-size:.67rem;line-height:1.5;color:var(--umber);padding-right:44px}
 .card h2{font:600 1.5rem "Playfair Display",Georgia,serif;color:var(--burgundy);margin:18px 0 8px;line-height:1.25}
 .card-meta{font:12px system-ui,sans-serif;color:#7d6e64}.arrow{align-self:flex-end;color:var(--umber);font-size:1.4rem}
 .library-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:-20px 0 24px}.library-tools[hidden]{display:none}
@@ -283,7 +283,7 @@ function renderProjects(){
     const kicker=document.createElement('div');
     kicker.className='card-kicker';
     const readerCount=Number(project.readers)||0;
-    kicker.textContent=project.shared?'Shared with readers'+(readerCount?' · '+readerCount+(readerCount===1?' reader':' readers')+(Number(project.readers_finished)?', '+Number(project.readers_finished)+' finished':''):''):'Project';
+    kicker.textContent=project.shared?(readerCount?'Shared':'Shared with readers')+(readerCount?' · '+readerCount+(readerCount===1?' reader':' readers')+(Number(project.readers_finished)?', '+Number(project.readers_finished)+' finished':''):''):'Project';
     if(project.shared)kicker.classList.add('shared');
     const title=document.createElement('h2');
     title.textContent=project.title||'Untitled manuscript';
