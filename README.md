@@ -51,6 +51,13 @@ The application features a modern, full-screen **snap-scrolling slideshow layout
 
 **Projects page**: search (press **/**), sort (including longest first), approximate word counts, "edited 2 hours ago", Duplicate, and a 14-day sparkline of words written on this device.
 
+**Beta readers** (Project ▾ Share with beta readers, or the **Beta readers** tab on the projects page)
+- Each reader gets a personal invitation. The link is shown once and stored only as a SHA-256 hash; the first device to open it claims it with a secret in an HttpOnly cookie (also stored as a hash), and any other device is refused.
+- No text is sent until the reader agrees to keep the draft confidential. Invitations can expire (7, 30 or 90 days), cover only the first 1, 3, 5 or 10 chapters (the server cuts the rest before sending), be paused while you revise, re-issued (the old link dies) or removed.
+- The reader page turns off selecting, copying, printing, saving and right-click, blurs the text when the window loses focus, and tiles a watermark with the reader's name and a trace code. Every paragraph also carries an invisible per-reader mark; **Trace a leak** names the reader from pasted text or a screenshot's code. Responses are `no-store`, `noindex`, unframeable, with a strict Content-Security-Policy.
+- Readers react or comment with the ✎ button beside each paragraph; feedback arrives in Notes and Insights, with per-reader progress.
+- No web page can stop someone photographing their screen. These measures make copying hard and make any leak traceable to one reader.
+
 **Fixes**
 - The Cloudflare Worker now exports DOCX and PDF (previously only the Flask app could), and rejects HTML like Flask.
 - `POST /logout` is handled by the Worker, and Bearer-token sign-in works.
@@ -124,11 +131,11 @@ Cloudflare global network
 
 Nothing depends on the developer's PC being switched on. Manuscript data is stored in D1 rather than on a local disk.
 
-**Database migrations.** `migrations/0002_snapshots_and_notes.sql` adds the `snapshots` table used by History and the `project_notes` table used by comments and the notebook. The Worker also creates them on first use, so existing deployments keep working without a manual step; to apply it explicitly run `npx wrangler d1 migrations apply magnoliamargin-db --remote`.
+**Database migrations.** `migrations/0002`–`0008` add snapshots, notes, reader comments, reactions and progress, personal reader invitations (`0007`, which also retires the old open share links) and the sign-out-everywhere column (`0008`). The Worker also creates or upgrades these on first use, so existing deployments keep working without a manual step; to apply them explicitly run `npx wrangler d1 migrations apply magnoliamargin-db --remote`.
 
 ## Account security
 
-Passwords are never stored as plaintext. The Cloudflare Worker hashes passwords with PBKDF2-SHA-256 using Web Crypto and stores only the derived hash. Login sessions use a signed, HttpOnly, Secure, SameSite=Lax cookie.
+Passwords are never stored as plaintext. The Cloudflare Worker hashes passwords with PBKDF2-SHA-256 using Web Crypto and stores only the derived hash. Login sessions use a signed, HttpOnly, Secure, SameSite=Lax cookie. **Settings ▸ Sign out everywhere else** turns away every other session (cookie or bearer token) at once.
 
 ## Manuscript analysis
 
