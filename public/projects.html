@@ -130,12 +130,21 @@ function formatWords(count){
   return count.toLocaleString();
 }
 function dayKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
-// Words written per day over the last two weeks, from the editor's local activity log.
-function activitySparkline(id){
-  let log={};
-  try{log=JSON.parse(localStorage.getItem('mm.activity.'+id)||'{}')||{}}catch(e){return null}
+// Words written per day: this browser's activity log merged with the synced
+// log the server sends (recent_activity), taking the larger figure per day.
+function dailyWords(project){
+  const out=Object.assign({},project&&project.recent_activity||{});
+  try{
+    const log=JSON.parse(localStorage.getItem('mm.activity.'+project.id)||'{}')||{};
+    Object.keys(log).forEach(function(key){const words=Math.max(0,Number(log[key].last)-Number(log[key].start))||0;out[key]=Math.max(Number(out[key])||0,words)});
+  }catch(e){}
+  return out;
+}
+// Words written per day over the last two weeks.
+function activitySparkline(project){
+  const log=dailyWords(project);
   const today=new Date(),days=[];
-  for(let i=13;i>=0;i--){const d=new Date(today.getFullYear(),today.getMonth(),today.getDate()-i);const entry=log[dayKey(d)];days.push({date:d,words:entry?Math.max(0,Number(entry.last)-Number(entry.start)):0})}
+  for(let i=13;i>=0;i--){const d=new Date(today.getFullYear(),today.getMonth(),today.getDate()-i);days.push({date:d,words:Number(log[dayKey(d)])||0})}
   const total=days.reduce((sum,day)=>sum+day.words,0);
   if(!total)return null;
   const max=Math.max(...days.map(day=>day.words));
@@ -159,7 +168,7 @@ function renderContinue(){
   if(!recent||!recent.updated_at||(!Number(recent.word_count)&&allProjects.length<2)){card.hidden=true;return}
   let place=null,today=0;
   try{place=JSON.parse(localStorage.getItem('mm.place.'+recent.id)||'null')}catch(e){}
-  try{const entry=(JSON.parse(localStorage.getItem('mm.activity.'+recent.id)||'{}')||{})[dayKey(new Date())];if(entry)today=Math.max(0,Number(entry.last)-Number(entry.start))}catch(e){}
+  today=Number(dailyWords(recent)[dayKey(new Date())])||0;
   document.getElementById('continueTitle').textContent=recent.title||'Untitled manuscript';
   const parts=[];
   if(place&&place.title)parts.push('Last in “'+place.title+'”');
@@ -244,7 +253,7 @@ function renderProjects(){
       badge.textContent=feedback+(feedback===1?' reader comment':' reader comments')+' to read';
       body.append(badge);
     }
-    const spark=activitySparkline(project.id);
+    const spark=activitySparkline(project);
     if(spark)body.append(spark);
 
     const arrow=document.createElement('div');

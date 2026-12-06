@@ -144,6 +144,9 @@ client.put(f"/api/projects/{project_id}/notes", json={"notes": {"structure": {"t
 assert client.get(f"/api/projects/{project_id}/notes").get_json()["notes"]["structure"] == {"template": "hero", "basis": "target", "notes": {"midpoint": "She sees the drowned."}}
 client.put(f"/api/projects/{project_id}/notes", json={"notes": {"activity": {"2026-12-01": {"start": 100, "last": 350.6, "first": 1, "at": 2, "extra": 1}, "bad-key": {"start": 1}, "2026-12-02": "x", "2026-12-03": {"start": -5, "last": "9"}}}})
 assert client.get(f"/api/projects/{project_id}/notes").get_json()["notes"]["activity"] == {"2026-12-03": {"start": 0, "last": 9, "first": 0, "at": 0}, "2026-12-01": {"start": 100, "last": 351, "first": 1, "at": 2}}
+# The projects list carries recent days from the synced log for the cards.
+listed = next(item for item in client.get("/api/projects").get_json()["projects"] if item["id"] == project_id)
+assert listed["recent_activity"] == {"2026-12-03": 9, "2026-12-01": 251}, listed["recent_activity"]
 client.put(f"/api/projects/{project_id}/notes", json={"notes": {"structure": {"template": "nonsense"}}})
 assert client.get(f"/api/projects/{project_id}/notes").get_json()["notes"]["structure"] == {"template": "", "basis": "current", "notes": {}}
 assert sorted(pitch_back) == ["bio", "comps", "logline", "query", "synopsis"] and pitch_back["logline"] == "A keeper finds a lantern." and len(pitch_back["query"]) == 8000

@@ -1602,6 +1602,24 @@ def search_projects():
         db.close()
 
 
+def recent_activity(raw):
+    """Words written per day for the newest 21 days of a synced writing log."""
+    try:
+        log = (json.loads(raw) if isinstance(raw, str) else raw or {}).get("activity") or {}
+    except (ValueError, AttributeError):
+        return {}
+    if not isinstance(log, dict):
+        return {}
+    out = {}
+    for key in sorted((k for k in log if isinstance(k, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", k)), reverse=True)[:21]:
+        item = log[key] if isinstance(log[key], dict) else {}
+        try:
+            out[key] = max(0, round(float(item.get("last") or 0) - float(item.get("start") or 0)))
+        except (TypeError, ValueError):
+            out[key] = 0
+    return out
+
+
 @app.route("/api/projects", methods=["GET"])
 @api_login_required
 def list_projects():
@@ -1628,9 +1646,15 @@ def list_projects():
                 .group_by(ReaderProgress.project_id)
             ).all()
         }
+        # The synced writing log, so cards show recent days from any device.
+        notes = {
+            row.project_id: row.data
+            for row in db.execute(select(ProjectNotes).where(ProjectNotes.user_id == user.id)).scalars().all()
+        }
         payloads = []
         for project in projects:
             payload = project_payload(project)
+            payload["recent_activity"] = recent_activity(notes.get(project.id))
             payload["word_count"] = approximate_word_count(project.content)
             payload["shared"] = project.id in shared
             payload["reader_feedback"] = int(feedback.get(project.id, 0))

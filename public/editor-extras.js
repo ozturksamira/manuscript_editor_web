@@ -997,28 +997,41 @@
     store.set(notesKey(projectId), notes);
     renderNotesBadge();
     clearTimeout(notesTimer);
-    notesTimer = setTimeout(async () => {
-      const payload = { comments: notes.comments, notebook: notes.notebook };
-      for (const name of Object.keys(LEGACY_KEYS)) if (notes[name]) payload[name] = notes[name];
-      if (notes.cuts) payload.cuts = notes.cuts;
-      if (notes.pitch) payload.pitch = notes.pitch;
-      if (notes.chapters) payload.chapters = notes.chapters;
-      if (notes.bible) payload.bible = notes.bible;
-      if (notes.structure) payload.structure = notes.structure;
-      if (notes.activity) payload.activity = notes.activity;
-      try {
-        const response = await fetch(notesUrl(projectId), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: payload }) });
-        if (!response.ok) throw new Error("save failed");
-        if (String(projectId) === String(notesProject)) {
-          delete notes.pending;
-          store.set(notesKey(projectId), notes);
-          notesStatus.textContent = "Saved to your account.";
-        }
-      } catch {
-        notesStatus.textContent = "Saved in this browser. It will sync when the server is reachable.";
-      }
-    }, 600);
+    notesTimer = setTimeout(() => { notesTimer = null; flushNotes(projectId, false); }, 600);
   }
+  // Send the notes now. keepalive lets the request finish while the page
+  // closes or the phone switches apps.
+  async function flushNotes(projectId, keepalive) {
+    const payload = { comments: notes.comments, notebook: notes.notebook };
+    for (const name of Object.keys(LEGACY_KEYS)) if (notes[name]) payload[name] = notes[name];
+    if (notes.cuts) payload.cuts = notes.cuts;
+    if (notes.pitch) payload.pitch = notes.pitch;
+    if (notes.chapters) payload.chapters = notes.chapters;
+    if (notes.bible) payload.bible = notes.bible;
+    if (notes.structure) payload.structure = notes.structure;
+    if (notes.activity) payload.activity = notes.activity;
+    const body = JSON.stringify({ notes: payload });
+    try {
+      // Browsers cap keepalive bodies at 64 KB; a long notebook goes normally.
+      const response = await fetch(notesUrl(projectId), { method: "PUT", headers: { "Content-Type": "application/json" }, body, keepalive: keepalive && body.length < 60000 });
+      if (!response.ok) throw new Error("save failed");
+      if (String(projectId) === String(notesProject)) {
+        delete notes.pending;
+        store.set(notesKey(projectId), notes);
+        notesStatus.textContent = "Saved to your account.";
+      }
+    } catch {
+      notesStatus.textContent = "Saved in this browser. It will sync when the server is reachable.";
+    }
+  }
+  const flushPendingNotes = () => {
+    if (!notesTimer) return;
+    clearTimeout(notesTimer);
+    notesTimer = null;
+    flushNotes(notesProject, true);
+  };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushPendingNotes(); });
+  window.addEventListener("pagehide", flushPendingNotes);
   document.addEventListener("mm:project-loaded", () => { readerComments = []; readerReactions = []; readerProgress = []; loadNotes(); loadReaderComments(); });
 
   function locateComment(comment, index) {

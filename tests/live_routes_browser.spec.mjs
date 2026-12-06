@@ -602,6 +602,11 @@ try {
   // the project with the passage found.
   await page.evaluate(() => saveProject());
   await page.goto(new URL("/projects", page.url()).toString(), { waitUntil: "domcontentloaded" });
+  // The writing log reached the server on the way out, so the cards show
+  // today's words even in a browser that has never seen this project.
+  await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("mm.activity.")).forEach((key) => localStorage.removeItem(key)));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator(".card-spark").first().waitFor({ timeout: 5000 }).catch(() => fail("Cards should show the synced writing log"));
   await page.locator("#projectSearch").fill("ferry wa");
   await page.locator(".text-snippet", { hasText: "ferry was late" }).waitFor({ timeout: 5000 }).catch(() => fail("Text search found nothing"));
   if (await page.locator(".text-snippet .snippet-chapter").first().innerText() !== "CHAPTER TWO" && await page.locator(".text-snippet .snippet-chapter").first().textContent() !== "Chapter Two") fail("Snippet should name its chapter");

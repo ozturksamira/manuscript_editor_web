@@ -386,6 +386,16 @@ function sharePayload(row, url) {
   return row ? { token: row.token, url: new URL("/read/" + row.token, url).toString(), created_at: row.created_at } : null;
 }
 let notesTableReady = false;
+// Words written per day for the newest 21 days of a synced writing log
+// (JSON text from project notes): { "YYYY-MM-DD": words }.
+function recentActivity(raw) {
+  let log = {};
+  try { log = typeof raw === "string" ? JSON.parse(raw) : raw || {}; } catch { return {}; }
+  if (!log || typeof log !== "object" || Array.isArray(log)) return {};
+  return Object.fromEntries(Object.keys(log).filter((key) => /^\d{4}-\d{2}-\d{2}$/.test(key)).sort().reverse().slice(0, 21)
+    .map((key) => [key, Math.max(0, Math.round(Number(log[key] && log[key].last) - Number(log[key] && log[key].start)) || 0)]));
+}
+
 async function ensureNotesTable(env) {
   if (notesTableReady) return;
   await run(env, "CREATE TABLE IF NOT EXISTS project_notes (project_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, data TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
@@ -724,6 +734,10 @@ async function handleApi(request, env) {
     const feedback = new Map((await all(env, "SELECT project_id, COUNT(*) AS n FROM reader_comments WHERE user_id = ? AND resolved = 0 GROUP BY project_id", user.id)).map((row) => [Number(row.project_id), Number(row.n)]));
     await ensureReaderProgressTable(env);
     const readers = new Map((await all(env, "SELECT project_id, COUNT(*) AS n, SUM(finished) AS done FROM reader_progress WHERE user_id = ? GROUP BY project_id", user.id)).map((row) => [Number(row.project_id), { readers: Number(row.n), finished: Number(row.done || 0) }]));
+    // The synced writing log, so cards show recent days from any device.
+    await ensureNotesTable(env);
+    const activity = new Map((await all(env, "SELECT project_id, json_extract(data, '$.activity') AS activity FROM project_notes WHERE user_id = ?", user.id).catch(() => []))
+      .map((row) => [Number(row.project_id), recentActivity(row.activity)]));
     return json({
       projects: rows.map((row) => ({
         id: Number(row.id),
@@ -738,6 +752,7 @@ async function handleApi(request, env) {
         reader_feedback: feedback.get(Number(row.id)) || 0,
         readers: (readers.get(Number(row.id)) || {}).readers || 0,
         readers_finished: (readers.get(Number(row.id)) || {}).finished || 0,
+        recent_activity: activity.get(Number(row.id)) || {},
       })),
     });
   }

@@ -193,6 +193,9 @@ await call(`/api/projects/${project.id}/notes`, { method: "PUT", body: { notes: 
 assert.deepEqual((await (await call(`/api/projects/${project.id}/notes`)).json()).notes.structure, { template: "hero", basis: "target", notes: { midpoint: "She sees the drowned." } });
 await call(`/api/projects/${project.id}/notes`, { method: "PUT", body: { notes: { activity: { "2026-12-01": { start: 100, last: 350.6, first: 1, at: 2, extra: 1 }, "bad-key": { start: 1 }, "2026-12-02": "x", "2026-12-03": { start: -5, last: "9" } } } } });
 assert.deepEqual((await (await call(`/api/projects/${project.id}/notes`)).json()).notes.activity, { "2026-12-03": { start: 0, last: 9, first: 0, at: 0 }, "2026-12-01": { start: 100, last: 351, first: 1, at: 2 } });
+// The projects list carries recent days from the synced log for the cards.
+const listedCard = (await (await call("/api/projects")).json()).projects.find((item) => item.id === project.id);
+assert.deepEqual(listedCard.recent_activity, { "2026-12-03": 9, "2026-12-01": 251 });
 await call(`/api/projects/${project.id}/notes`, { method: "PUT", body: { notes: { structure: { template: "nonsense" } } } });
 assert.deepEqual((await (await call(`/api/projects/${project.id}/notes`)).json()).notes.structure, { template: "", basis: "current", notes: {} });
 assert.equal((await call(`/api/projects/99999/notes`)).status, 404);
