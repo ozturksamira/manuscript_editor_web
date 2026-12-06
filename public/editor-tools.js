@@ -138,7 +138,7 @@
   const toolGroup = (key, label, buttons, extra = "") => el("div", { class: "tool-group " + extra, role: "group", "aria-label": label, "data-group": key }, [el("span", { class: "tool-group-label", "aria-hidden": "true", text: label }), ...buttons]);
   const utilityGroups = {
     edit: toolGroup("edit", "Edit", [utilityButtons.find, utilityButtons.rewrite, utilityButtons.history]),
-    review: toolGroup("review", "Review", [utilityButtons.insights], "tool-group-review"),
+    review: toolGroup("review", "Review", [utilityButtons.insights]),
     write: toolGroup("write", "Write", [utilityButtons.focus]),
   };
   Object.values(utilityGroups).forEach((group) => utility.appendChild(group));

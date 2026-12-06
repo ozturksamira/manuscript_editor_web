@@ -86,18 +86,7 @@ try {
 
   // Writing tools are grouped; palette, theme and help sit in the top bar.
   const groups = await page.evaluate(() => Array.from(document.querySelectorAll(".utility-actions .tool-group")).map((group) => group.dataset.group + ":" + Array.from(group.querySelectorAll("button")).map((b) => b.id.replace("ToolButton", "")).join(",")));
-  const hasSpeech = await page.evaluate(() => Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
-  if (groups.join(" ") !== "edit:find,rewrite,history review:insights,view,notes write:sprint,focus" + (hasSpeech ? ",dictate" : "")) fail("Tool groups wrong: " + groups.join(" "));
-  // Dictation: spoken punctuation and capitals.
-  if (hasSpeech) {
-    const shaped = await page.evaluate(() => [
-      window.mmDictation.shape("the tide came in comma slowly full stop new paragraph i waited", ""),
-      window.mmDictation.shape("and then question mark", "She ran."),
-      window.mmDictation.shape("open quote not tonight close quote she said", "Mara looked up. "),
-    ]);
-    const expected = ["The tide came in, slowly.\n\nI waited", " And then?", "“Not tonight” she said"];
-    if (JSON.stringify(shaped) !== JSON.stringify(expected)) fail("Dictation shaping wrong: " + JSON.stringify(shaped));
-  }
+  if (groups.join(" ") !== "edit:find,rewrite,history review:insights,view,notes write:sprint,focus") fail("Tool groups wrong: " + groups.join(" "));
   const topbarIcons = await page.evaluate(() => Array.from(document.querySelectorAll(".topbar .topbar-tools button")).map((b) => b.id).join(","));
   if (topbarIcons !== "paletteToolButton,themeToolButton,shortcutsToolButton") fail("Top bar icons wrong: " + topbarIcons);
 

@@ -1084,7 +1084,7 @@
     showToast("Comment added.");
   }
 
-  const notesButton = el("button", { class: "utility-button utility-small", type: "button", id: "notesToolButton", title: "Comments and project notebook" }, ["Notes", el("span", { class: "notes-badge", id: "notesBadge", hidden: true })]);
+  const notesButton = el("button", { class: "utility-button", type: "button", id: "notesToolButton", title: "Comments and project notebook" }, ["Notes", el("span", { class: "notes-badge", id: "notesBadge", hidden: true })]);
   T.utilityGroups.review.appendChild(notesButton);
   const notesModal = createModal("notes", "Notes", "Comments on passages, and a notebook for everything else: characters, places, plot threads.");
   const notesTabs = el("div", { class: "notes-tabs", role: "tablist" });
@@ -2853,119 +2853,4 @@ window.mmTidyHeadings = tidyHeadings;
   editor.addEventListener("keydown", hide);
   addEventListener("scroll", hide, { passive: true });
   window.mmNameNotes = { lookup };
-})();
-
-// ------------------------------------------------------------------ dictation
-// Speak instead of typing, where the browser offers speech recognition
-// (Chrome, Edge, Safari). Spoken punctuation works: "comma", "full stop",
-// "question mark", "new paragraph", "open quote" and "close quote".
-(function dictation() {
-  const T = window.mmTools;
-  const editor = document.getElementById("richEditor");
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!T || !editor || !Recognition) return;
-  const { el } = T;
-  const button = el("button", { class: "utility-button", type: "button", id: "dictateToolButton", title: "Dictate: speak and your words are typed at the cursor", "aria-pressed": "false", text: "Dictate" });
-  T.utilityGroups.write.appendChild(button);
-  const pill = el("div", { class: "dictation-pill", id: "dictationPill", role: "status", "aria-live": "polite", hidden: true });
-  document.body.append(pill);
-  let recognition = null;
-  let listening = false;
-
-  const SPOKEN = [
-    [/\s*\b(?:new|next) paragraph\b\s*/gi, "\n\n"],
-    [/\s*\bnew line\b\s*/gi, "\n\n"],
-    [/\s*\b(?:full stop|period)\b/gi, "."],
-    [/\s*\bcomma\b/gi, ","],
-    [/\s*\bquestion mark\b/gi, "?"],
-    [/\s*\bexclamation (?:mark|point)\b/gi, "!"],
-    [/\s*\bsemicolon\b/gi, ";"],
-    [/\s*\bcolon\b/gi, ":"],
-    [/\s*\bellipsis\b/gi, "…"],
-    [/\bopen quote\s*/gi, "“"],
-    [/\s*\b(?:close|end) quote\b/gi, "”"],
-    [/\s*\bdash\b\s*/gi, "—"],
-  ];
-  // Turn what was heard into prose: spoken punctuation becomes marks, and
-  // sentences start with a capital. `before` is the text just before the caret.
-  function shape(heard, before = "") {
-    let text = " " + String(heard || "").trim();
-    for (const [re, mark] of SPOKEN) text = text.replace(re, mark);
-    text = text.replace(/ +([,.;:?!…”])/g, "$1").replace(/“ +/g, "“").replace(/([.?!…])(?=[A-Za-z“])/g, "$1 ").replace(/,(?=[A-Za-z“])/g, ", ");
-    const startsSentence = !before.trim() || /[.?!…]["”’]?\s*$/.test(before) || /\n\s*$/.test(before);
-    text = text.replace(/^\s+/, (/[\s“(—-]$/.test(before) || !before) ? "" : " ");
-    if (startsSentence) text = text.replace(/^(\s*“?)([a-z])/, (m, lead, ch) => lead + ch.toUpperCase());
-    text = text.replace(/([.?!…]["”]?\s+|\n\n“?)([a-z])/g, (m, lead, ch) => lead + ch.toUpperCase()).replace(/\bi\b/g, "I");
-    return text;
-  }
-  function caretInEditor() {
-    const selection = window.getSelection();
-    if (selection.rangeCount && editor.contains(selection.getRangeAt(0).startContainer)) return selection;
-    // Otherwise continue at the end of the chapter being written.
-    const section = editor.querySelector(".mm-section-active") || editor;
-    const last = section.lastElementChild || section;
-    const range = document.createRange();
-    range.selectNodeContents(last);
-    range.collapse(false);
-    selection.removeAllRanges();
-    selection.addRange(range);
-    editor.focus();
-    return selection;
-  }
-  function textBeforeCaret(selection) {
-    const range = selection.getRangeAt(0).cloneRange();
-    const block = (range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement).closest("p,h1,h2,h3,h4,h5,h6,li,blockquote") || editor;
-    range.setStart(block, 0);
-    return range.toString();
-  }
-  function insert(heard) {
-    const selection = caretInEditor();
-    const text = shape(heard, textBeforeCaret(selection));
-    text.split("\n\n").forEach((part, i) => {
-      if (i > 0) document.execCommand("insertParagraph");
-      if (part) document.execCommand("insertText", false, i > 0 ? part.replace(/^\s+/, "") : part);
-    });
-  }
-  function start() {
-    recognition = new Recognition();
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.lang = navigator.language || "en-GB";
-    recognition.onresult = (event) => {
-      let interim = "";
-      for (let i = event.resultIndex; i < event.results.length; i += 1) {
-        const result = event.results[i];
-        if (result.isFinal) insert(result[0].transcript);
-        else interim += result[0].transcript;
-      }
-      pill.textContent = interim ? "Listening… " + interim : "Listening… say “full stop”, “comma”, “new paragraph”";
-    };
-    recognition.onerror = (event) => {
-      if (event.error === "not-allowed" || event.error === "service-not-allowed") { showToast("Microphone access is blocked for this site. Allow it in the browser to dictate."); stop(); }
-      else if (event.error === "audio-capture") { showToast("No microphone found."); stop(); }
-    };
-    // Browsers end a session after a pause; carry on until the writer stops.
-    recognition.onend = () => { if (listening) { try { recognition.start(); } catch { stop(); } } };
-    listening = true;
-    caretInEditor();
-    try { recognition.start(); } catch { listening = false; showToast("Dictation couldn't start. Try again."); return; }
-    button.setAttribute("aria-pressed", "true");
-    button.classList.add("active");
-    button.textContent = "Stop dictating";
-    pill.textContent = "Listening… say “full stop”, “comma”, “new paragraph”";
-    pill.hidden = false;
-  }
-  function stop() {
-    listening = false;
-    if (recognition) { try { recognition.stop(); } catch {} }
-    recognition = null;
-    button.setAttribute("aria-pressed", "false");
-    button.classList.remove("active");
-    button.textContent = "Dictate";
-    pill.hidden = true;
-  }
-  button.addEventListener("mousedown", (event) => event.preventDefault()); // keep the caret where it is
-  button.addEventListener("click", () => (listening ? stop() : start()));
-  document.addEventListener("mm:project-loaded", stop);
-  window.mmDictation = { start, stop, shape, listening: () => listening };
 })();
