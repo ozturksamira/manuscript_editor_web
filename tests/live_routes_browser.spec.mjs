@@ -500,6 +500,11 @@ try {
   // Protection: a watermark with the reader's name, no copying, no selecting.
   if (!(await reader.locator("#watermark").count())) fail("Reader page needs a watermark");
   if (!(await reader.locator("#watermark").evaluate((node) => decodeURIComponent(getComputedStyle(node).backgroundImage))).includes("Priya")) fail("Watermark should carry the reader's name");
+  await reader.evaluate(() => document.getElementById("watermark").remove());
+  await reader.waitForFunction(() => document.getElementById("watermark"), null, { timeout: 2000 }).catch(() => fail("A deleted watermark should come back"));
+  await reader.evaluate(() => { document.getElementById("watermark").style.display = "none"; });
+  await reader.waitForFunction(() => getComputedStyle(document.getElementById("watermark")).display !== "none", null, { timeout: 2000 }).catch(() => fail("A hidden watermark should come back"));
+  if (!(await reader.evaluate(() => getComputedStyle(document.querySelector(".book")).backgroundImage)).includes("svg")) fail("The text block carries the mark too");
   if (await reader.evaluate(() => getComputedStyle(document.querySelector(".book p")).userSelect) !== "none") fail("Text should not be selectable");
   if (await reader.evaluate(() => document.dispatchEvent(new Event("copy", { bubbles: true, cancelable: true })))) fail("Copy should be blocked");
   if (await reader.evaluate(() => document.querySelector(".book p").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })))) fail("Right-click should be blocked");

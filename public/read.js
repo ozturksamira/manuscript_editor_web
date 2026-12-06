@@ -84,8 +84,19 @@
     layer.className = "watermark";
     layer.id = "watermark";
     layer.setAttribute("aria-hidden", "true");
-    layer.style.backgroundImage = 'url("data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '")';
+    const image = 'url("data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '")';
+    layer.style.backgroundImage = image;
     document.body.append(layer);
+    // The mark is painted twice (over the page and behind the text) and put
+    // back if someone deletes or restyles it.
+    const style = layer.getAttribute("style");
+    document.documentElement.style.setProperty("--mark", image);
+    new MutationObserver(() => {
+      if (!layer.isConnected) document.body.append(layer);
+      if (layer.getAttribute("style") !== style) layer.setAttribute("style", style);
+      if (layer.className !== "watermark") layer.className = "watermark";
+      if (!document.documentElement.style.getPropertyValue("--mark")) document.documentElement.style.setProperty("--mark", image);
+    }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
   }
 
   // Before any text is sent, the reader agrees to keep the draft to themselves.
