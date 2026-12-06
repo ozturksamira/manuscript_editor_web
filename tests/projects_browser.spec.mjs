@@ -115,6 +115,8 @@ try {
   await page.locator("#readerInvite").click();
   await page.locator("#inviteUrl").waitFor();
   if (!invited || !invited.url.includes("/projects/1/readers") || invited.body.name !== "Tom" || invited.body.days !== 30 || invited.body.chapters !== 3) fail("Invite request wrong: " + JSON.stringify(invited));
+  const letter = await page.locator("#inviteFresh").getAttribute("data-message");
+  if (!letter.startsWith("Hi Tom,") || !letter.includes("http://127.0.0.1/read/abcdefghijklmnopqrstuvwx") || !letter.includes("one device only")) fail("Invitation message wrong: " + letter);
   if (await page.locator("#readersOpen").getAttribute("href") !== "/project/the-lantern-keeper/?notes=1") fail("Feedback link wrong");
   await page.locator("#tabReaders").press("ArrowLeft");
   if (!(await page.locator("#projectGrid").isVisible()) || /tab=readers/.test(page.url())) fail("Arrow key should switch back to Projects");

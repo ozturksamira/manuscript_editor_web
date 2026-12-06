@@ -147,10 +147,20 @@ body.theme-night .br-name{color:#efe3d6}`;
       const copy = el("button", { type: "button", class: "br-button primary", id: "inviteCopy", text: "Copy link", onclick: async () => {
         try { await navigator.clipboard.writeText(url); copy.textContent = "Copied"; } catch { field.focus(); field.select(); }
       } });
+      // A ready-to-send message that explains the one-device rule up front,
+      // so the reader opens it where they mean to read.
+      const until = reader.expires_at ? " It works until " + dateOnly(reader.expires_at) + "." : "";
+      const scope = reader.chapter_limit ? (reader.chapter_limit === 1 ? "the first chapter" : "the first " + reader.chapter_limit + " chapters") : "the manuscript";
+      const letter = "Hi " + reader.name + ",\n\nHere's your private link to read " + scope + " and tell me what you think:\n" + url + "\n\nPlease open it on the device you'll read on (phone, tablet or computer): it works on one device only, so it won't open anywhere else afterwards." + until + "\n\nYou can react or leave a note beside any paragraph with the ✎ button. Thank you for reading!";
+      const copyLetter = el("button", { type: "button", class: "br-button", id: "inviteCopyMessage", text: "Copy invitation message", onclick: async () => {
+        try { await navigator.clipboard.writeText(letter); copyLetter.textContent = "Message copied"; } catch { copyLetter.textContent = "Couldn't copy"; }
+      } });
       fresh.replaceChildren(
         el("p", {}, [el("strong", { text: "Invitation for " + reader.name + ". " }), document.createTextNode("Copy it now and send it to them yourself: for safety it's shown only once. The first device that opens it keeps it.")]),
         el("div", { class: "br-fresh-row" }, [field, copy]),
+        el("div", { class: "br-fresh-row" }, [copyLetter]),
       );
+      fresh.dataset.message = letter;
       fresh.hidden = false;
     }
 
