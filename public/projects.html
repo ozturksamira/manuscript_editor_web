@@ -520,6 +520,8 @@ function renderReadersPanel(){
   const project=allProjects.find(function(p){return String(p.id)===select.value});
   const open=document.getElementById('readersOpen');
   open.hidden=false;open.href=(project.url||'#')+'?notes=1';
+  const fresh=Number(project.reader_feedback)||0;
+  open.textContent=fresh?'Read '+fresh+' new '+(fresh===1?'comment':'comments')+' in Notes →':'Open this project\'s feedback in Notes →';
   if(readersMountedFor!==select.value&&window.mmBetaReaders){window.mmBetaReaders.mount(manager,select.value);readersMountedFor=select.value}
   params.set('project',select.value);history.replaceState(null,'',location.pathname+'?'+params.toString());
 }
