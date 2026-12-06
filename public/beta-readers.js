@@ -10,6 +10,7 @@
 .br{display:grid;gap:12px;font:14px/1.5 system-ui,sans-serif;color:var(--ink,#2b211b)}
 .br-promise{margin:0;padding:12px 14px;border:1px solid var(--line,#e3d9cf);border-radius:14px;background:rgba(239,232,226,.5);color:var(--umber,#7b5c4b);font-size:13px}
 .br-promise strong{color:var(--burgundy,#4a2c24)}
+.br-promise summary{cursor:pointer}
 .br-promise ul{margin:6px 0 0;padding-left:18px}
 .br-form{display:flex;gap:8px;flex-wrap:wrap}
 .br-form input,.br-form select{border:1px solid var(--line,#e3d9cf);border-radius:999px;background:var(--pearl,#f7f5f2);color:var(--burgundy,#4a2c24);padding:9px 14px;font:14px system-ui,sans-serif;min-width:0}
@@ -109,9 +110,8 @@ body.theme-night .br-name{color:#efe3d6}`;
   function mount(container, projectId) {
     const api = (suffix = "") => "/api/projects/" + encodeURIComponent(projectId) + "/readers" + suffix;
     const root = el("div", { class: "br", id: "betaReaders" });
-    const promise = el("div", { class: "br-promise" }, [
-      el("strong", { text: "Private by design. " }),
-      document.createTextNode("Each reader gets their own invitation:"),
+    const promise = el("details", { class: "br-promise", open: "" }, [
+      el("summary", {}, [el("strong", { text: "Private by design. " }), document.createTextNode("Each reader gets their own invitation:")]),
       el("ul", {}, [
         el("li", { text: "it opens on one device only, so a forwarded link is useless to anyone else;" }),
         el("li", { text: "no text is sent until the reader agrees to keep your draft confidential;" }),
@@ -168,8 +168,11 @@ body.theme-night .br-name{color:#efe3d6}`;
       fresh.hidden = false;
     }
 
+    let firstRender = true;
     function render(readers) {
       roster = readers;
+      // Once there are readers, the promise folds away (one click to reread).
+      if (firstRender) { promise.open = !readers.length; firstRender = false; }
       list.replaceChildren();
       note.textContent = readers.length ? "" : "No readers yet. Invite someone above.";
       const allPaused = readers.length > 0 && readers.every((reader) => reader.paused);
