@@ -1133,12 +1133,27 @@
       if (node) { node.hidden = !value; node.textContent = String(value); }
     }
   }
+  let commentVoice = "*";
   function renderNotes() {
     notebookArea.value = notes.notebook || "";
     commentsPane.replaceChildren();
     const index = buildTextIndex();
+    // With more than one voice in the comments, filter by who wrote them.
+    const voices = Array.from(new Set(allComments().map((item) => (item.reader ? item.reader_name || "Reader" : "")))).sort();
+    if (voices.length > 1) {
+      if (!voices.includes(commentVoice) && commentVoice !== "*") commentVoice = "*";
+      const picker = el("select", { id: "commentVoice", class: "comment-voice", "aria-label": "Show comments from" }, [
+        el("option", { value: "*", text: "Everyone's comments" }),
+        ...voices.map((voice) => el("option", { value: voice, text: voice ? voice + " (reader)" : "Your comments" })),
+      ]);
+      picker.value = commentVoice;
+      picker.addEventListener("change", () => { commentVoice = picker.value; renderNotes(); $("commentVoice") && $("commentVoice").focus(); });
+      commentsPane.append(picker);
+    } else commentVoice = "*";
+    const voiceOf = (item) => (item.reader ? item.reader_name || "Reader" : "");
     const list = allComments()
       .map((item) => ({ item, spot: locateComment(item, index) }))
+      .filter(({ item }) => commentVoice === "*" || voiceOf(item) === commentVoice)
       .filter(({ item }) => showResolved || !item.resolved)
       .sort((a, b) => (a.spot ? a.spot.start : Infinity) - (b.spot ? b.spot.start : Infinity));
     const resolvedCount = allComments().filter((item) => item.resolved).length;

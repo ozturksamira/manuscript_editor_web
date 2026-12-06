@@ -544,6 +544,16 @@ try {
   await page.evaluate(() => window.mmNotes.open());
   await page.locator(".comment-row.reader .reader-tag", { hasText: "Reader · Priya" }).waitFor();
   if (await page.locator(".comment-row.reader .comment-quote").innerText() !== "The harbour was quiet.") fail("Reader comment should quote the paragraph");
+  // With the writer's own comments too, Notes filters by who wrote them.
+  await page.evaluate(() => { window.mmNotes.state().comments.push({ id: "own-1", quote: "Morning came.", prefix: "", suffix: "", text: "Mine", created_at: new Date().toISOString(), resolved: false }); window.mmNotes.open(); });
+  await page.locator("#commentVoice").waitFor({ timeout: 3000 }).catch(() => fail("Notes should offer a filter by voice"));
+  if (await page.locator(".comment-row").count() !== 2) fail("Both comments should show by default");
+  await page.locator("#commentVoice").selectOption("Priya");
+  if (await page.locator(".comment-row").count() !== 1 || await page.locator(".comment-row:not(.reader)").count()) fail("Filter should show only Priya's comments");
+  await page.locator("#commentVoice").selectOption("");
+  if (await page.locator(".comment-row.reader").count() || await page.locator(".comment-row").count() !== 1) fail("Filter should show only your comments");
+  await page.evaluate(() => { const state = window.mmNotes.state(); state.comments = state.comments.filter((c) => c.id !== "own-1"); window.mmNotes.open(); });
+  if (await page.locator("#commentVoice").count()) fail("One voice needs no filter");
   await page.locator(".comment-row.reader button", { hasText: "Show" }).click();
   await page.waitForFunction(() => Array.from(CSS.highlights.values()).some((highlight) => Array.from(highlight).some((range) => range.toString() === "The harbour was quiet.")), null, { timeout: 3000 }).catch(() => fail("Show should find the reader's paragraph"));
   await page.evaluate(() => window.mmNotes.open());
