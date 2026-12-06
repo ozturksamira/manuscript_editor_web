@@ -160,6 +160,8 @@
   // Feedback: select a passage, leave a comment for the author. Comments
   // go privately to the author; readers don't see each other's.
   function toast(text) {
+    // One message at a time: a new one replaces any still showing.
+    document.querySelectorAll(".toast").forEach((old) => old.remove());
     const node = document.createElement("div");
     node.className = "toast";
     node.setAttribute("role", "status");

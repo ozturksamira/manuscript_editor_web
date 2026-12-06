@@ -596,7 +596,7 @@ try {
   await page.locator("#projectMenuButton").click();
   await page.locator('#projectMenu [data-action="delete"]').click();
   await page.waitForFunction((count) => document.querySelectorAll("#projectSelect option").length === count, projectCount, { timeout: 5000 }).catch(() => fail("Delete from the project menu failed"));
-  if (await page.locator("#titleInput").inputValue() !== "Harbour Lights") fail("After deleting the copy, the original should open");
+  await page.waitForFunction(() => document.getElementById("titleInput").value === "Harbour Lights", null, { timeout: 5000 }).catch(() => fail("After deleting the copy, the original should open"));
 
   // Search inside every manuscript from the projects page; a snippet opens
   // the project with the passage found.
