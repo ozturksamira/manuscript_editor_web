@@ -40,6 +40,7 @@
 .br-trace-result{font-size:13px;color:var(--burgundy,#4a2c24)}
 .br-list-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .br-list-head .br-button{margin-left:auto}
+.br-preview{justify-self:start;color:var(--umber,#7b5c4b);font:700 12px system-ui,sans-serif}
 .br-empty{margin:0;color:var(--umber,#7b5c4b);font-size:13px}
 body.theme-night .br-fresh,body.theme-night .br-form input,body.theme-night .br-form select,body.theme-night .br-button{background:#2a231f;color:#efe3d6;border-color:#4a3d35}
 body.theme-night .br-button.primary{background:#7b5c4b;color:#fff}
@@ -142,7 +143,8 @@ body.theme-night .br-name{color:#efe3d6}`;
       traceText,
       el("div", { class: "br-trace-row" }, [traceCheck, traceResult]),
     ]);
-    root.append(promise, form, fresh, listHead, list, traceBox);
+    const previewLink = el("a", { class: "br-preview", id: "readerPreview", href: "/read/preview/" + encodeURIComponent(projectId), target: "_blank", rel: "noopener", text: "Preview what readers see ↗" });
+    root.append(promise, form, fresh, listHead, list, traceBox, previewLink);
     container.replaceChildren(root);
 
     function showLink(reader, url) {

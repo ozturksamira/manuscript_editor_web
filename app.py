@@ -2270,6 +2270,31 @@ def clear_reader_reactions(project_id):
         db.close()
 
 
+@app.route("/read/preview/<int:project_id>")
+@app.route("/read/preview/<int:project_id>/")
+def read_preview_page(project_id):
+    return read_page("preview")
+
+
+@app.route("/api/projects/<int:project_id>/reader-preview", methods=["GET"])
+@api_login_required
+def reader_preview(project_id):
+    """The author's preview of the reader page, marked "Preview", nothing recorded."""
+    user = current_user()
+    db = get_db()
+    try:
+        project = project_for_user(db, project_id, user.id)
+        if not project:
+            return jsonify({"error": "Project not found."}), 404
+        content = project.content or ""
+        words = len(re.findall(r"[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?", html_to_text(content)))
+        payload = {"title": project.title or "Untitled manuscript", "html": reader_html(content), "words": words, "updated_at": iso(project.updated_at),
+                   "reader": {"name": "Preview", "code": "0000-preview"}, "expires_at": None, "partial": False, "preview": True}
+        return reader_response(payload, 200)
+    finally:
+        db.close()
+
+
 @app.route("/read/<token>/")
 @app.route("/read/<token>")
 def read_page(token):

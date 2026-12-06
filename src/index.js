@@ -852,6 +852,15 @@ async function handleApi(request, env) {
   }
 
   // Personal reader invitations for a project.
+  // The author's preview of the reader page: the same page and protections,
+  // marked "Preview", with nothing recorded.
+  const previewMatch = path.match(/^\/api\/projects\/(\d+)\/reader-preview$/);
+  if (previewMatch && request.method === "GET") {
+    const row = await first(env, "SELECT title, content, updated_at FROM projects WHERE id = ? AND user_id = ? LIMIT 1", Number(previewMatch[1]), user.id);
+    if (!row) return json({ error: "Project not found." }, 404);
+    const content = row.content || "";
+    return readerJson({ title: row.title || "Untitled manuscript", html: buildReaderHtml(content), words: countWords(htmlToText(content)), updated_at: row.updated_at, reader: { name: "Preview", code: "0000-preview" }, expires_at: null, partial: false, preview: true });
+  }
   const readersMatch = path.match(/^\/api\/projects\/(\d+)\/readers(?:\/(\d+)(\/link)?)?$/);
   if (readersMatch) {
     const projectId = Number(readersMatch[1]);
@@ -1250,7 +1259,7 @@ export default {
         return asset(request, env, url.pathname === "/" ? "/index.html" : "/login.html");
       }
       // Share links open the public reader page.
-      if (/^\/read\/[A-Za-z0-9_-]{16,64}\/?$/.test(url.pathname)) {
+      if (/^\/read\/[A-Za-z0-9_-]{16,64}\/?$/.test(url.pathname) || /^\/read\/preview\/\d+\/?$/.test(url.pathname)) {
         const page = await asset(request, env, "/read.html");
         const headers = new Headers(page.headers);
         for (const [key, value] of Object.entries(READER_HEADERS)) headers.set(key, value);

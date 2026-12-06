@@ -413,6 +413,15 @@ assert.match(sampled.html, /Epigraph[\s\S]*First\./);
 assert.doesNotMatch(sampled.html, /Secret|Third|Two/, "later chapters are never sent");
 assert.equal(sampled.words, 3, "word count covers only what was shared");
 cookie = authorCookie;
+// The author's preview: the reader page's data, marked as a preview, for the owner only.
+const previewed = await call(`/api/projects/${project.id}/reader-preview`);
+assert.equal(previewed.status, 200);
+const previewData = await previewed.json();
+assert.equal(previewData.preview, true);
+assert.match(previewData.html, /Secret second\./, "the preview shows the whole manuscript");
+cookie = "";
+assert.equal((await call(`/api/projects/${project.id}/reader-preview`)).status, 401);
+cookie = authorCookie;
 // Pausing stops a reader (or everyone) without removing them.
 const sampleCookie = "";
 assert.equal((await call(`/api/projects/${project.id}/readers/${sample.reader.id}`, { method: "PATCH", body: { paused: "yes" } })).status, 400);

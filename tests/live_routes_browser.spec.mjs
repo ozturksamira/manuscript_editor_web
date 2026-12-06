@@ -479,6 +479,19 @@ try {
   if (!/\/read\/[A-Za-z0-9_-]{24}$/.test(shareUrl)) fail("Invitation link looks wrong: " + shareUrl);
   await page.locator(".reader-row .reader-status", { hasText: "Not opened yet" }).waitFor({ timeout: 5000 }).catch(() => fail("Roster should list the new reader"));
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/22b-invite.png" });
+  // The author can preview the reader page; nothing is recorded.
+  const previewHref = await page.locator("#readerPreview").getAttribute("href");
+  const previewContext = await browser.newContext({ storageState: await page.context().storageState() });
+  const previewPage = await previewContext.newPage();
+  await previewPage.goto(new URL(previewHref, page.url()).toString(), { waitUntil: "domcontentloaded" });
+  await previewPage.locator(".cover h1").waitFor({ timeout: 5000 }).catch(() => fail("Preview should show the manuscript"));
+  if (!(await previewPage.locator("#privacyNote").innerText()).startsWith("Preview:")) fail("Preview should say so");
+  if (!(await previewPage.locator("#watermark").count())) fail("Preview shows the watermark too");
+  await previewPage.locator(".book p .para-note").first().click();
+  await previewPage.locator("#commentText").fill("Testing");
+  await previewPage.locator("#commentSend").click();
+  await previewPage.locator(".toast", { hasText: "notes aren't sent" }).waitFor({ timeout: 3000 }).catch(() => fail("Preview notes should not be sent"));
+  await previewContext.close();
   await page.keyboard.press("Escape");
   const readerContext = await browser.newContext();
   const reader = await readerContext.newPage();

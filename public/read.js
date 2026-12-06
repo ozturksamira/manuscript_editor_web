@@ -8,7 +8,10 @@
 (function () {
   "use strict";
   const match = location.pathname.match(/^\/read\/([A-Za-z0-9_-]{16,64})\/?$/);
-  const token = match ? match[1] : "";
+  // The author's own preview: /read/preview/<project id>. Nothing is sent.
+  const previewMatch = location.pathname.match(/^\/read\/preview\/(\d+)\/?$/);
+  const preview = previewMatch ? previewMatch[1] : "";
+  const token = match ? match[1] : preview ? "preview-" + preview : "";
   const reader = document.getElementById("reader");
   const store = {
     get(key, fallback) { try { const value = localStorage.getItem(key); return value == null ? fallback : JSON.parse(value); } catch { return fallback; } },
@@ -17,7 +20,7 @@
   const placeKey = "mm.read." + token;
   const notedKey = "mm.readNoted." + token;
   const sizeKey = "mm.readSize";
-  const api = (suffix) => "/api/read/" + encodeURIComponent(token) + (suffix || "");
+  const api = (suffix) => (preview ? "/api/projects/" + preview + "/reader-preview" : "/api/read/" + encodeURIComponent(token) + (suffix || ""));
 
   function message(title, text) {
     reader.replaceChildren();
@@ -176,7 +179,8 @@
     privacy.className = "hint privacy";
     privacy.id = "privacyNote";
     const who = data.reader ? data.reader.name : "you";
-    privacy.textContent = "Shared privately with " + who + ". This invitation works on this device only. Copying, printing and saving are turned off, and every page carries your name." +
+    if (preview) privacy.textContent = "Preview: this is exactly what a reader sees, with their name in place of “Preview”. Nothing you do here reaches your Notes.";
+    else privacy.textContent = "Shared privately with " + who + ". This invitation works on this device only. Copying, printing and saving are turned off, and every page carries your name." +
       (data.expires_at ? " It ends on " + new Date(data.expires_at).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) + "." : "");
     // At the end: a place for overall thoughts, not tied to one paragraph.
     const overall = document.createElement("div");
@@ -258,6 +262,7 @@
       if (chapter <= reported.chapter && (!finished || reported.finished)) return;
       reported = { chapter: Math.max(chapter, reported.chapter), finished: finished || reported.finished };
       store.set(reportKey, reported);
+      if (preview) return;
       fetch(api("/progress"), {
         method: "POST", credentials: "same-origin", keepalive: true, headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ chapter: reported.chapter, chapters: chapters.length, finished: reported.finished }),
@@ -353,6 +358,7 @@
     box.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (!text.value.trim() && !reaction) { note.textContent = "Pick a reaction or write a note."; text.focus(); return; }
+      if (preview) { box.remove(); toast("This is your preview: notes aren't sent."); return; }
       send.disabled = true;
       try {
         const response = await fetch(api("/comments"), {

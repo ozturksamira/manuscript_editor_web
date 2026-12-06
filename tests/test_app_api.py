@@ -264,6 +264,12 @@ agent.post(f"/api/read/{sample_token}/agree")
 sampled = agent.get(f"/api/read/{sample_token}").get_json()
 assert sampled["partial"] and "First." in sampled["html"] and "Epigraph" in sampled["html"], sampled
 assert "Secret" not in sampled["html"] and "Two" not in sampled["html"], "later chapters are never sent"
+# The author's preview: the reader page's data, marked as a preview, for the owner only.
+previewed = client.get(f"/api/projects/{project_id}/reader-preview")
+assert previewed.status_code == 200 and previewed.get_json()["preview"] and "Secret second." in previewed.get_json()["html"], previewed.get_data(as_text=True)
+assert previewed.headers.get("Cache-Control") == "no-store, max-age=0"
+assert agent.get(f"/api/projects/{project_id}/reader-preview").status_code in (401, 302), "readers can't use the author's preview"
+assert client.get(f"/read/preview/{project_id}").status_code == 200
 # Pausing stops a reader (or everyone) without removing them.
 assert client.patch(f"/api/projects/{project_id}/readers/{sample['reader']['id']}", json={"paused": "yes"}).status_code == 400
 assert client.patch(f"/api/projects/{project_id}/readers/{sample['reader']['id']}", json={"paused": True}).status_code == 200
