@@ -1107,7 +1107,7 @@
   const cutsPane = el("div", { class: "notes-pane", id: "cutsPane", role: "tabpanel", hidden: true });
   const notesStatus = el("p", { class: "tool-note", id: "notesStatus", "aria-live": "polite" });
   let showResolved = false;
-  const tab = (id, label, pane) => el("button", { type: "button", class: "notes-tab", id, role: "tab", text: label, onclick: () => {
+  const tab = (id, label, pane) => el("button", { type: "button", class: "notes-tab", id, role: "tab", onclick: () => {
     notesTabs.querySelectorAll(".notes-tab").forEach((node) => { node.classList.toggle("active", node.id === id); node.setAttribute("aria-selected", String(node.id === id)); });
     commentsPane.hidden = pane !== commentsPane;
     notebookPane.hidden = pane !== notebookPane;
@@ -1116,6 +1116,10 @@
     if (pane === cutsPane) renderCuts();
   } });
   notesTabs.append(tab("commentsTab", "Comments", commentsPane), tab("notebookTab", "Notebook", notebookPane), tab("cutsTab", "Cuts", cutsPane));
+  // Each tab's label, with a count of open comments and of saved cuts.
+  [["commentsTab", "Comments"], ["notebookTab", "Notebook"], ["cutsTab", "Cuts"]].forEach(([id, label]) => {
+    notesTabs.querySelector("#" + id).append(label, el("span", { class: "tab-count", id: id + "Count", hidden: true }));
+  });
   notesModal.body.append(notesTabs, commentsPane, notebookPane, cutsPane, notesStatus);
   notebookArea.addEventListener("input", () => { notes.notebook = notebookArea.value; scheduleNotesSave(); });
   function renderNotesBadge() {
@@ -1123,6 +1127,11 @@
     const badge = $("notesBadge");
     badge.hidden = !count;
     badge.textContent = String(count);
+    const counts = { commentsTabCount: count, cutsTabCount: (notes.cuts || []).length };
+    for (const [id, value] of Object.entries(counts)) {
+      const node = $(id);
+      if (node) { node.hidden = !value; node.textContent = String(value); }
+    }
   }
   function renderNotes() {
     notebookArea.value = notes.notebook || "";

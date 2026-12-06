@@ -451,6 +451,7 @@ try {
   await page.evaluate(() => window.mmNotes.open("cuts"));
   await page.locator(".cut-row .cut-text", { hasText: "Cut this darling sentence." }).waitFor();
   if (!(await page.locator(".cut-row .comment-meta").innerText()).startsWith("From “Chapter One” · 4 words")) fail("Cut meta wrong: " + await page.locator(".cut-row .comment-meta").innerText());
+  if (await page.locator("#cutsTabCount").textContent() !== "1" || !await page.locator("#commentsTabCount").evaluate((node) => node.hidden)) fail("Notes tabs should count cuts, and hide a zero count");
   await page.waitForFunction(async () => (await (await fetch("/api/projects/" + activeProjectId + "/notes")).json()).notes.cuts.length === 1, null, { timeout: 5000, polling: 300 }).catch(() => fail("Cut should sync to the account"));
   await page.keyboard.press("Escape");
   await page.evaluate(() => {
@@ -528,6 +529,7 @@ try {
   await reader.locator(".toast", { hasText: "Sent to the author" }).waitFor();
   await page.evaluate(() => window.mmNotes.reloadReaderComments());
   await page.waitForFunction(() => document.getElementById("notesBadge").textContent === "1", null, { timeout: 3000 }).catch(async () => fail("Notes badge should count the reader comment: " + await page.locator("#notesBadge").innerText()));
+  if (await page.locator("#commentsTabCount").textContent() !== "1") fail("Comments tab should count the reader comment");
   await page.keyboard.press("Escape");
   await page.evaluate(() => window.mmNotes.open());
   await page.locator(".comment-row.reader .reader-tag", { hasText: "Reader · Priya" }).waitFor();
