@@ -43,6 +43,9 @@ button,input,select{font:inherit}button{cursor:pointer}a{color:inherit}
 .manuscript-panel{min-height:calc(100vh - 150px);border-radius:20px;overflow:hidden}
 .manuscript-head{padding:15px 16px 0;border-bottom:1px solid var(--line)}
 .editor-toolbar{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding-bottom:10px}.tool-label{font:600 10px system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--umber);margin-right:2px}.tool{min-width:34px;height:33px;padding:0 9px;border:1px solid var(--line);border-radius:9px;background:var(--pearl);color:var(--burgundy)}.tool:hover{background:var(--tuscany)}.analysis-status{margin-left:auto;font:11px system-ui,sans-serif;color:var(--umber)}
+/* Format bar: a little tighter in a narrow panel so it keeps to one row. */
+.manuscript-head{container-type:inline-size;container-name:head}
+@container head (max-width:900px){.editor-toolbar{gap:4px}.editor-toolbar .tool{padding:0 7px;min-width:31px}}
 @media(max-width:560px){.editor-toolbar{display:grid;grid-template-columns:repeat(6,1fr) 1.4fr;gap:5px}.editor-toolbar .tool{min-width:0;width:100%;padding:0;font-size:13px;letter-spacing:-.01em;overflow:hidden}.editor-toolbar .tool-label,.editor-toolbar .tool-divider{display:none}.editor-toolbar .analysis-status{grid-column:1/-1;margin:2px 0 0}}
 .editor-top-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 0 13px;border-top:1px solid var(--line);padding-top:10px}.editor-top-actions .primary{padding:9px 15px}.writing-jump{display:none}
 .paper-wrap{padding:clamp(14px,3vw,28px);background:linear-gradient(180deg,rgba(247,245,242,.45),rgba(239,232,226,.25))}
