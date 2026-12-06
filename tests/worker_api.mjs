@@ -363,6 +363,22 @@ const html = await call(`/api/projects/${project.id}/export/html`);
 assert.equal(html.status, 400);
 assert.match((await html.json()).error, /docx, epub, md, pdf, or txt/);
 
+// An invitation can share only the opening chapters; the rest is never sent.
+await call(`/api/projects/${project.id}`, { method: "POST", body: { title: "Chapter One", content: "<p>Epigraph.</p><h1>One</h1><p>First.</p><h1>Two</h1><p>Secret second.</p><h1>Three</h1><p>Third.</p>" } });
+const sample = await (await call(`/api/projects/${project.id}/readers`, { method: "POST", body: { name: "Agent", chapters: 1 } })).json();
+assert.equal(sample.reader.chapter_limit, 1);
+const sampleToken = sample.url.split("/").pop();
+const authorCookie = cookie;
+cookie = "";
+await call(`/api/read/${sampleToken}`);
+await call(`/api/read/${sampleToken}/agree`, { method: "POST" });
+const sampled = await (await call(`/api/read/${sampleToken}`)).json();
+assert.equal(sampled.partial, true);
+assert.match(sampled.html, /Epigraph[\s\S]*First\./);
+assert.doesNotMatch(sampled.html, /Secret|Third|Two/, "later chapters are never sent");
+assert.equal(sampled.words, 3, "word count covers only what was shared");
+cookie = authorCookie;
+
 // Long manuscripts paginate in the PDF.
 const long = Array.from({ length: 120 }, (_, i) => `<p>Paragraph ${i + 1}: ${"words flow onward ".repeat(12)}</p>`).join("");
 await call(`/api/projects/${project.id}`, { method: "POST", body: { title: "Chapter One", content: long } });

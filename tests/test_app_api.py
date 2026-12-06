@@ -225,6 +225,20 @@ roster = client.get(f"/api/projects/{project_id}/readers").get_json()["readers"]
 assert [(r["name"], r["claimed"], r["opens"], r["progress"]["furthest"]) for r in roster] == [("Priya", True, 2, 2), ("Sam", True, 0, 3)], roster
 listed_readers = next(item for item in client.get("/api/projects").get_json()["projects"] if item["id"] == project_id)
 assert (listed_readers["readers"], listed_readers["readers_finished"]) == (2, 1), listed_readers
+# An invitation can share only the opening chapters; the rest is never sent.
+saved_content = client.get(f"/api/projects/{project_id}").get_json()["project"]["content"]
+client.post(f"/api/projects/{project_id}", json={"content": "<p>Epigraph.</p><h1>One</h1><p>First.</p><h1>Two</h1><p>Secret second.</p>", "force": True})
+sample = client.post(f"/api/projects/{project_id}/readers", json={"name": "Agent", "chapters": 1}).get_json()
+assert sample["reader"]["chapter_limit"] == 1, sample
+agent = app.test_client()
+sample_token = sample["url"].rsplit("/", 1)[1]
+agent.get(f"/api/read/{sample_token}")
+agent.post(f"/api/read/{sample_token}/agree")
+sampled = agent.get(f"/api/read/{sample_token}").get_json()
+assert sampled["partial"] and "First." in sampled["html"] and "Epigraph" in sampled["html"], sampled
+assert "Secret" not in sampled["html"] and "Two" not in sampled["html"], "later chapters are never sent"
+client.delete(f"/api/projects/{project_id}/readers/{sample['reader']['id']}")
+client.post(f"/api/projects/{project_id}", json={"content": saved_content, "force": True})
 assert client.delete(f"/api/projects/{project_id}/reader-reactions").status_code == 200
 assert client.get(f"/api/projects/{project_id}/reader-comments").get_json()["reactions"] == []
 assert client.get(f"/api/projects/{project_id}/reader-comments").get_json()["progress"] == []

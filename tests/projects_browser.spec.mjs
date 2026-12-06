@@ -110,9 +110,10 @@ try {
   await page.locator("#readersProject").selectOption("1");
   await page.locator("#readersNote", { hasText: "No readers yet" }).waitFor();
   await page.locator("#readerName").fill("Tom");
+  await page.locator("#readerChapters").selectOption("3");
   await page.locator("#readerInvite").click();
   await page.locator("#inviteUrl").waitFor();
-  if (!invited || !invited.url.includes("/projects/1/readers") || invited.body.name !== "Tom" || invited.body.days !== 30) fail("Invite request wrong: " + JSON.stringify(invited));
+  if (!invited || !invited.url.includes("/projects/1/readers") || invited.body.name !== "Tom" || invited.body.days !== 30 || invited.body.chapters !== 3) fail("Invite request wrong: " + JSON.stringify(invited));
   if (await page.locator("#readersOpen").getAttribute("href") !== "/project/the-lantern-keeper/?notes=1") fail("Feedback link wrong");
   await page.locator("#tabReaders").press("ArrowLeft");
   if (!(await page.locator("#projectGrid").isVisible()) || /tab=readers/.test(page.url())) fail("Arrow key should switch back to Projects");

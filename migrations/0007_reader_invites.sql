@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS reader_invites (
   last_seen_at TEXT,
   opens INTEGER NOT NULL DEFAULT 0,
   agreed_at TEXT,
+  chapter_limit INTEGER NOT NULL DEFAULT 0,
   FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );

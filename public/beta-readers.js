@@ -13,7 +13,8 @@
 .br-promise ul{margin:6px 0 0;padding-left:18px}
 .br-form{display:flex;gap:8px;flex-wrap:wrap}
 .br-form input,.br-form select{border:1px solid var(--line,#e3d9cf);border-radius:999px;background:var(--pearl,#f7f5f2);color:var(--burgundy,#4a2c24);padding:9px 14px;font:14px system-ui,sans-serif;min-width:0}
-.br-form input{flex:1 1 200px}
+.br-form input{flex:1 1 100%}
+.br-form select{flex:1 1 140px}
 .br-button{border:1px solid var(--line,#e3d9cf);background:var(--pearl,#f7f5f2);color:var(--burgundy,#4a2c24);border-radius:999px;padding:8px 14px;font:700 12px system-ui,sans-serif;cursor:pointer;white-space:nowrap}
 .br-button.primary{background:var(--umber,#7b5c4b);border-color:var(--umber,#7b5c4b);color:var(--pearl,#f7f5f2)}
 .br-button.danger{color:#9b2c2c}
@@ -68,6 +69,7 @@ body.theme-night .br-name{color:#efe3d6}`;
     if (!reader.claimed) parts.push("Not opened yet");
     else if (!reader.agreed_at) parts.push("Opened on one device · hasn't agreed to keep it confidential yet, so no text has been sent");
     else parts.push("Reading on one device" + (reader.last_seen_at ? " · last seen " + ago(reader.last_seen_at) : ""));
+    if (reader.chapter_limit) parts.push(reader.chapter_limit === 1 ? "first chapter only" : "first " + reader.chapter_limit + " chapters");
     const p = reader.progress;
     if (p && p.finished) parts.push("finished");
     else if (p && p.chapters) parts.push("chapter " + Math.max(1, p.furthest) + " of " + p.chapters);
@@ -113,8 +115,9 @@ body.theme-night .br-name{color:#efe3d6}`;
     const name = el("input", { id: "readerName", type: "text", maxlength: "60", placeholder: "Reader's name, e.g. Priya", "aria-label": "Reader's name", autocomplete: "off" });
     const days = el("select", { id: "readerDays", "aria-label": "Invitation length" }, [["7", "For 7 days"], ["30", "For 30 days"], ["90", "For 90 days"], ["0", "No end date"]].map(([value, label]) => el("option", { value, text: label })));
     days.value = "30";
+    const chapters = el("select", { id: "readerChapters", "aria-label": "How much to share" }, [["0", "Whole manuscript"], ["1", "First chapter"], ["3", "First 3 chapters"], ["5", "First 5 chapters"], ["10", "First 10 chapters"]].map(([value, label]) => el("option", { value, text: label })));
     const invite = el("button", { type: "submit", class: "br-button primary", id: "readerInvite", text: "Invite reader" });
-    const form = el("form", { class: "br-form" }, [name, days, invite]);
+    const form = el("form", { class: "br-form" }, [name, chapters, days, invite]);
     const fresh = el("div", { class: "br-fresh", id: "inviteFresh", hidden: "" });
     const note = el("p", { class: "br-empty", id: "readersNote", "aria-live": "polite" });
     const list = el("ul", { class: "br-list", id: "readerList" });
@@ -189,7 +192,7 @@ body.theme-night .br-name{color:#efe3d6}`;
       invite.disabled = true;
       try {
         if (typeof window.saveProject === "function") await window.saveProject();
-        const response = await fetch(api(), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.value.trim(), days: Number(days.value) }) });
+        const response = await fetch(api(), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.value.trim(), days: Number(days.value), chapters: Number(chapters.value) }) });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || "The invitation couldn't be made. Try again.");
         showLink(data.reader, data.url);

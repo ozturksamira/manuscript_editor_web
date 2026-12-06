@@ -215,6 +215,7 @@ class ReaderInvite(Base):
     expires_at = Column(DateTime)
     last_seen_at = Column(DateTime)
     agreed_at = Column(DateTime)
+    chapter_limit = Column(Integer, nullable=False, default=0)
     opens = Column(Integer, nullable=False, default=0)
 
 
@@ -311,6 +312,16 @@ def trace_mark(invite_id):
     return "\u2060" + bits.replace("0", "\u200b").replace("1", "\u200c") + "\u2060"
 
 
+def first_chapters(html, limit):
+    """Only the first `limit` chapters (h1 sections); 0 means all. (html, partial)"""
+    if not limit or limit <= 0:
+        return html, False
+    starts = [m.start() for m in re.finditer(r"<h1[\s>]", html or "", flags=re.I)]
+    if len(starts) <= limit:
+        return html, False
+    return html[:starts[limit]], True
+
+
 def fingerprint_html(html, invite_id):
     mark = trace_mark(invite_id)
     return re.sub(r"(<p(?:\s[^>]*)?>)([^<]+)", lambda m: m.group(1) + m.group(2).replace(" ", " " + mark, 1), html)
@@ -327,6 +338,7 @@ def invite_payload(row, progress=None):
         "last_seen_at": iso(row.last_seen_at),
         "opens": row.opens or 0,
         "agreed_at": iso(row.agreed_at),
+        "chapter_limit": row.chapter_limit or 0,
         "progress": {"furthest": progress.furthest, "chapters": progress.chapters, "finished": bool(progress.finished)} if progress else None,
     }
 
@@ -1380,6 +1392,9 @@ def migrate_schema():
         if "agreed_at" not in columns:
             with engine.begin() as connection:
                 connection.execute(sql_text("ALTER TABLE reader_invites ADD COLUMN agreed_at DATETIME"))
+        if "chapter_limit" not in columns:
+            with engine.begin() as connection:
+                connection.execute(sql_text("ALTER TABLE reader_invites ADD COLUMN chapter_limit INTEGER NOT NULL DEFAULT 0"))
 
     db = get_db()
     try:
@@ -1937,9 +1952,13 @@ def project_readers(project_id, invite_id=None):
                 days = int(float(body.get("days") or 0))
             except (TypeError, ValueError):
                 days = 0
+            try:
+                chapter_limit = max(0, min(999, int(float(body.get("chapters") or 0))))
+            except (TypeError, ValueError):
+                chapter_limit = 0
             token = secrets.token_urlsafe(18)
             row = ReaderInvite(project_id=project.id, user_id=user.id, name=name, token_hash=sha256_hex(token), created_at=datetime.utcnow(),
-                               expires_at=datetime.utcnow() + timedelta(days=min(days, 365)) if days > 0 else None, opens=0)
+                               expires_at=datetime.utcnow() + timedelta(days=min(days, 365)) if days > 0 else None, opens=0, chapter_limit=chapter_limit)
             db.add(row)
             db.commit()
             return jsonify({"reader": invite_payload(row), "url": url_for_token(token)}), 201
@@ -1969,7 +1988,7 @@ def read_shared(token):
         if error:
             return reader_response({"error": error}, status)
         project = db.get(Project, invite.project_id)
-        content = project.content or ""
+        content, partial = first_chapters(project.content or "", invite.chapter_limit or 0)
         words = len(re.findall(r"[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?", html_to_text(content)))
         if not invite.agreed_at:
             gate = {"agreement_needed": True, "title": project.title or "Untitled manuscript", "words": words, "reader": {"name": invite.name}, "expires_at": iso(invite.expires_at)}
@@ -1982,6 +2001,7 @@ def read_shared(token):
             "title": project.title or "Untitled manuscript", "html": fingerprint_html(reader_html(content), invite.id), "words": words, "updated_at": iso(project.updated_at),
             "reader": {"name": invite.name, "code": f"{invite.id:04d}-" + sha256_hex(invite.token_hash)[:6]},
             "expires_at": iso(invite.expires_at),
+            "partial": partial,
         }
         return reader_response(payload, 200, invite, cookie)
     finally:

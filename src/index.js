@@ -385,6 +385,14 @@ const clip = (value, max) => String(value == null ? "" : value).replace(/[\u0000
 function traceMark(id) {
   return "\u2060" + (id & 0xffff).toString(2).padStart(16, "0").replace(/0/g, "\u200b").replace(/1/g, "\u200c") + "\u2060";
 }
+// Only the first `limit` chapters (h1 sections) of a manuscript; 0 = all.
+// Anything before the first chapter heading is always included.
+function firstChapters(html, limit) {
+  if (!(limit > 0)) return { html, partial: false };
+  const starts = Array.from(String(html).matchAll(/<h1[\s>]/gi), (match) => match.index);
+  if (starts.length <= limit) return { html, partial: false };
+  return { html: html.slice(0, starts[limit]), partial: true };
+}
 function fingerprintHtml(html, id) {
   const mark = traceMark(id);
   return html.replace(/(<p(?:\s[^>]*)?>)([^<]+)/g, (match, tag, text) => tag + text.replace(" ", " " + mark));
@@ -401,10 +409,11 @@ const MAX_INVITES = 50;
 let invitesTableReady = false;
 async function ensureInvitesTable(env) {
   if (invitesTableReady) return;
-  await run(env, "CREATE TABLE IF NOT EXISTS reader_invites (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, device_hash TEXT, created_at TEXT NOT NULL, expires_at TEXT, last_seen_at TEXT, opens INTEGER NOT NULL DEFAULT 0, agreed_at TEXT, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
+  await run(env, "CREATE TABLE IF NOT EXISTS reader_invites (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, device_hash TEXT, created_at TEXT NOT NULL, expires_at TEXT, last_seen_at TEXT, opens INTEGER NOT NULL DEFAULT 0, agreed_at TEXT, chapter_limit INTEGER NOT NULL DEFAULT 0, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
   await run(env, "CREATE INDEX IF NOT EXISTS idx_reader_invites_project ON reader_invites(project_id)");
   // Tables made before readers had to agree to keep the draft confidential.
   try { await run(env, "ALTER TABLE reader_invites ADD COLUMN agreed_at TEXT"); } catch {}
+  try { await run(env, "ALTER TABLE reader_invites ADD COLUMN chapter_limit INTEGER NOT NULL DEFAULT 0"); } catch {}
   invitesTableReady = true;
 }
 async function sha256Hex(value) {
@@ -425,6 +434,7 @@ function invitePayload(row, progress) {
     last_seen_at: row.last_seen_at || null,
     opens: Number(row.opens || 0),
     agreed_at: row.agreed_at || null,
+    chapter_limit: Number(row.chapter_limit || 0),
     progress: progress ? { furthest: Number(progress.furthest), chapters: Number(progress.chapters), finished: Boolean(progress.finished) } : null,
   };
 }
@@ -727,7 +737,8 @@ async function handleApi(request, env) {
     if (access.error) return readerJson({ error: access.error }, access.status);
     const invite = access.invite;
     const row = await first(env, "SELECT title, content, updated_at FROM projects WHERE id = ? AND user_id = ? LIMIT 1", invite.project_id, invite.user_id);
-    const content = (row && row.content) || "";
+    const shared = firstChapters((row && row.content) || "", Number(invite.chapter_limit || 0));
+    const content = shared.html;
     if (!invite.agreed_at) {
       return readerJson({ agreement_needed: true, title: (row && row.title) || "Untitled manuscript", words: countWords(htmlToText(content)), reader: { name: invite.name }, expires_at: invite.expires_at || null }, 200, access.cookie ? { "Set-Cookie": access.cookie } : {});
     }
@@ -739,6 +750,7 @@ async function handleApi(request, env) {
       updated_at: row && row.updated_at,
       reader: { name: invite.name, code: String(invite.id).padStart(4, "0") + "-" + (await sha256Hex(invite.token_hash)).slice(0, 6) },
       expires_at: invite.expires_at || null,
+      partial: shared.partial,
     }, 200, access.cookie ? { "Set-Cookie": access.cookie } : {});
   }
 
@@ -815,7 +827,8 @@ async function handleApi(request, env) {
       const expires = days > 0 ? new Date(Date.now() + Math.min(days, 365) * 86400000).toISOString() : null;
       const token = shareToken();
       const now = new Date().toISOString();
-      await run(env, "INSERT INTO reader_invites (project_id, user_id, name, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)", projectId, user.id, name, await sha256Hex(token), now, expires);
+      const chapterLimit = Math.max(0, Math.min(999, Math.floor(Number(body.chapters) || 0)));
+      await run(env, "INSERT INTO reader_invites (project_id, user_id, name, token_hash, created_at, expires_at, chapter_limit) VALUES (?, ?, ?, ?, ?, ?, ?)", projectId, user.id, name, await sha256Hex(token), now, expires, chapterLimit);
       const row = await first(env, "SELECT * FROM reader_invites WHERE token_hash = ? LIMIT 1", await sha256Hex(token));
       return json({ reader: invitePayload(row), url: inviteUrl(token, request.url) }, 201);
     }

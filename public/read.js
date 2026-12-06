@@ -150,7 +150,7 @@
     book.innerHTML = data.html; // server-built from plain text runs
     const end = document.createElement("p");
     end.className = "end";
-    end.textContent = "— The end of the shared draft —";
+    end.textContent = data.partial ? "— The end of the chapters shared with you —" : "— The end of the shared draft —";
     const hint = document.createElement("p");
     hint.className = "hint";
     hint.textContent = "Tap ✎ beside any paragraph to react or leave the author a note.";
