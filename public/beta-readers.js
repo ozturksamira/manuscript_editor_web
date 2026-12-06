@@ -200,7 +200,7 @@ body.theme-night .br-name{color:#efe3d6}`;
           load();
         } });
         list.append(el("li", { class: "br-row reader-row", "data-id": String(reader.id) }, [
-          el("div", { class: "br-who" }, [el("span", { class: "br-name", text: reader.name }), el("span", { class: "br-status reader-status" + (warn ? " warn" : ""), text: text })]),
+          el("div", { class: "br-who" }, [el("span", { class: "br-name", text: reader.name }), el("span", { class: "br-status reader-status" + (warn ? " warn" : ""), text: text, title: reader.agreed_at ? "Agreed to keep your draft confidential on " + new Date(reader.agreed_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Hasn't agreed to keep your draft confidential yet" })]),
           el("div", { class: "br-actions" }, [pause, relink, remove]),
         ]));
       }

@@ -108,6 +108,7 @@ try {
   if (await page.locator("#readersOpen").innerText() !== "Read 2 new comments in Notes →") fail("Feedback link should count new comments: " + await page.locator("#readersOpen").innerText());
   if (await page.locator("#inviteFresh").isVisible()) fail("The one-time link panel should stay hidden until an invitation is made");
   if (!(await page.locator(".reader-row .reader-status").innerText()).includes("chapter 2 of 5")) fail("Reader progress should show");
+  if (!(await page.locator(".reader-row .reader-status").getAttribute("title")).startsWith("Agreed to keep your draft confidential on")) fail("Status should record the agreement");
   if (shots) await page.screenshot({ path: shots + "/projects-readers.png", fullPage: true });
   await page.locator("#readersProject").selectOption("1");
   await page.locator("#readersNote", { hasText: "No readers yet" }).waitFor();
