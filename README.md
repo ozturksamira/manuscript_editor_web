@@ -131,11 +131,11 @@ Cloudflare global network
 
 Nothing depends on the developer's PC being switched on. Manuscript data is stored in D1 rather than on a local disk.
 
-**Database migrations.** `migrations/0002`–`0008` add snapshots, notes, reader comments, reactions and progress, personal reader invitations (`0007`, which also retires the old open share links) and the sign-out-everywhere column (`0008`). The Worker also creates or upgrades these on first use, so existing deployments keep working without a manual step; to apply them explicitly run `npx wrangler d1 migrations apply magnoliamargin-db --remote`.
+**Database migrations.** `migrations/0002`–`0009` add snapshots, notes, reader comments, reactions and progress, personal reader invitations (`0007`, which also retires the old open share links) the sign-out-everywhere column (`0008`) and sign-in throttling (`0009`). The Worker also creates or upgrades these on first use, so existing deployments keep working without a manual step; to apply them explicitly run `npx wrangler d1 migrations apply magnoliamargin-db --remote`.
 
 ## Account security
 
-Passwords are never stored as plaintext. The Cloudflare Worker hashes passwords with PBKDF2-SHA-256 using Web Crypto and stores only the derived hash. Login sessions use a signed, HttpOnly, Secure, SameSite=Lax cookie. **Settings ▸ Sign out everywhere else** turns away every other session (cookie or bearer token) at once.
+Passwords are never stored as plaintext. The Cloudflare Worker hashes passwords with PBKDF2-SHA-256 using Web Crypto and stores only the derived hash. Login sessions use a signed, HttpOnly, Secure, SameSite=Lax cookie. **Settings ▸ Sign out everywhere else** turns away every other session (cookie or bearer token) at once. Five wrong passwords for an email lock it for 15 minutes (emails are kept only as hashes for this, and unknown emails behave the same).
 
 ## Manuscript analysis
 

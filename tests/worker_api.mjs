@@ -90,6 +90,25 @@ try {
   const renewed = await call("/api/account");
   assert.match(renewed.headers.get("Set-Cookie") || "", /Max-Age=7776000/, "remembered sessions are renewed while in use");
 } finally { Date.now = realNow; }
+// Five wrong passwords lock an email for a while, account or not.
+{
+  const keep = cookie;
+  cookie = "";
+  const guess = (email, password) => call("/auth", { method: "POST", body: { action: "login", email, password } });
+  for (let i = 0; i < 4; i += 1) assert.equal((await guess("writer@example.test", "wrong-guess")).status, 401);
+  const locked = await guess("writer@example.test", "wrong-guess");
+  assert.equal(locked.status, 429);
+  assert.equal(locked.headers.get("Retry-After"), "900");
+  assert.equal((await guess("writer@example.test", "a-long-password")).status, 429, "even the right password waits");
+  let nobody;
+  for (let i = 0; i < 5; i += 1) nobody = await guess("nobody@example.test", "x".repeat(10));
+  assert.equal(nobody.status, 429, "unknown emails lock the same way, revealing nothing");
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM login_attempts WHERE email_hash LIKE '%@%'").get().n, 0, "emails are stored only as hashes");
+  sqlite.exec("DELETE FROM login_attempts");
+  assert.equal((await guess("writer@example.test", "a-long-password")).status, 200);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM login_attempts").get().n, 0, "a good sign-in clears the count");
+  cookie = keep;
+}
 // Sign out everywhere else: the other browser is turned away, this one stays.
 const signOutOthers = await call("/api/account/sign-out-others", { method: "POST" });
 assert.equal(signOutOthers.status, 200);

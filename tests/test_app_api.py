@@ -38,6 +38,24 @@ short_login = short_client.post("/auth", json={"action": "login", "email": email
 assert short_login.status_code == 200
 assert "Expires=" not in short_login.headers.get("Set-Cookie", ""), "browser-session cookie without keep me signed in"
 
+# Five wrong passwords lock an email for a while, account or not; the right
+# password is refused too until the lock ends.
+guesser = app.test_client()
+for attempt in range(4):
+    assert guesser.post("/auth", json={"action": "login", "email": email, "password": "wrong-guess"}).status_code == 401
+locked = guesser.post("/auth", json={"action": "login", "email": email, "password": "wrong-guess"})
+assert locked.status_code == 429 and locked.headers.get("Retry-After") == "900", locked.get_data(as_text=True)
+assert guesser.post("/auth", json={"action": "login", "email": email, "password": password}).status_code == 429
+for attempt in range(5):
+    nobody = guesser.post("/auth", json={"action": "login", "email": "nobody@example.test", "password": "x" * 10})
+assert nobody.status_code == 429, "unknown emails lock the same way, revealing nothing"
+from app import LoginAttempt, get_db, sha256_hex
+lock_db = get_db()
+lock_db.query(LoginAttempt).delete()
+lock_db.commit()
+lock_db.close()
+assert guesser.post("/auth", json={"action": "login", "email": email, "password": password}).status_code == 200
+
 # Sign out everywhere else: the other browser is turned away, this one stays.
 assert short_client.get("/api/account").status_code == 200
 assert client.post("/api/account/sign-out-others", headers={"Origin": "https://evil.example"}).status_code == 403

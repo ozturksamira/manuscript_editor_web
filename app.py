@@ -199,6 +199,16 @@ class Share(Base):
     created_at = Column(DateTime, nullable=False, default=lambda: datetime.utcnow())
 
 
+class LoginAttempt(Base):
+    """Failed sign-ins per email (hashed), for a short lock after five."""
+
+    __tablename__ = "login_attempts"
+
+    email_hash = Column(String(64), primary_key=True)
+    failures = Column(Integer, nullable=False, default=0)
+    locked_until = Column(Integer, nullable=False, default=0)
+
+
 class ReaderInvite(Base):
     """A personal invitation for one beta reader, working on one device.
 
@@ -286,6 +296,8 @@ def reader_comment_payload(row):
     }
 
 
+LOGIN_FAILURES = 5
+LOGIN_LOCK_MINUTES = 15
 MAX_INVITES = 50
 # Headers for everything a reader receives: never cached or indexed, never
 # framed by another site, and no referrer that would leak the link.
@@ -1644,7 +1656,31 @@ def auth():
             return jsonify({"status": "success", "message": "Account created successfully."})
 
         if action == "login":
-            if user and check_password_hash(user.password_hash, password):
+            # Five wrong passwords for an email lock it for 15 minutes, whether
+            # or not the account exists (see the Worker's /auth).
+            email_hash = sha256_hex("login:" + email)
+            attempts = db.get(LoginAttempt, email_hash)
+            now = now_ms()
+            if attempts and attempts.locked_until > now:
+                minutes = -(-(attempts.locked_until - now) // 60000)
+                response = jsonify({"error": f"Too many sign-in attempts. Try again in {minutes} minute{'' if minutes == 1 else 's'}."})
+                return response, 429, {"Retry-After": str(minutes * 60)}
+            password_ok = bool(user and check_password_hash(user.password_hash, password))
+            if not password_ok:
+                if not attempts:
+                    attempts = LoginAttempt(email_hash=email_hash, failures=0, locked_until=0)
+                    db.add(attempts)
+                failures = (0 if attempts.locked_until else attempts.failures) + 1
+                if failures >= LOGIN_FAILURES:
+                    attempts.failures, attempts.locked_until = 0, now + LOGIN_LOCK_MINUTES * 60000
+                    db.commit()
+                    return jsonify({"error": f"Too many sign-in attempts. Try again in {LOGIN_LOCK_MINUTES} minutes."}), 429, {"Retry-After": str(LOGIN_LOCK_MINUTES * 60)}
+                attempts.failures, attempts.locked_until = failures, 0
+                db.commit()
+            elif attempts:
+                db.delete(attempts)
+                db.commit()
+            if password_ok:
                 session.clear()
                 session.permanent = remember
                 session["user_id"] = user.id

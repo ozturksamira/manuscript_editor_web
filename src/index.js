@@ -416,6 +416,8 @@ function shareToken() {
 // with a random secret kept in an HttpOnly cookie (also stored only as a
 // hash); any other device is turned away, so a link can't be passed on.
 const MAX_INVITES = 50;
+const LOGIN_FAILURES = 5;
+const LOGIN_LOCK_MINUTES = 15;
 let invitesTableReady = false;
 async function ensureInvitesTable(env) {
   if (invitesTableReady) return;
@@ -680,9 +682,24 @@ async function handleApi(request, env) {
         });
       }
       if (action === "login") {
+        // Five wrong passwords for an email lock it for 15 minutes, whether
+        // or not the account exists, so guessing is slow and reveals nothing.
+        await run(env, "CREATE TABLE IF NOT EXISTS login_attempts (email_hash TEXT PRIMARY KEY, failures INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0)");
+        const emailHash = await sha256Hex("login:" + email);
+        const attempts = await first(env, "SELECT failures, locked_until FROM login_attempts WHERE email_hash = ? LIMIT 1", emailHash);
+        const now = Date.now();
+        if (attempts && Number(attempts.locked_until) > now) {
+          const minutes = Math.ceil((Number(attempts.locked_until) - now) / 60000);
+          return json({ error: "Too many sign-in attempts. Try again in " + minutes + (minutes === 1 ? " minute." : " minutes.") }, 429, { "Retry-After": String(minutes * 60) });
+        }
         if (!existing || !(await verifyPassword(password, existing.password_hash))) {
+          const failures = Number(attempts && Number(attempts.locked_until) ? 0 : attempts ? attempts.failures : 0) + 1;
+          const locked = failures >= LOGIN_FAILURES ? now + LOGIN_LOCK_MINUTES * 60000 : 0;
+          await run(env, "INSERT INTO login_attempts (email_hash, failures, locked_until) VALUES (?, ?, ?) ON CONFLICT(email_hash) DO UPDATE SET failures = excluded.failures, locked_until = excluded.locked_until", emailHash, locked ? 0 : failures, locked);
+          if (locked) return json({ error: "Too many sign-in attempts. Try again in " + LOGIN_LOCK_MINUTES + " minutes." }, 429, { "Retry-After": String(LOGIN_LOCK_MINUTES * 60) });
           return json({ error: "Invalid email or password." }, 401);
         }
+        if (attempts) await run(env, "DELETE FROM login_attempts WHERE email_hash = ?", emailHash);
         const token = await createSession(existing.id, env.SESSION_SECRET, remember);
         return json({ status: "success", message: "Logged in successfully.", token }, 200, {
           "Set-Cookie": sessionCookie(token),
