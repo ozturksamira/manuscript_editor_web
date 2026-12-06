@@ -105,8 +105,9 @@ try {
   if (!(await page.locator("#readersProject option:checked").innerText()).endsWith("· shared")) fail("A shared project should be picked first");
   await page.locator("#readersProject").selectOption("2");
   await page.locator(".reader-row .reader-status", { hasText: "Reading on one device" }).waitFor();
+  if (await page.locator("#inviteFresh").isVisible()) fail("The one-time link panel should stay hidden until an invitation is made");
   if (!(await page.locator(".reader-row .reader-status").innerText()).includes("chapter 2 of 5")) fail("Reader progress should show");
-  if (shots) await page.screenshot({ path: shots + "/projects-readers.png" });
+  if (shots) await page.screenshot({ path: shots + "/projects-readers.png", fullPage: true });
   await page.locator("#readersProject").selectOption("1");
   await page.locator("#readersNote", { hasText: "No readers yet" }).waitFor();
   await page.locator("#readerName").fill("Tom");

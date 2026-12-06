@@ -19,6 +19,7 @@
 .br-button.primary{background:var(--umber,#7b5c4b);border-color:var(--umber,#7b5c4b);color:var(--pearl,#f7f5f2)}
 .br-button.danger{color:#9b2c2c}
 .br-fresh{display:grid;gap:8px;padding:12px 14px;border:1.5px solid var(--umber,#7b5c4b);border-radius:14px;background:var(--pearl,#f7f5f2)}
+.br-fresh[hidden],.br [hidden]{display:none}
 .br-fresh p{margin:0;font-size:13px;color:var(--umber,#7b5c4b)}
 .br-fresh strong{color:var(--burgundy,#4a2c24)}
 .br-fresh-row{display:flex;gap:8px}
