@@ -54,8 +54,10 @@ The application features a modern, full-screen **snap-scrolling slideshow layout
 **Beta readers** (Project ▾ Share with beta readers, or the **Beta readers** tab on the projects page)
 - Each reader gets a personal invitation. The link is shown once and stored only as a SHA-256 hash; the first device to open it claims it with a secret in an HttpOnly cookie (also stored as a hash), and any other device is refused.
 - No text is sent until the reader agrees to keep the draft confidential. Invitations can expire (7, 30 or 90 days), cover only the first 1, 3, 5 or 10 chapters (the server cuts the rest before sending), be paused while you revise, re-issued (the old link dies) or removed.
-- The reader page turns off selecting, copying, printing, saving and right-click, blurs the text when the window loses focus, and tiles a watermark with the reader's name and a trace code. Every paragraph also carries an invisible per-reader mark; **Trace a leak** names the reader from pasted text or a screenshot's code. Responses are `no-store`, `noindex`, unframeable, with a strict Content-Security-Policy.
-- Readers react or comment with the ✎ button beside each paragraph; feedback arrives in Notes and Insights, with per-reader progress.
+- The reader page turns off selecting, copying, printing, saving and right-click, blurs the text when the window loses focus or a screenshot shortcut is pressed, and tiles a watermark (which comes back if deleted) with the reader's name and a trace code. Every paragraph also carries an invisible per-reader mark; **Trace a leak** names the reader from pasted text or a screenshot's code. Responses are `no-store`, `noindex`, unframeable, with a strict Content-Security-Policy.
+- If another device tries a reader's link, the roster says so (the link was probably passed on) and **New link** locks the old one out.
+- **Copy invitation message** gives a ready-to-send note that asks the reader to open the link on the device they'll read on. **Preview what readers see** opens the reader page for your own project, marked Preview, with nothing recorded.
+- Readers react or comment with the ✎ button beside each paragraph; feedback arrives in Notes (filter by reader) and Insights, with per-reader progress.
 - No web page can stop someone photographing their screen. These measures make copying hard and make any leak traceable to one reader.
 
 **Fixes**
