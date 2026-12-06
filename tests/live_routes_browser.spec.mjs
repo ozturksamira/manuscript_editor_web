@@ -503,6 +503,9 @@ try {
   if (await reader.evaluate(() => getComputedStyle(document.querySelector(".book p")).userSelect) !== "none") fail("Text should not be selectable");
   if (await reader.evaluate(() => document.dispatchEvent(new Event("copy", { bubbles: true, cancelable: true })))) fail("Copy should be blocked");
   if (await reader.evaluate(() => document.querySelector(".book p").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })))) fail("Right-click should be blocked");
+  await reader.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", metaKey: true, shiftKey: true, bubbles: true })));
+  if (!(await reader.evaluate(() => document.body.classList.contains("shielded")))) fail("Screenshot shortcut should hide the text");
+  await reader.waitForFunction(() => !document.body.classList.contains("shielded"), null, { timeout: 4000 }).catch(() => fail("Text should come back after the shortcut"));
   await reader.locator("#larger").click();
   if (await reader.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--size").trim()) !== "21px") fail("Text size should grow");
   if (await reader.locator("#timeLeft").textContent() !== "") fail("Time left should wait until reading starts");

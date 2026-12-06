@@ -48,6 +48,12 @@
   document.addEventListener("keydown", (event) => {
     const key = (event.key || "").toLowerCase();
     if (key === "printscreen") { shield(); return; }
+    // Screenshot shortcuts (Cmd+Shift+3/4/5 on a Mac, Win+Shift+S on
+    // Windows): the page often sees only Cmd/Win and Shift before the
+    // system takes over, so hide the text as soon as both are down.
+    if (event.metaKey && event.shiftKey) shield();
+    // Developer tools shortcuts: a deterrent only.
+    if (key === "f12" || ((event.ctrlKey || event.metaKey) && (event.shiftKey || event.altKey) && ["i", "j", "c"].includes(key))) { event.preventDefault(); return; }
     if (!(event.ctrlKey || event.metaKey)) return;
     if (["s", "p", "u"].includes(key) || (["c", "x", "a"].includes(key) && !editable(event.target))) {
       event.preventDefault();
@@ -66,7 +72,7 @@
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText("").catch(() => {});
   }
   addEventListener("blur", () => document.body.classList.add("away"));
-  addEventListener("focus", () => document.body.classList.remove("away"));
+  addEventListener("focus", () => { document.body.classList.remove("away"); setTimeout(() => { if (document.hasFocus()) document.body.classList.remove("shielded"); }, 1500); });
   document.addEventListener("visibilitychange", () => document.body.classList.toggle("away", document.visibilityState !== "visible"));
   addEventListener("beforeprint", () => document.body.classList.add("away"));
   // A tiled watermark with the reader's name and a trace code, so a
