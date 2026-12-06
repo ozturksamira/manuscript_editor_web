@@ -237,7 +237,7 @@
     const noted = new Set(store.get(notedKey, []));
     const paragraphs = Array.from(book.querySelectorAll(":scope > p, :scope > blockquote"));
     paragraphs.forEach((para, index) => {
-      const quote = para.textContent.replace(/\s+/g, " ").trim();
+      const quote = para.textContent.replace(/[\u200b\u200c\u2060]/g, "").replace(/\s+/g, " ").trim();
       if (!quote) return;
       para.classList.add("para");
       para.dataset.index = String(index);

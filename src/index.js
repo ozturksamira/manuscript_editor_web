@@ -379,6 +379,16 @@ function readerCommentPayload(row) {
 }
 const clip = (value, max) => String(value == null ? "" : value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").slice(0, max);
 
+// An invisible trace mark: the invitation id in zero-width characters,
+// placed in every paragraph. If a reader extracts the text and it
+// turns up somewhere, the author can paste it into "Trace a leak".
+function traceMark(id) {
+  return "\u2060" + (id & 0xffff).toString(2).padStart(16, "0").replace(/0/g, "\u200b").replace(/1/g, "\u200c") + "\u2060";
+}
+function fingerprintHtml(html, id) {
+  const mark = traceMark(id);
+  return html.replace(/(<p(?:\s[^>]*)?>)([^<]+)/g, (match, tag, text) => tag + text.replace(" ", " " + mark));
+}
 function shareToken() {
   return b64url(crypto.getRandomValues(new Uint8Array(18)));
 }
@@ -705,7 +715,7 @@ async function handleApi(request, env) {
     const content = (row && row.content) || "";
     return readerJson({
       title: (row && row.title) || "Untitled manuscript",
-      html: buildReaderHtml(content),
+      html: fingerprintHtml(buildReaderHtml(content), invite.id),
       words: countWords(htmlToText(content)),
       updated_at: row && row.updated_at,
       reader: { name: invite.name, code: String(invite.id).padStart(4, "0") + "-" + (await sha256Hex(invite.token_hash)).slice(0, 6) },

@@ -302,6 +302,17 @@ def iso(value):
     return value.isoformat() + "Z" if value else None
 
 
+def trace_mark(invite_id):
+    """The invitation id in zero-width characters (see traceMark in the Worker)."""
+    bits = format(invite_id & 0xFFFF, "016b")
+    return "\u2060" + bits.replace("0", "\u200b").replace("1", "\u200c") + "\u2060"
+
+
+def fingerprint_html(html, invite_id):
+    mark = trace_mark(invite_id)
+    return re.sub(r"(<p(?:\s[^>]*)?>)([^<]+)", lambda m: m.group(1) + m.group(2).replace(" ", " " + mark, 1), html)
+
+
 def invite_payload(row, progress=None):
     return {
         "id": row.id,
@@ -1955,7 +1966,7 @@ def read_shared(token):
         content = project.content or ""
         words = len(re.findall(r"[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?", html_to_text(content)))
         payload = {
-            "title": project.title or "Untitled manuscript", "html": reader_html(content), "words": words, "updated_at": iso(project.updated_at),
+            "title": project.title or "Untitled manuscript", "html": fingerprint_html(reader_html(content), invite.id), "words": words, "updated_at": iso(project.updated_at),
             "reader": {"name": invite.name, "code": f"{invite.id:04d}-" + sha256_hex(invite.token_hash)[:6]},
             "expires_at": iso(invite.expires_at),
         }

@@ -29,6 +29,12 @@
 .br-status{display:block;font-size:12px;color:var(--umber,#7b5c4b)}
 .br-status.warn{color:#9b5c2c}
 .br-actions{display:flex;gap:6px}
+.br-trace{border:1px solid var(--line,#e3d9cf);border-radius:14px;padding:10px 14px}
+.br-trace summary{cursor:pointer;font:700 12px system-ui,sans-serif;color:var(--umber,#7b5c4b)}
+.br-trace p{margin:8px 0;font-size:13px;color:var(--umber,#7b5c4b)}
+.br-trace textarea{width:100%;box-sizing:border-box;min-height:80px;border:1px solid var(--line,#e3d9cf);border-radius:10px;padding:8px 10px;font:13px system-ui,sans-serif;background:#fff;color:#2b211b}
+.br-trace-row{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.br-trace-result{font-size:13px;color:var(--burgundy,#4a2c24)}
 .br-empty{margin:0;color:var(--umber,#7b5c4b);font-size:13px}
 body.theme-night .br-fresh,body.theme-night .br-form input,body.theme-night .br-form select,body.theme-night .br-button{background:#2a231f;color:#efe3d6;border-color:#4a3d35}
 body.theme-night .br-button.primary{background:#7b5c4b;color:#fff}
@@ -68,6 +74,27 @@ body.theme-night .br-name{color:#efe3d6}`;
     return [parts.join(" · "), false];
   }
 
+  // Read the invisible marks (see traceMark on the server) and visible codes.
+  function trace(text, readers) {
+    if (!text.trim()) return "Paste some text or a code first.";
+    const ids = new Map();
+    for (const match of text.matchAll(/\u2060([\u200b\u200c]{16})\u2060/g)) {
+      const id = parseInt(match[1].replace(/\u200b/g, "0").replace(/\u200c/g, "1"), 2);
+      ids.set(id, (ids.get(id) || 0) + 1);
+    }
+    let how = "invisible marks";
+    if (!ids.size) {
+      for (const match of text.matchAll(/\b(\d{4})-[0-9a-f]{6}\b/gi)) ids.set(Number(match[1]), 1);
+      how = "the watermark code";
+    }
+    if (!ids.size) return "No trace marks found. The text may have been retyped or cleaned; if you have a screenshot, look for the code in the watermark (like 0004-1a2b3c) and paste that.";
+    const names = Array.from(ids.keys()).map((id) => {
+      const reader = readers.find((item) => item.id === id);
+      return reader ? reader.name : "invitation #" + id + " (no longer on this project's list)";
+    });
+    return "From " + how + ": this came from " + names.join(" and ") + "'s copy.";
+  }
+
   function mount(container, projectId) {
     const api = (suffix = "") => "/api/projects/" + encodeURIComponent(projectId) + "/readers" + suffix;
     const root = el("div", { class: "br", id: "betaReaders" });
@@ -89,7 +116,18 @@ body.theme-night .br-name{color:#efe3d6}`;
     const fresh = el("div", { class: "br-fresh", id: "inviteFresh", hidden: "" });
     const note = el("p", { class: "br-empty", id: "readersNote", "aria-live": "polite" });
     const list = el("ul", { class: "br-list", id: "readerList" });
-    root.append(promise, form, fresh, note, list);
+    // Trace a leak: paste text or a screenshot's trace code to see whose copy it was.
+    let roster = [];
+    const traceText = el("textarea", { id: "traceText", placeholder: "Paste the leaked text, or the code from a screenshot (like 0004-1a2b3c)", "aria-label": "Leaked text or trace code" });
+    const traceResult = el("span", { class: "br-trace-result", id: "traceResult", "aria-live": "polite" });
+    const traceCheck = el("button", { type: "button", class: "br-button", id: "traceCheck", text: "Find the reader", onclick: () => { traceResult.textContent = trace(traceText.value, roster); } });
+    const traceBox = el("details", { class: "br-trace" }, [
+      el("summary", { text: "Found your text somewhere? Trace a leak" }),
+      el("p", { text: "Every copy a reader opens carries invisible marks in the text and a visible code in the watermark. Paste what you found and we'll tell you whose copy it came from." }),
+      traceText,
+      el("div", { class: "br-trace-row" }, [traceCheck, traceResult]),
+    ]);
+    root.append(promise, form, fresh, note, list, traceBox);
     container.replaceChildren(root);
 
     function showLink(reader, url) {
@@ -106,6 +144,7 @@ body.theme-night .br-name{color:#efe3d6}`;
     }
 
     function render(readers) {
+      roster = readers;
       list.replaceChildren();
       note.textContent = readers.length ? "" : "No readers yet. Invite someone above.";
       for (const reader of readers) {
@@ -163,5 +202,5 @@ body.theme-night .br-name{color:#efe3d6}`;
     load();
     return { reload: load };
   }
-  window.mmBetaReaders = { mount };
+  window.mmBetaReaders = { mount, trace };
 })();

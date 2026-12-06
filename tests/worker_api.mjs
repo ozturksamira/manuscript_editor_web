@@ -230,7 +230,8 @@ assert.match(readPublic.headers.get("Set-Cookie"), /HttpOnly; SameSite=Strict.*S
 const readerCookie = cookie;
 const reading = await readPublic.json();
 assert.equal(reading.title, "Chapter One");
-assert.equal(reading.html, "<h1>Chapter One</h1>\n<p>The <em>lantern</em> swung.</p>");
+assert.equal(reading.html.replace(/[\u200b\u200c\u2060]/g, ""), "<h1>Chapter One</h1>\n<p>The <em>lantern</em> swung.</p>");
+assert.match(reading.html, /<p>The \u2060[\u200b\u200c]{16}\u2060<em>/, "paragraphs carry the reader's trace mark");
 assert.doesNotMatch(reading.html, /script|onclick|onerror|img/);
 assert.equal(reading.reader.name, "Priya");
 assert.match(reading.reader.code, /^\d{4}-[0-9a-f]{6}$/);

@@ -175,7 +175,9 @@ assert public.status_code == 200, public.get_data(as_text=True)
 for header, value in {"Cache-Control": "no-store, max-age=0", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"}.items():
     assert public.headers.get(header) == value, (header, public.headers.get(header))
 assert "HttpOnly" in public.headers.get("Set-Cookie", "") and "SameSite=Strict" in public.headers.get("Set-Cookie", "")
-assert public.get_json()["html"] == "<h1>Chapter One</h1>\n<p>The <em>lantern</em> swung.</p>", public.get_json()["html"]
+marked = public.get_json()["html"]
+assert re.sub("[\u200b\u200c\u2060]", "", marked) == "<h1>Chapter One</h1>\n<p>The <em>lantern</em> swung.</p>", marked
+assert re.search("<p>The \u2060[\u200b\u200c]{16}\u2060<em>", marked), "paragraphs carry the reader's trace mark"
 assert public.get_json()["reader"]["name"] == "Priya" and re.fullmatch(r"\d{4}-[0-9a-f]{6}", public.get_json()["reader"]["code"])
 assert reader.get(f"/api/read/{token}").status_code == 200, "the same device reads again"
 # Anyone else with the link is turned away, even with a made-up cookie.

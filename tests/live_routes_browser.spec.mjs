@@ -503,6 +503,9 @@ try {
   await reader.waitForFunction(() => document.getElementById("timeLeft").textContent === "Almost done", null, { timeout: 3000 }).catch(() => fail("Time left should say almost done at the end"));
   await reader.evaluate(() => scrollTo(0, 0));
   if (process.env.SHOTS) await reader.screenshot({ path: process.env.SHOTS + "/23-reader.png" });
+  // Text pulled out of the page (say, through developer tools) still carries the reader's invisible mark.
+  const leaked = await reader.evaluate(() => Array.from(document.querySelectorAll(".book p")).map((p) => p.firstChild.nodeValue).join("\n"));
+  if (!/\u2060[\u200b\u200c]{16}\u2060/.test(leaked)) fail("Reader text should carry a trace mark");
   // The forwarded link is useless on another device.
   const thiefContext = await browser.newContext();
   const thief = await thiefContext.newPage();
@@ -569,6 +572,13 @@ try {
   // Removing the reader ends the invitation at once.
   await page.evaluate(() => window.mmShare.open());
   await page.locator(".reader-row .reader-status", { hasText: "Reading on one device" }).waitFor({ timeout: 5000 }).catch(() => fail("Roster should show the claimed device"));
+  await page.locator(".br-trace summary").click();
+  await page.locator("#traceText").fill(leaked);
+  await page.locator("#traceCheck").click();
+  if (!(await page.locator("#traceResult").innerText()).includes("came from Priya's copy")) fail("Trace should name the reader: " + await page.locator("#traceResult").innerText());
+  await page.locator("#traceText").fill("The harbour was quiet.");
+  await page.locator("#traceCheck").click();
+  if (!(await page.locator("#traceResult").innerText()).startsWith("No trace marks found")) fail("Clean text has no marks");
   await page.locator(".reader-row .reader-remove").click();
   await page.locator("#readersNote", { hasText: "No readers yet" }).waitFor({ timeout: 5000 }).catch(() => fail("Removed reader should leave the roster"));
   await reader.reload({ waitUntil: "domcontentloaded" });
