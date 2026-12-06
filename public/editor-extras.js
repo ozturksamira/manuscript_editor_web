@@ -1164,7 +1164,7 @@
         ]),
       ]));
     });
-    if (allComments().length) commentsPane.append(el("button", { type: "button", class: "link-button", id: "commentsDownload", text: "Download all comments (.md)", onclick: () => downloadComments() }));
+    if (allComments().length) commentsPane.append(el("div", { class: "cast-footer" }, [el("button", { type: "button", class: "cast-button", id: "commentsDownload", text: "Download all comments (.md)", onclick: () => downloadComments() })]));
     if (resolvedCount) commentsPane.append(el("button", { type: "button", class: "link-button", id: "toggleResolved", text: showResolved ? "Hide resolved" : "Show " + resolvedCount + " resolved", onclick: () => { showResolved = !showResolved; renderNotes(); } }));
   }
   // Every comment, the writer's and readers', by chapter with its passage:
