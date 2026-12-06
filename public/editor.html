@@ -133,7 +133,8 @@ button,input,select{font:inherit}button{cursor:pointer}a{color:inherit}
 }
 .topbar-tools{display:flex;align-items:center;gap:5px;align-self:center}
 .topbar-tools .utility-button.icon-only{width:30px;height:30px}.logout{white-space:nowrap}
-@media(max-width:700px){.topbar-tools #paletteToolButton{display:none}.topbar .brand{font-size:1.15rem}.account{gap:6px}}
+@media(max-width:700px){.topbar-tools #paletteToolButton{display:none}.topbar .brand{font-size:1.15rem;white-space:nowrap}.account{gap:6px}}
+@media(max-width:420px){.topbar .brand{font-size:1rem}.topbar{gap:8px;align-items:center}.account .logout,.account .settings-button{padding-left:9px;padding-right:9px}}
 body.theme-night .utility-actions{background:rgba(42,35,31,.55)}
 .utility-button{border:1px solid var(--line);background:var(--pearl);color:var(--burgundy);border-radius:999px;padding:7px 12px;font:700 11px system-ui,sans-serif}
 .utility-button:hover{background:var(--platinum)}.utility-button.active{background:var(--umber);color:var(--pearl);border-color:var(--umber)}
