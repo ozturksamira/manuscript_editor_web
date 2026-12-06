@@ -1021,6 +1021,7 @@
     [mod + " + .", "Toggle focus mode"],
     [mod + " + Z / " + mod + " + Shift + Z", "Undo / redo"],
     ["Enter / Shift + Enter", "Next / previous match (in Find)"],
+    ["← / →", "Move between tabs (Issues, Notes)"],
     ["Esc", "Close dialogs, Find and focus mode"],
     ["?", "Show this list"],
   ];
