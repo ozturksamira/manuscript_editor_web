@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import os
@@ -15,6 +16,7 @@ import PyPDF2
 from flask import (
     Flask,
     jsonify,
+    make_response,
     redirect,
     request,
     abort,
@@ -150,6 +152,7 @@ class Project(Base):
     snapshots = relationship("Snapshot", cascade="all, delete-orphan", passive_deletes=True)
     notes = relationship("ProjectNotes", cascade="all, delete-orphan", passive_deletes=True)
     shares = relationship("Share", cascade="all, delete-orphan", passive_deletes=True)
+    invites = relationship("ReaderInvite", cascade="all, delete-orphan", passive_deletes=True)
     reader_comments = relationship("ReaderComment", cascade="all, delete-orphan", passive_deletes=True)
     reader_reactions = relationship("ReaderReaction", cascade="all, delete-orphan", passive_deletes=True)
     reader_progress = relationship("ReaderProgress", cascade="all, delete-orphan", passive_deletes=True)
@@ -192,6 +195,26 @@ class Share(Base):
     project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, unique=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     created_at = Column(DateTime, nullable=False, default=lambda: datetime.utcnow())
+
+
+class ReaderInvite(Base):
+    """A personal invitation for one beta reader, working on one device.
+
+    Only SHA-256 hashes of the link token and of the device secret are
+    stored, so the database never holds a working link."""
+
+    __tablename__ = "reader_invites"
+
+    id = Column(Integer, primary_key=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    name = Column(String(60), nullable=False)
+    token_hash = Column(String(64), nullable=False, unique=True)
+    device_hash = Column(String(64))
+    created_at = Column(DateTime, nullable=False, default=lambda: datetime.utcnow())
+    expires_at = Column(DateTime)
+    last_seen_at = Column(DateTime)
+    opens = Column(Integer, nullable=False, default=0)
 
 
 class ReaderComment(Base):
@@ -256,6 +279,75 @@ def reader_comment_payload(row):
         "id": row.id, "reader_name": row.reader_name, "quote": row.quote, "prefix": row.prefix, "suffix": row.suffix,
         "text": row.text, "resolved": bool(row.resolved), "created_at": row.created_at.isoformat() + "Z",
     }
+
+
+MAX_INVITES = 50
+# Headers for everything a reader receives: never cached or indexed, never
+# framed by another site, and no referrer that would leak the link.
+READER_HEADERS = {
+    "Cache-Control": "no-store, max-age=0",
+    "X-Robots-Tag": "noindex, nofollow, noarchive",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+}
+
+
+def sha256_hex(value):
+    return hashlib.sha256(str(value).encode("utf-8")).hexdigest()
+
+
+def iso(value):
+    return value.isoformat() + "Z" if value else None
+
+
+def invite_payload(row, progress=None):
+    return {
+        "id": row.id,
+        "name": row.name,
+        "created_at": iso(row.created_at),
+        "expires_at": iso(row.expires_at),
+        "expired": bool(row.expires_at and row.expires_at < datetime.utcnow()),
+        "claimed": bool(row.device_hash),
+        "last_seen_at": iso(row.last_seen_at),
+        "opens": row.opens or 0,
+        "progress": {"furthest": progress.furthest, "chapters": progress.chapters, "finished": bool(progress.finished)} if progress else None,
+    }
+
+
+def reader_access(db, token):
+    """Check a reader's link and device: (invite, new_cookie, error, status).
+
+    The first device to open an invitation claims it with a random secret
+    in an HttpOnly cookie; any other device is turned away."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token or ""):
+        return None, None, "This invitation has been withdrawn or never existed.", 404
+    invite = db.execute(select(ReaderInvite).where(ReaderInvite.token_hash == sha256_hex(token))).scalar_one_or_none()
+    project = db.get(Project, invite.project_id) if invite else None
+    if not invite or not project or project.user_id != invite.user_id:
+        return None, None, "This invitation has been withdrawn or never existed.", 404
+    if invite.expires_at and invite.expires_at < datetime.utcnow():
+        return None, None, "This invitation has expired. Ask the author for a new one.", 410
+    secret = request.cookies.get(f"mmr_{invite.id}", "")
+    if not invite.device_hash:
+        fresh = secrets.token_urlsafe(32)
+        invite.device_hash = sha256_hex(fresh)
+        db.commit()
+        return invite, fresh, None, 200
+    if not secret or not secrets.compare_digest(sha256_hex(secret), invite.device_hash):
+        return None, None, ("This invitation is already open on another device. Each invitation works on one device only, "
+                            "so it can't be passed on. If you've changed device, ask the author for a new link."), 403
+    return invite, None, None, 200
+
+
+def reader_response(payload, status, invite=None, cookie=None):
+    response = make_response(jsonify(payload), status)
+    for key, value in READER_HEADERS.items():
+        response.headers[key] = value
+    if cookie and invite is not None:
+        response.set_cookie(f"mmr_{invite.id}", cookie, max_age=31536000, path="/api/read/", httponly=True, samesite="Strict", secure=request.is_secure)
+    return response
 
 
 def share_payload(row):
@@ -1632,7 +1724,7 @@ def list_projects():
             .order_by(Project.updated_at.desc(), Project.id.desc())
         ).scalars().all()
         # Which projects are shared, and how much reader feedback is still open.
-        shared = set(db.execute(select(Share.project_id).where(Share.user_id == user.id)).scalars().all())
+        shared = set(db.execute(select(ReaderInvite.project_id).where(ReaderInvite.user_id == user.id)).scalars().all())
         feedback = dict(db.execute(
             select(ReaderComment.project_id, func.count(ReaderComment.id))
             .where(ReaderComment.user_id == user.id, ReaderComment.resolved == 0)
@@ -1792,53 +1884,89 @@ def project_notes(project_id):
 @app.route("/api/projects/<int:project_id>/share", methods=["GET", "POST", "DELETE"])
 @api_login_required
 def project_share(project_id):
+    """The old open share link is gone: anyone holding it could pass it on."""
+    return jsonify({"error": "Open share links have been replaced by personal reader invitations (Projects → Beta readers)."}), 410
+
+
+@app.route("/api/projects/<int:project_id>/readers", methods=["GET", "POST"])
+@app.route("/api/projects/<int:project_id>/readers/<int:invite_id>", methods=["DELETE"])
+@app.route("/api/projects/<int:project_id>/readers/<int:invite_id>/link", methods=["POST"])
+@api_login_required
+def project_readers(project_id, invite_id=None):
+    """Personal reader invitations for a project."""
     user = current_user()
     db = get_db()
     try:
         project = project_for_user(db, project_id, user.id)
         if not project:
             return jsonify({"error": "Project not found."}), 404
-        row = db.execute(select(Share).where(Share.project_id == project.id, Share.user_id == user.id)).scalar_one_or_none()
-        if request.method == "GET":
-            return jsonify({"share": share_payload(row)})
-        if request.method == "POST":
-            if row is not None:
-                return jsonify({"share": share_payload(row)})
-            row = Share(token=secrets.token_urlsafe(18), project_id=project.id, user_id=user.id, created_at=datetime.utcnow())
+        url_for_token = lambda token: request.host_url.rstrip("/") + "/read/" + token
+        if invite_id is None and request.method == "GET":
+            rows = db.execute(select(ReaderInvite).where(ReaderInvite.project_id == project.id, ReaderInvite.user_id == user.id).order_by(ReaderInvite.created_at, ReaderInvite.id)).scalars().all()
+            progress = {p.reader_key: p for p in db.execute(select(ReaderProgress).where(ReaderProgress.project_id == project.id, ReaderProgress.user_id == user.id)).scalars().all()}
+            return jsonify({"readers": [invite_payload(row, progress.get(f"invite-{row.id}")) for row in rows]})
+        if invite_id is None:
+            body = request.get_json(silent=True) or {}
+            name = clip(body.get("name"), 60).strip()
+            if not name:
+                return jsonify({"error": "Give the reader a name, so you know whose feedback is whose."}), 400
+            count = db.execute(select(func.count(ReaderInvite.id)).where(ReaderInvite.project_id == project.id, ReaderInvite.user_id == user.id)).scalar() or 0
+            if count >= MAX_INVITES:
+                return jsonify({"error": f"A project can have up to {MAX_INVITES} readers. Remove one first."}), 400
+            try:
+                days = int(float(body.get("days") or 0))
+            except (TypeError, ValueError):
+                days = 0
+            token = secrets.token_urlsafe(18)
+            row = ReaderInvite(project_id=project.id, user_id=user.id, name=name, token_hash=sha256_hex(token), created_at=datetime.utcnow(),
+                               expires_at=datetime.utcnow() + timedelta(days=min(days, 365)) if days > 0 else None, opens=0)
             db.add(row)
             db.commit()
-            return jsonify({"share": share_payload(row)}), 201
-        if row is not None:
-            db.delete(row)
+            return jsonify({"reader": invite_payload(row), "url": url_for_token(token)}), 201
+        row = db.get(ReaderInvite, invite_id)
+        if not row or row.project_id != project.id or row.user_id != user.id:
+            return jsonify({"error": "Reader not found."}), 404
+        if request.method == "POST":
+            token = secrets.token_urlsafe(18)
+            row.token_hash = sha256_hex(token)
+            row.device_hash = None
             db.commit()
-        return jsonify({"share": None})
+            return jsonify({"reader": invite_payload(row), "url": url_for_token(token)})
+        db.query(ReaderProgress).filter(ReaderProgress.project_id == project.id, ReaderProgress.reader_key == f"invite-{row.id}").delete()
+        db.delete(row)
+        db.commit()
+        return jsonify({"status": "removed"})
     finally:
         db.close()
 
 
 @app.route("/api/read/<token>", methods=["GET"])
 def read_shared(token):
-    """Public: a shared manuscript, rebuilt as safe HTML for the reader page."""
-    headers = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex"}
-    if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token or ""):
-        return jsonify({"error": "This link has been turned off or never existed."}), 404, headers
+    """The manuscript for an invited reader on their own device."""
     db = get_db()
     try:
-        share = db.get(Share, token)
-        project = db.get(Project, share.project_id) if share else None
-        if not project or project.user_id != share.user_id:
-            return jsonify({"error": "This link has been turned off or never existed."}), 404, headers
+        invite, cookie, error, status = reader_access(db, token)
+        if error:
+            return reader_response({"error": error}, status)
+        project = db.get(Project, invite.project_id)
+        invite.last_seen_at = datetime.utcnow()
+        invite.opens = (invite.opens or 0) + 1
+        db.commit()
         content = project.content or ""
         words = len(re.findall(r"[A-Za-z0-9](?:[A-Za-z0-9'’-]*[A-Za-z0-9])?", html_to_text(content)))
-        updated = project.updated_at.isoformat() + "Z" if project.updated_at else None
-        return jsonify({"title": project.title or "Untitled manuscript", "html": reader_html(content), "words": words, "updated_at": updated}), 200, headers
+        payload = {
+            "title": project.title or "Untitled manuscript", "html": reader_html(content), "words": words, "updated_at": iso(project.updated_at),
+            "reader": {"name": invite.name, "code": f"{invite.id:04d}-" + sha256_hex(invite.token_hash)[:6]},
+            "expires_at": iso(invite.expires_at),
+        }
+        return reader_response(payload, 200, invite, cookie)
     finally:
         db.close()
 
 
 @app.route("/api/read/<token>/comments", methods=["POST"])
 def read_shared_comment(token):
-    """Public: a reader leaves feedback on a passage of a shared manuscript."""
+    """An invited reader leaves feedback on a paragraph."""
     origin = request.headers.get("Origin")
     if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
         return jsonify({"error": "Cross-origin request blocked."}), 403
@@ -1846,9 +1974,9 @@ def read_shared_comment(token):
         return jsonify({"error": "This link has been turned off or never existed."}), 404
     db = get_db()
     try:
-        share = db.get(Share, token)
-        if not share:
-            return jsonify({"error": "This link has been turned off or never existed."}), 404
+        share, cookie, error, status = reader_access(db, token)
+        if error:
+            return reader_response({"error": error}, status)
         body = request.get_json(silent=True) or {}
         text = clip(body.get("text"), 2000).strip()
         reaction = body.get("reaction") if body.get("reaction") in READER_REACTIONS else ""
@@ -1859,7 +1987,7 @@ def read_shared_comment(token):
         now = datetime.utcnow()
         if reaction:
             if not quote:
-                return jsonify({"error": "Select the passage you're reacting to."}), 400
+                return reader_response({"error": "Choose the paragraph you're reacting to."}, 400)
             reacted = db.execute(select(func.count(ReaderReaction.id)).where(ReaderReaction.project_id == share.project_id)).scalar() or 0
             if reacted >= MAX_READER_REACTIONS:
                 return jsonify({"error": "This manuscript has received as many reactions as it can hold. Thank you!"}), 429
@@ -1868,20 +1996,20 @@ def read_shared_comment(token):
             if count >= MAX_READER_COMMENTS:
                 return jsonify({"error": "This manuscript has received as many comments as it can hold. Thank you!"}), 429
             db.add(ReaderComment(
-                project_id=share.project_id, user_id=share.user_id, reader_name=clip(body.get("name"), 60).strip(),
+                project_id=share.project_id, user_id=share.user_id, reader_name=clip(share.name, 60),
                 quote=quote, prefix=prefix, suffix=suffix, text=text, resolved=0, created_at=now,
             ))
         if reaction:
             db.add(ReaderReaction(project_id=share.project_id, user_id=share.user_id, reaction=reaction, quote=quote, prefix=prefix, suffix=suffix, created_at=now))
         db.commit()
-        return jsonify({"status": "sent"}), 201
+        return reader_response({"status": "sent"}, 201, share, cookie)
     finally:
         db.close()
 
 
 @app.route("/api/read/<token>/progress", methods=["POST"])
 def read_shared_progress(token):
-    """Public: how far an anonymous reader got. Only ever moves forward."""
+    """How far an invited reader got. Only ever moves forward."""
     origin = request.headers.get("Origin")
     if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
         return jsonify({"error": "Cross-origin request blocked."}), 403
@@ -1889,13 +2017,11 @@ def read_shared_progress(token):
         return jsonify({"error": "This link has been turned off or never existed."}), 404
     db = get_db()
     try:
-        share = db.get(Share, token)
-        if not share:
-            return jsonify({"error": "This link has been turned off or never existed."}), 404
+        share, cookie, error, status = reader_access(db, token)
+        if error:
+            return reader_response({"error": error}, status)
         body = request.get_json(silent=True) or {}
-        key = str(body.get("reader") or "")
-        if not re.fullmatch(r"[A-Za-z0-9-]{8,64}", key):
-            return jsonify({"error": "Missing reader id."}), 400
+        key = f"invite-{share.id}"
         def number(value):
             try:
                 return int(float(value))
@@ -1915,7 +2041,7 @@ def read_shared_progress(token):
         row.chapters = chapters
         row.updated_at = datetime.utcnow()
         db.commit()
-        return jsonify({"status": "saved"})
+        return reader_response({"status": "saved"}, 200, share, cookie)
     finally:
         db.close()
 
@@ -1974,7 +2100,10 @@ def clear_reader_reactions(project_id):
 @app.route("/read/<token>/")
 @app.route("/read/<token>")
 def read_page(token):
-    return frontend_page("read.html")
+    response = make_response(frontend_page("read.html"))
+    for key, value in READER_HEADERS.items():
+        response.headers[key] = value
+    return response
 
 
 @app.route("/api/projects/<int:project_id>/snapshots/<int:snapshot_id>", methods=["GET", "DELETE"])

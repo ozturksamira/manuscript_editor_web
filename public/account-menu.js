@@ -20,7 +20,20 @@
 body.theme-night .account-menu{background:#221c18;border-color:#4a3c34}
 body.theme-night .account-menu .account-item{color:#efe3d6}
 body.theme-night .account-menu .account-item:hover{background:#2f2722}
-body.theme-night .account-button{color:#efe3d6;border-color:rgba(239,227,214,.25)}`;
+body.theme-night .account-button{color:#efe3d6;border-color:rgba(239,227,214,.25)}
+.acct-backdrop{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(23,20,17,.35)}
+.acct-backdrop[hidden]{display:none}
+.acct-modal{width:min(430px,100%);background:var(--pearl,#f7f5f2);border:1px solid var(--tuscany,#d9c3b0);border-radius:22px;padding:24px;box-shadow:0 25px 80px rgba(23,20,17,.25);text-align:left;font:14px/1.6 system-ui,sans-serif}
+.acct-modal h2{margin:0;color:var(--burgundy,#4e3a2f);font:600 1.6rem "Playfair Display",Georgia,serif}
+.acct-modal p{font-size:13px;color:var(--umber,#7b5c4b)}
+.acct-modal input{display:block;width:100%;box-sizing:border-box;border:1px solid var(--line,#e3d9cf);background:#fff;border-radius:11px;padding:11px;margin-top:7px}
+.acct-delete{margin-top:18px;padding-top:16px;border-top:1px solid var(--line,#e3d9cf)}
+.acct-error{min-height:18px;color:#8f3329;font:11px system-ui,sans-serif}
+.acct-actions{display:flex;justify-content:flex-end;gap:7px;margin-top:14px}
+.acct-actions button{border:1px solid var(--line,#e3d9cf);background:transparent;border-radius:999px;color:var(--burgundy,#4e3a2f);padding:9px 13px;cursor:pointer}
+.acct-actions .danger{background:#6d3428;border-color:#6d3428;color:#f7f5f2;font-weight:700}
+body.theme-night .acct-modal{background:#221c18;border-color:#4a3c34}
+body.theme-night .acct-modal h2{color:#efe3d6}`;
   document.head.append(style);
 
   const email = document.getElementById("accountEmail");
@@ -50,6 +63,16 @@ body.theme-night .account-button{color:#efe3d6;border-color:rgba(239,227,214,.25
   const item = (node) => { node.classList.add("account-item"); node.setAttribute("role", "menuitem"); menu.append(node); return node; };
   const link = (href, text) => { const a = document.createElement("a"); a.href = href; a.textContent = text; return item(a); };
   if (settings) item(settings);
+  else {
+    // Pages without their own Settings (the projects page) get the same
+    // account dialog, built here.
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "settings-button";
+    button.textContent = "Settings";
+    button.addEventListener("click", () => openAccountSettings());
+    item(button);
+  }
   if (!/^\/projects/.test(location.pathname)) link("/projects/", "All projects");
   link("/projects/?tab=readers", "Beta readers");
   if (logout) item(logout);
@@ -57,6 +80,37 @@ body.theme-night .account-button{color:#efe3d6;border-color:rgba(239,227,214,.25
   if (stack && !stack.children.length) stack.remove();
   wrap.append(button, menu);
   account.append(wrap);
+
+  let settingsDialog = null;
+  function openAccountSettings() {
+    if (!settingsDialog) {
+      settingsDialog = document.createElement("div");
+      settingsDialog.className = "acct-backdrop";
+      settingsDialog.id = "settingsBackdrop";
+      settingsDialog.innerHTML = '<section class="acct-modal" role="dialog" aria-modal="true" aria-labelledby="acctTitle"><h2 id="acctTitle">Account settings</h2><p class="acct-email"></p><p>Your manuscripts are private to this account. Beta readers see only what you invite them to, on one device each.</p><div class="acct-delete"><strong>Delete account permanently</strong><p>Enter your current password and type DELETE to confirm. Every project, note and reader invitation goes too. This cannot be undone.</p><input id="deletePassword" type="password" autocomplete="current-password" placeholder="Current password"><input id="deleteConfirmation" type="text" autocomplete="off" placeholder="Type DELETE"><div class="acct-error" id="settingsError" role="alert"></div><div class="acct-actions"><button type="button" class="acct-cancel">Cancel</button><button type="button" class="danger acct-go">Delete account</button></div></div></section>';
+      document.body.append(settingsDialog);
+      const closeDialog = () => { settingsDialog.hidden = true; settingsDialog.querySelectorAll("input").forEach((field) => { field.value = ""; }); button.focus(); };
+      settingsDialog.addEventListener("click", (event) => { if (event.target === settingsDialog) closeDialog(); });
+      settingsDialog.addEventListener("keydown", (event) => { if (event.key === "Escape") closeDialog(); });
+      settingsDialog.querySelector(".acct-cancel").addEventListener("click", closeDialog);
+      settingsDialog.querySelector(".acct-go").addEventListener("click", async () => {
+        const error = settingsDialog.querySelector("#settingsError");
+        const password = settingsDialog.querySelector("#deletePassword").value;
+        const confirmation = settingsDialog.querySelector("#deleteConfirmation").value.trim();
+        error.textContent = "";
+        if (!password || confirmation !== "DELETE") { error.textContent = "Enter your password and type DELETE exactly."; return; }
+        if (!window.confirm("Permanently delete this account and every project?")) return;
+        const response = await fetch("/api/account/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password, confirmation }) });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) { error.textContent = data.error || "Account deletion failed."; return; }
+        sessionStorage.removeItem("mm_session_token");
+        location.href = "/";
+      });
+    }
+    settingsDialog.querySelector(".acct-email").textContent = email && email.textContent.trim() ? "Signed in as " + email.textContent.trim() + "." : "";
+    settingsDialog.hidden = false;
+    settingsDialog.querySelector("#deletePassword").focus();
+  }
 
   const showInitial = () => { const text = (email && email.textContent.trim()) || ""; initial.textContent = text ? text[0] : "·"; button.title = text || "Account"; };
   showInitial();

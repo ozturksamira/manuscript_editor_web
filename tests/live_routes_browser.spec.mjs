@@ -17,7 +17,7 @@ const root = new URL("..", import.meta.url).pathname;
 const fail = (message) => { throw new Error(message); };
 
 const sqlite = new DatabaseSync(":memory:");
-for (const file of ["0001_initial.sql", "0002_snapshots_and_notes.sql", "0003_shares.sql", "0004_reader_comments.sql", "0005_reader_reactions.sql", "0006_reader_progress.sql"]) sqlite.exec(readFileSync(join(root, "migrations", file), "utf8"));
+for (const file of ["0001_initial.sql", "0002_snapshots_and_notes.sql", "0003_shares.sql", "0004_reader_comments.sql", "0005_reader_reactions.sql", "0006_reader_progress.sql", "0007_reader_invites.sql"]) sqlite.exec(readFileSync(join(root, "migrations", file), "utf8"));
 const DB = {
   prepare(sql) {
     let values = [];
@@ -467,14 +467,19 @@ try {
   await page.waitForFunction(() => Array.from(editor.querySelectorAll("p"))[1].textContent.includes("Last line. Cut this darling sentence."), null, { timeout: 3000 }).catch(async () => fail("Put back should insert at the cursor: " + await page.evaluate(() => editor.innerHTML)));
   if (await page.evaluate(() => window.mmNotes.state().cuts.length) !== 0) fail("Put back should remove the cut");
 
-  // Share with beta readers: a read-only link that works without an account
-  // and stops working when turned off.
+  // Beta readers: a personal invitation that opens on one device only, with
+  // copying turned off, a watermark, and a note box beside each paragraph.
   await page.evaluate(() => window.mmTools.setManuscriptHtml("<h1>Chapter One</h1><p>The harbour was quiet.</p><hr><p>Morning came.</p><h1>Chapter Two</h1><p>The ferry was late.</p>"));
   await page.locator("#projectMenuButton").click();
   await page.locator('#projectMenu [data-action="share"]').click();
-  await page.locator("#shareCreate").click();
-  const shareUrl = await page.locator("#shareUrl").inputValue();
-  if (!/\/read\/[A-Za-z0-9_-]{24}$/.test(shareUrl)) fail("Share link looks wrong: " + shareUrl);
+  await page.locator("#readerName").fill("Priya");
+  await page.locator("#readerInvite").click();
+  await page.locator("#inviteUrl").waitFor();
+  const shareUrl = await page.locator("#inviteUrl").inputValue();
+  if (!/\/read\/[A-Za-z0-9_-]{24}$/.test(shareUrl)) fail("Invitation link looks wrong: " + shareUrl);
+  await page.locator(".reader-row .reader-status", { hasText: "Not opened yet" }).waitFor({ timeout: 5000 }).catch(() => fail("Roster should list the new reader"));
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/22b-invite.png" });
+  await page.keyboard.press("Escape");
   const readerContext = await browser.newContext();
   const reader = await readerContext.newPage();
   const readerErrors = [];
@@ -485,43 +490,39 @@ try {
   if ((await reader.locator(".book h1").allInnerTexts()).join("|") !== "Chapter One|Chapter Two") fail("Reader should show the chapters");
   if (await reader.locator(".book hr").count() !== 1) fail("Scene break should carry over");
   if (await reader.locator("#chapterSelect option").count() !== 3) fail("Reader should offer a chapter menu");
+  // Protection: a watermark with the reader's name, no copying, no selecting.
+  if (!(await reader.locator("#watermark").count())) fail("Reader page needs a watermark");
+  if (!(await reader.locator("#watermark").evaluate((node) => decodeURIComponent(getComputedStyle(node).backgroundImage))).includes("Priya")) fail("Watermark should carry the reader's name");
+  if (await reader.evaluate(() => getComputedStyle(document.querySelector(".book p")).userSelect) !== "none") fail("Text should not be selectable");
+  if (await reader.evaluate(() => document.dispatchEvent(new Event("copy", { bubbles: true, cancelable: true })))) fail("Copy should be blocked");
+  if (await reader.evaluate(() => document.querySelector(".book p").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })))) fail("Right-click should be blocked");
   await reader.locator("#larger").click();
   if (await reader.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--size").trim()) !== "21px") fail("Text size should grow");
-  // Once reading, the bar says how long is left; at the end, almost done.
   if (await reader.locator("#timeLeft").textContent() !== "") fail("Time left should wait until reading starts");
   await reader.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   await reader.waitForFunction(() => document.getElementById("timeLeft").textContent === "Almost done", null, { timeout: 3000 }).catch(() => fail("Time left should say almost done at the end"));
   await reader.evaluate(() => scrollTo(0, 0));
   if (process.env.SHOTS) await reader.screenshot({ path: process.env.SHOTS + "/23-reader.png" });
-  // A reader selects a passage and leaves a comment; the author sees it in Notes.
-  await reader.evaluate(() => {
-    const node = document.querySelector(".book p").firstChild;
-    const range = document.createRange();
-    range.setStart(node, 0);
-    range.setEnd(node, node.nodeValue.length);
-    window.getSelection().removeAllRanges();
-    window.getSelection().addRange(range);
-  });
-  await reader.locator("#commentFab").click();
-  await reader.locator("#commentName").fill("Priya");
+  // The forwarded link is useless on another device.
+  const thiefContext = await browser.newContext();
+  const thief = await thiefContext.newPage();
+  await thief.goto(shareUrl, { waitUntil: "domcontentloaded" });
+  await thief.locator(".message h1", { hasText: "Open on another device" }).waitFor({ timeout: 5000 }).catch(() => fail("A second device should be refused"));
+  if (await thief.locator(".book p").count()) fail("A second device should see no text");
+  await thiefContext.close();
+  // A note beside the paragraph; the author sees it in Notes, under the invite's name.
+  await reader.locator(".book p .para-note").first().click();
+  await reader.locator("#commentBox").waitFor();
   await reader.locator("#commentText").fill("I'd like more of the harbour here.");
   if (process.env.SHOTS) await reader.screenshot({ path: process.env.SHOTS + "/24-reader-comment.png" });
   await reader.locator("#commentSend").click();
   await reader.locator(".toast", { hasText: "Sent to the author" }).waitFor();
-  // Reading to the end is reported anonymously.
+  if (!(await reader.locator(".book p .para-note").first().getAttribute("class")).includes("noted")) fail("Noted paragraph should be marked");
   await reader.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await reader.waitForFunction(() => { try { return JSON.parse(localStorage.getItem("mm.readReported." + location.pathname.split("/")[2])).finished === true; } catch { return false; } }, null, { timeout: 6000 }).catch(() => fail("Reader progress was not reported"));
   // A one-tap reaction, no note needed; the author sees it in Insights.
   await reader.locator(".toast", { hasText: "Sent to the author" }).waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
-  await reader.evaluate(() => {
-    const node = document.querySelector(".book p").firstChild;
-    const range = document.createRange();
-    range.setStart(node, 0);
-    range.setEnd(node, node.nodeValue.length);
-    window.getSelection().removeAllRanges();
-    window.getSelection().addRange(range);
-  });
-  await reader.locator("#commentFab").click();
+  await reader.locator(".book p .para-note").first().click();
   await reader.locator('.reaction-chip[data-reaction="slow"]').click();
   if (await reader.locator('.reaction-chip[data-reaction="slow"]').getAttribute("aria-pressed") !== "true") fail("Reaction chip should toggle on");
   if (process.env.SHOTS) await reader.screenshot({ path: process.env.SHOTS + "/24b-reader-reaction.png" });
@@ -530,34 +531,32 @@ try {
   await page.evaluate(() => window.mmNotes.reloadReaderComments());
   await page.waitForFunction(() => document.getElementById("notesBadge").textContent === "1", null, { timeout: 3000 }).catch(async () => fail("Notes badge should count the reader comment: " + await page.locator("#notesBadge").innerText()));
   if (await page.locator("#commentsTabCount").textContent() !== "1") fail("Comments tab should count the reader comment");
-  await page.keyboard.press("Escape");
   await page.evaluate(() => window.mmNotes.open());
   await page.locator(".comment-row.reader .reader-tag", { hasText: "Reader · Priya" }).waitFor();
-  if (await page.locator(".comment-row.reader .comment-quote").innerText() !== "The harbour was quiet.") fail("Reader comment should quote the passage");
+  if (await page.locator(".comment-row.reader .comment-quote").innerText() !== "The harbour was quiet.") fail("Reader comment should quote the paragraph");
   await page.locator(".comment-row.reader button", { hasText: "Show" }).click();
-  await page.waitForFunction(() => Array.from(CSS.highlights.values()).some((highlight) => Array.from(highlight).some((range) => range.toString() === "The harbour was quiet.")), null, { timeout: 3000 }).catch(() => fail("Show should find the reader's passage"));
+  await page.waitForFunction(() => Array.from(CSS.highlights.values()).some((highlight) => Array.from(highlight).some((range) => range.toString() === "The harbour was quiet.")), null, { timeout: 3000 }).catch(() => fail("Show should find the reader's paragraph"));
   await page.evaluate(() => window.mmNotes.open());
   await page.locator(".comment-row.reader button", { hasText: "Resolve" }).click();
   await page.waitForFunction(() => document.getElementById("notesBadge").hidden, null, { timeout: 3000 }).catch(() => fail("Resolving should clear the badge"));
   await page.keyboard.press("Escape");
   await page.evaluate(() => window.mmTools.showInsights());
   await page.locator("#reactionTable .reaction-cell.has.slow", { hasText: "1" }).waitFor({ timeout: 5000 }).catch(() => fail("Reader reaction missing from Insights"));
-  if (!(await page.locator("#readerFunnelSummary").innerText()).includes("1 reader has opened your share link · 1 reached the end")) fail("Funnel summary wrong: " + await page.locator("#readerFunnelSummary").innerText());
+  if (!(await page.locator("#readerFunnelSummary").innerText()).includes("1 reader has started reading · 1 reached the end")) fail("Funnel summary wrong: " + await page.locator("#readerFunnelSummary").innerText());
   if (await page.locator("#readerFunnel .rhythm-row").count() !== 2) fail("Funnel should list both chapters");
   if (!(await page.locator("#reactionTrouble li").first().innerText()).includes("The harbour was quiet.")) fail("Slow passage should be listed");
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/24c-reactions-insights.png" });
   await page.locator("#clearReactions").click();
   await page.waitForFunction(() => window.mmNotes.readerReactions().length === 0 && window.mmNotes.readerProgress().length === 0, null, { timeout: 5000 }).catch(() => fail("Clearing reactions failed"));
   await page.keyboard.press("Escape");
-  // Overall thoughts at the end of the book, not tied to a passage.
+  // Overall thoughts at the end of the book, not tied to a paragraph.
   await reader.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await reader.locator("#overallButton").click();
-  if (await reader.locator("#commentSheet h2").innerText() !== "Your overall thoughts") fail("Overall sheet title wrong");
-  if (await reader.locator("#reactionRow").isVisible()) fail("Reactions need a passage, so they're hidden for overall thoughts");
+  if (await reader.locator("#commentBox h2").innerText() !== "Your overall thoughts") fail("Overall box title wrong");
+  if (await reader.locator("#reactionRow").isVisible()) fail("Reactions need a paragraph, so they're hidden for overall thoughts");
   await reader.locator("#commentText").fill("Loved the ending; the middle dragged a little.");
   await reader.locator("#commentSend").click();
   await reader.locator(".toast", { hasText: "Sent to the author" }).waitFor();
-  if (!(await reader.locator("#chapterSelect option").first().innerText()).startsWith("Chapter")) fail("Chapter menu should name the current chapter");
   await page.evaluate(() => window.mmNotes.reloadReaderComments());
   await page.evaluate(() => window.mmNotes.open());
   await page.locator(".comment-row.overall .reader-tag", { hasText: "Reader · Priya · overall thoughts" }).waitFor({ timeout: 5000 }).catch(() => fail("Overall thoughts missing from Notes"));
@@ -567,12 +566,13 @@ try {
   if (commentsFile.suggestedFilename() !== "harbour-lights-comments.md") fail("Comments file name: " + commentsFile.suggestedFilename());
   await page.locator(".comment-row.overall button", { hasText: "Resolve" }).click();
   await page.keyboard.press("Escape");
+  // Removing the reader ends the invitation at once.
   await page.evaluate(() => window.mmShare.open());
-  await page.locator("#shareRevoke").waitFor();
-  await page.locator("#shareRevoke").click();
-  await page.locator("#shareCreate").waitFor();
+  await page.locator(".reader-row .reader-status", { hasText: "Reading on one device" }).waitFor({ timeout: 5000 }).catch(() => fail("Roster should show the claimed device"));
+  await page.locator(".reader-row .reader-remove").click();
+  await page.locator("#readersNote", { hasText: "No readers yet" }).waitFor({ timeout: 5000 }).catch(() => fail("Removed reader should leave the roster"));
   await reader.reload({ waitUntil: "domcontentloaded" });
-  await reader.locator(".message h1", { hasText: "This link is turned off" }).waitFor();
+  await reader.locator(".message h1", { hasText: "withdrawn" }).waitFor();
   if (readerErrors.length) fail("Reader errors: " + readerErrors.join(" | "));
   await readerContext.close();
   await page.keyboard.press("Escape");

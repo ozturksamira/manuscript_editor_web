@@ -13,6 +13,7 @@ class FlaskApiIntegrationTest(unittest.TestCase):
     def test_json_import_matches_editor_contract(self):
         script = r'''
 import json
+import re
 import os
 import sys
 sys.path.insert(0, os.environ["MM_ROOT"])
@@ -152,26 +153,45 @@ assert client.get(f"/api/projects/{project_id}/notes").get_json()["notes"]["stru
 assert sorted(pitch_back) == ["bio", "comps", "logline", "query", "synopsis"] and pitch_back["logline"] == "A keeper finds a lantern." and len(pitch_back["query"]) == 8000
 assert client.get("/api/projects/99999/notes").status_code == 404
 
-# Share links: owner creates one, anyone can read safe reader HTML, owner turns it off.
-assert client.get(f"/api/projects/{project_id}/share").get_json()["share"] is None
-created = client.post(f"/api/projects/{project_id}/share")
+# Beta readers: personal invitations, one device each. The old open share
+# link is gone.
+assert client.post(f"/api/projects/{project_id}/share").status_code == 410
+assert client.get(f"/api/projects/{project_id}/readers").get_json()["readers"] == []
+assert client.post(f"/api/projects/{project_id}/readers", json={"name": "  "}).status_code == 400
+created = client.post(f"/api/projects/{project_id}/readers", json={"name": "Priya", "days": 30})
 assert created.status_code == 201, created.get_data(as_text=True)
-share = created.get_json()["share"]
-assert len(share["token"]) == 24 and share["url"].endswith("/read/" + share["token"]), share
-assert client.post(f"/api/projects/{project_id}/share").get_json()["share"]["token"] == share["token"]
+invite = created.get_json()
+token = invite["url"].rsplit("/", 1)[1]
+assert len(token) == 24 and invite["reader"]["name"] == "Priya" and invite["reader"]["expires_at"] and not invite["reader"]["claimed"], invite
+assert "token" not in json.dumps(client.get(f"/api/projects/{project_id}/readers").get_json()), "tokens are never sent back"
+second = client.post(f"/api/projects/{project_id}/readers", json={"name": "Sam"}).get_json()
+second_token = second["url"].rsplit("/", 1)[1]
+assert second["reader"]["expires_at"] is None
 before_share = client.get(f"/api/projects/{project_id}").get_json()["project"]["content"]
 client.post(f"/api/projects/{project_id}", json={"content": '<h1>Chapter One</h1><p onclick="steal()">The <em>lantern</em> swung.<script>alert(1)</script><img src=x onerror="alert(2)"></p>', "force": True})
 reader = app.test_client()
-public = reader.get(f"/api/read/{share['token']}")
-assert public.status_code == 200 and public.headers.get("Cache-Control") == "no-store"
+public = reader.get(f"/api/read/{token}")
+assert public.status_code == 200, public.get_data(as_text=True)
+for header, value in {"Cache-Control": "no-store, max-age=0", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"}.items():
+    assert public.headers.get(header) == value, (header, public.headers.get(header))
+assert "HttpOnly" in public.headers.get("Set-Cookie", "") and "SameSite=Strict" in public.headers.get("Set-Cookie", "")
 assert public.get_json()["html"] == "<h1>Chapter One</h1>\n<p>The <em>lantern</em> swung.</p>", public.get_json()["html"]
-assert reader.get(f"/read/{share['token']}").status_code == 200
+assert public.get_json()["reader"]["name"] == "Priya" and re.fullmatch(r"\d{4}-[0-9a-f]{6}", public.get_json()["reader"]["code"])
+assert reader.get(f"/api/read/{token}").status_code == 200, "the same device reads again"
+# Anyone else with the link is turned away, even with a made-up cookie.
+thief = app.test_client()
+assert thief.get(f"/api/read/{token}").status_code == 403
+thief.set_cookie(f"mmr_{invite['reader']['id']}", "guess", path="/api/read/")
+assert thief.get(f"/api/read/{token}").status_code == 403
+assert thief.post(f"/api/read/{token}/comments", json={"quote": "The lantern swung.", "text": "Mine now"}).status_code == 403
+read_page_response = reader.get(f"/read/{token}")
+assert read_page_response.status_code == 200 and read_page_response.headers.get("X-Robots-Tag") == "noindex, nofollow, noarchive"
 assert reader.get("/api/read/not-a-real-token-at-all").status_code == 404
-assert reader.get(f"/api/projects/{project_id}/share").status_code == 401
-sent = reader.post(f"/api/read/{share['token']}/comments", json={"name": "Priya", "quote": "The lantern swung.", "text": "Loved this image.\u0007"})
+assert reader.get(f"/api/projects/{project_id}/readers").status_code == 401
+sent = reader.post(f"/api/read/{token}/comments", json={"name": "Someone Else", "quote": "The lantern swung.", "text": "Loved this image.\u0007"})
 assert sent.status_code == 201, sent.get_data(as_text=True)
-assert reader.post(f"/api/read/{share['token']}/comments", json={"text": "  "}).status_code == 400
-assert reader.post(f"/api/read/{share['token']}/comments", json={"text": "x"}, headers={"Origin": "https://evil.example"}).status_code == 403
+assert reader.post(f"/api/read/{token}/comments", json={"text": "  "}).status_code == 400
+assert reader.post(f"/api/read/{token}/comments", json={"text": "x"}, headers={"Origin": "https://evil.example"}).status_code == 403
 feedback = client.get(f"/api/projects/{project_id}/reader-comments").get_json()["comments"]
 listed = [item for item in client.get("/api/projects").get_json()["projects"] if item["id"] == project_id][0]
 assert listed["shared"] is True and listed["reader_feedback"] == 1, listed
@@ -180,18 +200,21 @@ client.patch(f"/api/projects/{project_id}/reader-comments/{feedback[0]['id']}", 
 assert client.get(f"/api/projects/{project_id}/reader-comments").get_json()["comments"][0]["resolved"] is True
 client.delete(f"/api/projects/{project_id}/reader-comments/{feedback[0]['id']}")
 assert client.get(f"/api/projects/{project_id}/reader-comments").get_json()["comments"] == []
-assert reader.post(f"/api/read/{share['token']}/comments", json={"reaction": "slow", "quote": "The lantern swung."}).status_code == 201
-assert reader.post(f"/api/read/{share['token']}/comments", json={"reaction": "slow"}).status_code == 400
-assert reader.post(f"/api/read/{share['token']}/comments", json={"reaction": "meh", "quote": "x"}).status_code == 400
-assert reader.post(f"/api/read/{share['token']}/comments", json={"reaction": "loved", "quote": "Dawn.", "text": "Gorgeous."}).status_code == 201
+assert reader.post(f"/api/read/{token}/comments", json={"reaction": "slow", "quote": "The lantern swung."}).status_code == 201
+assert reader.post(f"/api/read/{token}/comments", json={"reaction": "slow"}).status_code == 400
+assert reader.post(f"/api/read/{token}/comments", json={"reaction": "meh", "quote": "x"}).status_code == 400
+assert reader.post(f"/api/read/{token}/comments", json={"reaction": "loved", "quote": "Dawn.", "text": "Gorgeous."}).status_code == 201
 reacted = client.get(f"/api/projects/{project_id}/reader-comments").get_json()
 assert [(r["reaction"], r["quote"]) for r in reacted["reactions"]] == [("slow", "The lantern swung."), ("loved", "Dawn.")]
 assert len(reacted["comments"]) == 1
-assert reader.post(f"/api/read/{share['token']}/progress", json={"reader": "r-aaaaaaaa", "chapter": 2, "chapters": 3}).status_code == 200
-assert reader.post(f"/api/read/{share['token']}/progress", json={"reader": "r-aaaaaaaa", "chapter": 1, "chapters": 3}).status_code == 200
-assert reader.post(f"/api/read/{share['token']}/progress", json={"reader": "r-bbbbbbbb", "chapter": 9, "chapters": 3, "finished": True}).status_code == 200
-assert reader.post(f"/api/read/{share['token']}/progress", json={"reader": "x", "chapter": 1}).status_code == 400
+# Progress is kept per invitation; a second reader on their own device.
+sam = app.test_client()
+assert reader.post(f"/api/read/{token}/progress", json={"chapter": 2, "chapters": 3}).status_code == 200
+assert reader.post(f"/api/read/{token}/progress", json={"chapter": 1, "chapters": 3}).status_code == 200
+assert sam.post(f"/api/read/{second_token}/progress", json={"chapter": 9, "chapters": 3, "finished": True}).status_code == 200
 assert client.get(f"/api/projects/{project_id}/reader-comments").get_json()["progress"] == [{"furthest": 2, "chapters": 3, "finished": False}, {"furthest": 3, "chapters": 3, "finished": True}]
+roster = client.get(f"/api/projects/{project_id}/readers").get_json()["readers"]
+assert [(r["name"], r["claimed"], r["opens"], r["progress"]["furthest"]) for r in roster] == [("Priya", True, 2, 2), ("Sam", True, 0, 3)], roster
 listed_readers = next(item for item in client.get("/api/projects").get_json()["projects"] if item["id"] == project_id)
 assert (listed_readers["readers"], listed_readers["readers_finished"]) == (2, 1), listed_readers
 assert client.delete(f"/api/projects/{project_id}/reader-reactions").status_code == 200
@@ -199,9 +222,19 @@ assert client.get(f"/api/projects/{project_id}/reader-comments").get_json()["rea
 assert client.get(f"/api/projects/{project_id}/reader-comments").get_json()["progress"] == []
 for c in reacted["comments"]:
     client.delete(f"/api/projects/{project_id}/reader-comments/{c['id']}")
-assert client.delete(f"/api/projects/{project_id}/share").get_json()["share"] is None
-assert reader.get(f"/api/read/{share['token']}").status_code == 404
-assert reader.post(f"/api/read/{share['token']}/comments", json={"text": "late"}).status_code == 404
+# A new link: the old one stops working, and the next device claims the new one.
+renewed = client.post(f"/api/projects/{project_id}/readers/{invite['reader']['id']}/link").get_json()
+new_token = renewed["url"].rsplit("/", 1)[1]
+assert new_token != token and renewed["reader"]["claimed"] is False
+assert reader.get(f"/api/read/{token}").status_code == 404
+assert thief.get(f"/api/read/{new_token}").status_code == 200
+assert reader.get(f"/api/read/{new_token}").status_code == 403
+# Removing a reader withdraws the invitation.
+assert client.delete(f"/api/projects/{project_id}/readers/{invite['reader']['id']}").get_json()["status"] == "removed"
+assert thief.get(f"/api/read/{new_token}").status_code == 404
+assert thief.post(f"/api/read/{new_token}/comments", json={"text": "late"}).status_code == 404
+assert [r["name"] for r in client.get(f"/api/projects/{project_id}/readers").get_json()["readers"]] == ["Sam"]
+client.delete(f"/api/projects/{project_id}/readers/{second['reader']['id']}")
 client.post(f"/api/projects/{project_id}", json={"content": before_share, "force": True})
 
 html_export = client.get(f"/api/projects/{project_id}/export/html")

@@ -200,34 +200,59 @@ await call(`/api/projects/${project.id}/notes`, { method: "PUT", body: { notes: 
 assert.deepEqual((await (await call(`/api/projects/${project.id}/notes`)).json()).notes.structure, { template: "", basis: "current", notes: {} });
 assert.equal((await call(`/api/projects/99999/notes`)).status, 404);
 
-// Share links: owner creates one, anyone can read the safe reader HTML, the
-// owner turns it off.
-assert.deepEqual((await (await call(`/api/projects/${project.id}/share`)).json()).share, null);
-const created = await call(`/api/projects/${project.id}/share`, { method: "POST" });
+// Beta readers: personal invitations, one device each. The old open share
+// link is gone.
+assert.equal((await call(`/api/projects/${project.id}/share`, { method: "POST" })).status, 410);
+assert.deepEqual((await (await call(`/api/projects/${project.id}/readers`)).json()).readers, []);
+assert.equal((await call(`/api/projects/${project.id}/readers`, { method: "POST", body: { name: " " } })).status, 400);
+const created = await call(`/api/projects/${project.id}/readers`, { method: "POST", body: { name: "Priya", days: 30 } });
 assert.equal(created.status, 201);
-const share = (await created.json()).share;
-assert.match(share.token, /^[A-Za-z0-9_-]{24}$/);
-assert.equal(share.url, ORIGIN + "/read/" + share.token);
-assert.equal((await (await call(`/api/projects/${project.id}/share`, { method: "POST" })).json()).share.token, share.token, "one link per project");
+const invite = await created.json();
+const inviteToken = invite.url.split("/").pop();
+assert.match(inviteToken, /^[A-Za-z0-9_-]{24}$/);
+assert.equal(invite.url, ORIGIN + "/read/" + inviteToken);
+assert.ok(invite.reader.expires_at && !invite.reader.claimed);
+assert.doesNotMatch(JSON.stringify(await (await call(`/api/projects/${project.id}/readers`)).json()), /token/, "tokens are never sent back");
+const stored = await env.DB.prepare("SELECT token_hash FROM reader_invites WHERE id = ?").bind(invite.reader.id).first();
+assert.notEqual(stored.token_hash, inviteToken, "only a hash of the inviteToken is stored");
+const second = await (await call(`/api/projects/${project.id}/readers`, { method: "POST", body: { name: "Sam" } })).json();
+const secondToken = second.url.split("/").pop();
 const beforeShare = (await (await call(`/api/projects/${project.id}`)).json()).project;
 await call(`/api/projects/${project.id}`, { method: "POST", body: { title: "Chapter One", content: '<h1>Chapter One</h1><p onclick="steal()">The <em>lantern</em> swung.<script>alert(1)</script><img src=x onerror="alert(2)"></p>' } });
 const ownerCookie = cookie;
+// The first device to open the link claims it.
 cookie = "";
-const readPublic = await call(`/api/read/${share.token}`);
+const readPublic = await call(`/api/read/${inviteToken}`);
 assert.equal(readPublic.status, 200);
-assert.equal(readPublic.headers.get("Cache-Control"), "no-store");
+assert.equal(readPublic.headers.get("Cache-Control"), "no-store, max-age=0");
+assert.equal(readPublic.headers.get("X-Frame-Options"), "DENY");
+assert.match(readPublic.headers.get("Set-Cookie"), /HttpOnly; SameSite=Strict.*Secure/);
+const readerCookie = cookie;
 const reading = await readPublic.json();
 assert.equal(reading.title, "Chapter One");
 assert.equal(reading.html, "<h1>Chapter One</h1>\n<p>The <em>lantern</em> swung.</p>");
 assert.doesNotMatch(reading.html, /script|onclick|onerror|img/);
-assert.equal((await call(`/read/${share.token}`)).status, 200, "reader page is public");
-assert.equal((await call(`/api/read/not-a-real-token-at-all`)).status, 404);
-assert.equal((await call(`/api/projects/${project.id}/share`)).status, 401, "managing links needs the owner");
-// Readers can leave feedback, which only the author sees.
-const sent = await call(`/api/read/${share.token}/comments`, { method: "POST", body: { name: "Priya", quote: "The lantern swung.", prefix: "", suffix: "", text: "Loved this image.\u0007" } });
+assert.equal(reading.reader.name, "Priya");
+assert.match(reading.reader.code, /^\d{4}-[0-9a-f]{6}$/);
+assert.equal((await call(`/api/read/${inviteToken}`)).status, 200, "the same device reads again");
+// Anyone else with the link is turned away, even with a made-up cookie.
+cookie = "";
+assert.equal((await call(`/api/read/${inviteToken}`)).status, 403);
+cookie = `mmr_${invite.reader.id}=guess`;
+assert.equal((await call(`/api/read/${inviteToken}`)).status, 403);
+assert.equal((await call(`/api/read/${inviteToken}/comments`, { method: "POST", body: { quote: "The lantern swung.", text: "Mine now" } })).status, 403);
+cookie = readerCookie;
+const readPage = await call(`/read/${inviteToken}`);
+assert.equal(readPage.status, 200, "reader page is served");
+assert.equal(readPage.headers.get("X-Robots-Tag"), "noindex, nofollow, noarchive");
+assert.equal((await call(`/api/read/not-a-real-inviteToken-at-all`)).status, 404);
+assert.equal((await call(`/api/projects/${project.id}/readers`)).status, 401, "managing readers needs the owner");
+// Readers can leave feedback, which only the author sees, under the name
+// the author gave them.
+const sent = await call(`/api/read/${inviteToken}/comments`, { method: "POST", body: { name: "Someone Else", quote: "The lantern swung.", prefix: "", suffix: "", text: "Loved this image.\u0007" } });
 assert.equal(sent.status, 201);
-assert.equal((await call(`/api/read/${share.token}/comments`, { method: "POST", body: { text: "   " } })).status, 400);
-assert.equal((await call(`/api/read/${share.token}/comments`, { method: "POST", headers: { Origin: "https://evil.example" }, body: { text: "x" } })).status, 403);
+assert.equal((await call(`/api/read/${inviteToken}/comments`, { method: "POST", body: { text: "   " } })).status, 400);
+assert.equal((await call(`/api/read/${inviteToken}/comments`, { method: "POST", headers: { Origin: "https://evil.example" }, body: { text: "x" } })).status, 403);
 assert.equal((await call(`/api/projects/${project.id}/reader-comments`)).status, 401);
 cookie = ownerCookie;
 const feedback = (await (await call(`/api/projects/${project.id}/reader-comments`)).json()).comments;
@@ -239,29 +264,53 @@ await call(`/api/projects/${project.id}/reader-comments/${feedback[0].id}`, { me
 assert.equal((await (await call(`/api/projects/${project.id}/reader-comments`)).json()).comments[0].resolved, true);
 await call(`/api/projects/${project.id}/reader-comments/${feedback[0].id}`, { method: "DELETE" });
 assert.deepEqual((await (await call(`/api/projects/${project.id}/reader-comments`)).json()).comments, []);
-// Quick reactions: a reaction alone is enough, but it needs a passage.
-assert.equal((await call(`/api/read/${share.token}/comments`, { method: "POST", body: { reaction: "slow", quote: "The lantern swung." } })).status, 201);
-assert.equal((await call(`/api/read/${share.token}/comments`, { method: "POST", body: { reaction: "slow" } })).status, 400);
-assert.equal((await call(`/api/read/${share.token}/comments`, { method: "POST", body: { reaction: "meh", quote: "x" } })).status, 400);
-assert.equal((await call(`/api/read/${share.token}/comments`, { method: "POST", body: { reaction: "loved", quote: "Dawn.", text: "Gorgeous." } })).status, 201);
+// Quick reactions: a reaction alone is enough, but it needs a paragraph.
+cookie = readerCookie;
+assert.equal((await call(`/api/read/${inviteToken}/comments`, { method: "POST", body: { reaction: "slow", quote: "The lantern swung." } })).status, 201);
+assert.equal((await call(`/api/read/${inviteToken}/comments`, { method: "POST", body: { reaction: "slow" } })).status, 400);
+assert.equal((await call(`/api/read/${inviteToken}/comments`, { method: "POST", body: { reaction: "meh", quote: "x" } })).status, 400);
+assert.equal((await call(`/api/read/${inviteToken}/comments`, { method: "POST", body: { reaction: "loved", quote: "Dawn.", text: "Gorgeous." } })).status, 201);
+cookie = ownerCookie;
 const reacted = await (await call(`/api/projects/${project.id}/reader-comments`)).json();
 assert.deepEqual(reacted.reactions.map((r) => [r.reaction, r.quote]), [["slow", "The lantern swung."], ["loved", "Dawn."]]);
 assert.equal(reacted.comments.length, 1);
-// Anonymous reading progress: only moves forward, one row per reader.
-assert.equal((await call(`/api/read/${share.token}/progress`, { method: "POST", body: { reader: "r-aaaaaaaa", chapter: 2, chapters: 3 } })).status, 200);
-assert.equal((await call(`/api/read/${share.token}/progress`, { method: "POST", body: { reader: "r-aaaaaaaa", chapter: 1, chapters: 3 } })).status, 200);
-assert.equal((await call(`/api/read/${share.token}/progress`, { method: "POST", body: { reader: "r-bbbbbbbb", chapter: 9, chapters: 3, finished: true } })).status, 200);
-assert.equal((await call(`/api/read/${share.token}/progress`, { method: "POST", body: { reader: "x", chapter: 1 } })).status, 400);
+// Reading progress per invitation: only moves forward.
+cookie = readerCookie;
+assert.equal((await call(`/api/read/${inviteToken}/progress`, { method: "POST", body: { chapter: 2, chapters: 3 } })).status, 200);
+assert.equal((await call(`/api/read/${inviteToken}/progress`, { method: "POST", body: { chapter: 1, chapters: 3 } })).status, 200);
+cookie = "";
+assert.equal((await call(`/api/read/${secondToken}/progress`, { method: "POST", body: { chapter: 9, chapters: 3, finished: true } })).status, 200);
+cookie = ownerCookie;
 assert.deepEqual((await (await call(`/api/projects/${project.id}/reader-comments`)).json()).progress, [{ furthest: 2, chapters: 3, finished: false }, { furthest: 3, chapters: 3, finished: true }]);
+const roster = (await (await call(`/api/projects/${project.id}/readers`)).json()).readers;
+assert.deepEqual(roster.map((r) => [r.name, r.claimed, r.opens, r.progress.furthest]), [["Priya", true, 2, 2], ["Sam", true, 0, 3]]);
 const listedReaders = (await (await call("/api/projects")).json()).projects.find((item) => item.id === project.id);
 assert.deepEqual([listedReaders.readers, listedReaders.readers_finished], [2, 1]);
 assert.equal((await call(`/api/projects/${project.id}/reader-reactions`, { method: "DELETE" })).status, 200);
 assert.deepEqual((await (await call(`/api/projects/${project.id}/reader-comments`)).json()).reactions, []);
 assert.deepEqual((await (await call(`/api/projects/${project.id}/reader-comments`)).json()).progress, []);
 for (const c of reacted.comments) await call(`/api/projects/${project.id}/reader-comments/${c.id}`, { method: "DELETE" });
-assert.deepEqual((await (await call(`/api/projects/${project.id}/share`, { method: "DELETE" })).json()).share, null);
-assert.equal((await call(`/api/read/${share.token}`)).status, 404, "a turned-off link stops working");
-assert.equal((await call(`/api/read/${share.token}/comments`, { method: "POST", body: { text: "late" } })).status, 404, "no feedback through a turned-off link");
+// A new link: the old one stops working, and the next device claims it.
+const renewed = await (await call(`/api/projects/${project.id}/readers/${invite.reader.id}/link`, { method: "POST" })).json();
+const newToken = renewed.url.split("/").pop();
+assert.notEqual(newToken, inviteToken);
+assert.equal(renewed.reader.claimed, false);
+cookie = readerCookie;
+assert.equal((await call(`/api/read/${inviteToken}`)).status, 404, "the old link stops working");
+cookie = "";
+assert.equal((await call(`/api/read/${newToken}`)).status, 200, "a new device claims the new link");
+const newDevice = cookie;
+cookie = readerCookie;
+assert.equal((await call(`/api/read/${newToken}`)).status, 403);
+// Removing a reader withdraws the invitation.
+cookie = ownerCookie;
+assert.equal((await (await call(`/api/projects/${project.id}/readers/${invite.reader.id}`, { method: "DELETE" })).json()).status, "removed");
+cookie = newDevice;
+assert.equal((await call(`/api/read/${newToken}`)).status, 404, "a removed reader's link stops working");
+assert.equal((await call(`/api/read/${newToken}/comments`, { method: "POST", body: { text: "late" } })).status, 404);
+cookie = ownerCookie;
+assert.deepEqual((await (await call(`/api/projects/${project.id}/readers`)).json()).readers.map((r) => r.name), ["Sam"]);
+await call(`/api/projects/${project.id}/readers/${second.reader.id}`, { method: "DELETE" });
 await call(`/api/projects/${project.id}`, { method: "POST", body: { title: beforeShare.title, content: beforeShare.content, force: true } });
 
 

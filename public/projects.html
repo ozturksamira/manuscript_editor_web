@@ -43,8 +43,24 @@ body.theme-night{--pearl:#1f1a17;--platinum:#2a231f;--tuscany:#6f5b4d;--umber:#c
 .card-spark{display:flex;align-items:flex-end;gap:10px;margin-top:12px}.spark-bars{display:flex;align-items:flex-end;gap:2px;height:26px;width:98px;flex:none}.spark-bars span{flex:1;background:var(--umber);border-radius:2px 2px 0 0;opacity:.85}.spark-bars span.zero{opacity:.25}.spark-label{font:11px system-ui,sans-serif;color:var(--umber)}
 .card-kicker.shared{color:#4f6b3d}.card-feedback{display:inline-block;margin-top:8px;padding:3px 10px;border-radius:999px;background:#e4ecdc;color:#3d5530;font:700 11px system-ui,sans-serif}body.theme-night .card-kicker.shared{color:#b7cfa3}body.theme-night .card-feedback{background:#2c3626;color:#cfe0c0}
 .text-results{margin:0 0 24px}.text-results-head{font:600 1.05rem "Playfair Display",Georgia,serif;color:var(--burgundy);margin:0 0 10px}.text-result{border:1px solid var(--line);border-radius:16px;background:var(--pearl);padding:12px 14px;margin:0 0 10px}.text-result-title{font:700 12px system-ui,sans-serif;color:var(--umber);letter-spacing:.02em;margin:0 0 6px}.text-snippet{display:block;padding:7px 9px;border-radius:10px;color:var(--ink,#2b211b);text-decoration:none;font:15px/1.5 Alice,Georgia,serif}.text-snippet:hover,.text-snippet:focus-visible{background:var(--platinum)}.snippet-chapter{display:inline-block;font:700 11px system-ui,sans-serif;color:var(--umber);margin-right:8px;text-transform:uppercase;letter-spacing:.05em}.text-snippet mark{background:#f1dcc2;color:inherit;border-radius:3px;padding:0 2px}
+.room-tabs{display:flex;justify-content:center;gap:4px;width:max-content;max-width:100%;margin:0 auto 30px;padding:4px;border:1px solid var(--line);border-radius:999px;background:var(--platinum)}
+.room-tab{border:0;background:transparent;color:var(--umber);padding:9px 20px;border-radius:999px;font:700 13px system-ui,sans-serif;cursor:pointer}
+.room-tab[aria-selected="true"]{background:var(--pearl);color:var(--burgundy);box-shadow:0 2px 8px rgba(63,48,39,.1)}
+.room-tab:focus-visible{outline:2px solid var(--umber);outline-offset:2px}
+.readers-panel{max-width:760px;margin:0 auto 40px;padding:24px;border:1px solid var(--line);border-radius:22px;background:rgba(239,232,226,.45);text-align:left}
+.readers-panel[hidden],#projectsPanel[hidden]{display:none}
+.readers-head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px}
+.readers-head h2{margin:0 0 4px;font:600 1.5rem "Playfair Display",Georgia,serif;color:var(--burgundy)}
+.readers-head p{margin:0;color:var(--umber);font-size:.95rem}
+.readers-pick{display:flex;gap:8px;align-items:center;font:700 11px system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--umber)}
+.readers-pick select{border:1px solid var(--line);border-radius:999px;background:var(--pearl);color:var(--burgundy);padding:8px 12px;font:14px system-ui,sans-serif;text-transform:none;letter-spacing:0;max-width:60vw}
+.readers-open{display:inline-block;margin-top:14px;color:var(--umber);font:700 13px system-ui,sans-serif}
+body.theme-night .room-tab[aria-selected="true"]{background:#2a231f;color:#efe3d6}
+body.theme-night .readers-panel{background:rgba(42,35,31,.6)}
+@media(max-width:560px){.readers-panel{padding:16px}.room-tab{padding:9px 16px}}
 </style>
 <script src="/account-menu.js" defer></script>
+<script src="/beta-readers.js" defer></script>
 </head>
 <body>
 <script src="/theme.js"></script>
@@ -58,6 +74,22 @@ body.theme-night{--pearl:#1f1a17;--platinum:#2a231f;--tuscany:#6f5b4d;--umber:#c
   <p class="intro">Every manuscript has its own space. Choose a project to continue editing, or create a new one when inspiration takes you elsewhere.</p>
   <div class="actions"><button class="new" onclick="newProject()">+ New project</button><button class="import-button" id="importButton" type="button" onclick="document.getElementById('importInput').click()">Import manuscript</button><input id="importInput" type="file" accept=".docx,.pdf,.txt,.md,.markdown" hidden></div>
   <p class="import-status" id="importStatus" role="status" aria-live="polite"></p>
+  <div class="room-tabs" role="tablist" aria-label="Writing room">
+    <button type="button" class="room-tab" id="tabProjects" role="tab" aria-selected="true" aria-controls="projectsPanel">Projects</button>
+    <button type="button" class="room-tab" id="tabReaders" role="tab" aria-selected="false" aria-controls="readersPanel" tabindex="-1">Beta readers</button>
+  </div>
+  <section class="readers-panel" id="readersPanel" role="tabpanel" aria-labelledby="tabReaders" hidden>
+    <div class="readers-head">
+      <div>
+        <h2>Beta readers</h2>
+        <p>Invite readers one by one. Their reactions and comments arrive in the project's Notes.</p>
+      </div>
+      <label class="readers-pick">Project <select id="readersProject" aria-label="Project to share"></select></label>
+    </div>
+    <div id="readersManager"></div>
+    <a class="readers-open" id="readersOpen" href="#">Open this project's feedback in Notes →</a>
+  </section>
+  <div id="projectsPanel" role="tabpanel" aria-labelledby="tabProjects">
   <section class="continue" id="continueCard" hidden aria-label="Continue writing">
     <div class="continue-text">
       <div class="continue-kicker">Pick up where you left off<span class="continue-streak" id="continueStreak" hidden></span></div>
@@ -79,6 +111,7 @@ body.theme-night{--pearl:#1f1a17;--platinum:#2a231f;--tuscany:#6f5b4d;--umber:#c
   </div>
   <section class="text-results" id="textResults" hidden aria-live="polite"></section>
   <section class="grid" id="projectGrid" aria-live="polite"></section>
+  </div>
   <footer>
     <div class="foot-links">
       <a class="foot-link" href="https://github.com/ozturksamira" target="_blank" rel="noopener" aria-label="GitHub — ozturksamira">
@@ -459,7 +492,47 @@ async function importManuscript(file){
 document.getElementById('importInput').addEventListener('change',function(event){const file=event.target.files[0];event.target.value='';importManuscript(file)});
 async function logout(){sessionStorage.removeItem('mm_session_token');await fetch('/logout',{method:'POST'});location.href='/'}
 async function loadAccount(){const response=await fetch('/api/account');if(response.ok){const data=await response.json();document.getElementById('accountEmail').textContent=data.email||''}else{location.href='/login/'}}
-loadAccount().then(loadProjects);
+// Tabs: Projects and Beta readers (?tab=readers&project=ID).
+const roomTabs=[document.getElementById('tabProjects'),document.getElementById('tabReaders')];
+let readersMountedFor=null;
+function showRoomTab(name){
+  const readers=name==='readers';
+  roomTabs.forEach(function(tab){const on=(tab.id==='tabReaders')===readers;tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1});
+  document.getElementById('projectsPanel').hidden=readers;
+  document.getElementById('readersPanel').hidden=!readers;
+  const params=new URLSearchParams(location.search);
+  if(readers)params.set('tab','readers');else{params.delete('tab');params.delete('project')}
+  const query=params.toString();
+  history.replaceState(null,'',location.pathname+(query?'?'+query:''));
+  if(readers)renderReadersPanel();
+}
+function renderReadersPanel(){
+  const select=document.getElementById('readersProject');
+  const params=new URLSearchParams(location.search);
+  const sorted=allProjects.slice().sort(function(a,b){return (b.shared?1:0)-(a.shared?1:0)||new Date(b.updated_at||0)-new Date(a.updated_at||0)});
+  const wanted=params.get('project')||select.value||(sorted[0]&&String(sorted[0].id))||'';
+  select.replaceChildren();
+  allProjects.slice().sort(function(a,b){return (a.title||'').localeCompare(b.title||'')}).forEach(function(project){
+    const option=document.createElement('option');option.value=String(project.id);option.textContent=(project.title||'Untitled manuscript')+(project.shared?' · shared':'');select.append(option);
+  });
+  const manager=document.getElementById('readersManager');
+  if(!allProjects.length){manager.replaceChildren(Object.assign(document.createElement('p'),{className:'empty',textContent:'Create a project first, then invite readers to it.'}));document.getElementById('readersOpen').hidden=true;return}
+  select.value=allProjects.some(function(p){return String(p.id)===wanted})?wanted:String(sorted[0].id);
+  const project=allProjects.find(function(p){return String(p.id)===select.value});
+  const open=document.getElementById('readersOpen');
+  open.hidden=false;open.href=(project.url||'#')+'?notes=1';
+  if(readersMountedFor!==select.value&&window.mmBetaReaders){window.mmBetaReaders.mount(manager,select.value);readersMountedFor=select.value}
+  params.set('project',select.value);history.replaceState(null,'',location.pathname+'?'+params.toString());
+}
+document.getElementById('readersProject').addEventListener('change',function(){readersMountedFor=null;const params=new URLSearchParams(location.search);params.set('project',this.value);history.replaceState(null,'',location.pathname+'?'+params.toString());renderReadersPanel()});
+roomTabs.forEach(function(tab){tab.addEventListener('click',function(){showRoomTab(tab.id==='tabReaders'?'readers':'projects')})});
+document.querySelector('.room-tabs').addEventListener('keydown',function(event){
+  if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+  event.preventDefault();
+  const next=event.key==='Home'?roomTabs[0]:event.key==='End'?roomTabs[1]:roomTabs[roomTabs.indexOf(document.activeElement)===0?1:0];
+  next.click();next.focus();
+});
+loadAccount().then(loadProjects).then(function(){if(new URLSearchParams(location.search).get('tab')==='readers')showRoomTab('readers')});
 </script>
 </body>
 </html>

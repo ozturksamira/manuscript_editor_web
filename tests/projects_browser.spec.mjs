@@ -78,6 +78,45 @@ try {
   await page.locator(".card h2", { hasText: "Autumn Letters (copy)" }).waitFor();
   if (await page.locator(".card").count() !== 4) fail("Duplicate did not add a card");
 
+  // Account menu: one button holds the email, Settings and Log out.
+  await page.waitForFunction(() => document.querySelector(".account-initial").textContent === "w");
+  if (await page.locator("#accountMenu").isVisible()) fail("Account menu should start closed");
+  await page.locator("#accountButton").click();
+  const menuItems = await page.locator("#accountMenu .account-item").allInnerTexts();
+  if (!menuItems.some((t) => /Settings/.test(t)) || !menuItems.some((t) => /Log out/.test(t)) || !menuItems.includes("Beta readers")) fail("Account menu items wrong: " + menuItems.join("|"));
+  if (await page.locator("#accountMenu .account-menu-email").innerText() !== "writer@example.test") fail("Account menu should show the email");
+  if (shots) await page.screenshot({ path: shots + "/projects-account-menu.png" });
+  await page.keyboard.press("Escape");
+  if (await page.locator("#accountMenu").isVisible()) fail("Escape should close the account menu");
+
+  // Beta readers tab: pick a project, see and invite its readers.
+  let invited = null;
+  await page.route("**/api/projects/*/readers", async (route) => {
+    if (route.request().method() === "POST") {
+      invited = { url: route.request().url(), body: route.request().postDataJSON() };
+      return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ reader: { id: 5, name: invited.body.name }, url: "http://127.0.0.1/read/abcdefghijklmnopqrstuvwx" }) });
+    }
+    const readers = route.request().url().includes("/projects/2/") ? [{ id: 4, name: "Priya", claimed: true, expired: false, last_seen_at: hoursAgo(1), expires_at: hoursAgo(-24 * 20), progress: { furthest: 2, chapters: 5, finished: false } }] : [];
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ readers }) });
+  });
+  await page.locator("#tabReaders").click();
+  if (!(await page.locator("#readersPanel").isVisible()) || await page.locator("#projectGrid").isVisible()) fail("Beta readers tab should replace the project grid");
+  if (!/tab=readers/.test(page.url())) fail("Tab should be in the URL: " + page.url());
+  if (!(await page.locator("#readersProject option:checked").innerText()).endsWith("· shared")) fail("A shared project should be picked first");
+  await page.locator("#readersProject").selectOption("2");
+  await page.locator(".reader-row .reader-status", { hasText: "Reading on one device" }).waitFor();
+  if (!(await page.locator(".reader-row .reader-status").innerText()).includes("chapter 2 of 5")) fail("Reader progress should show");
+  if (shots) await page.screenshot({ path: shots + "/projects-readers.png" });
+  await page.locator("#readersProject").selectOption("1");
+  await page.locator("#readersNote", { hasText: "No readers yet" }).waitFor();
+  await page.locator("#readerName").fill("Tom");
+  await page.locator("#readerInvite").click();
+  await page.locator("#inviteUrl").waitFor();
+  if (!invited || !invited.url.includes("/projects/1/readers") || invited.body.name !== "Tom" || invited.body.days !== 30) fail("Invite request wrong: " + JSON.stringify(invited));
+  if (await page.locator("#readersOpen").getAttribute("href") !== "/project/the-lantern-keeper/?notes=1") fail("Feedback link wrong");
+  await page.locator("#tabReaders").press("ArrowLeft");
+  if (!(await page.locator("#projectGrid").isVisible()) || /tab=readers/.test(page.url())) fail("Arrow key should switch back to Projects");
+
   // Import manuscript: the file is read in the browser, only real chapter
   // headings become sections, and the new project opens.
   let imported = null;

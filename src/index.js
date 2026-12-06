@@ -382,8 +382,80 @@ const clip = (value, max) => String(value == null ? "" : value).replace(/[\u0000
 function shareToken() {
   return b64url(crypto.getRandomValues(new Uint8Array(18)));
 }
-function sharePayload(row, url) {
-  return row ? { token: row.token, url: new URL("/read/" + row.token, url).toString(), created_at: row.created_at } : null;
+// Personal reader invitations. Each beta reader gets their own link; only a
+// SHA-256 hash of its token is stored (like a password), so a database
+// leak reveals no working link. The first device to open a link claims it
+// with a random secret kept in an HttpOnly cookie (also stored only as a
+// hash); any other device is turned away, so a link can't be passed on.
+const MAX_INVITES = 50;
+let invitesTableReady = false;
+async function ensureInvitesTable(env) {
+  if (invitesTableReady) return;
+  await run(env, "CREATE TABLE IF NOT EXISTS reader_invites (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, device_hash TEXT, created_at TEXT NOT NULL, expires_at TEXT, last_seen_at TEXT, opens INTEGER NOT NULL DEFAULT 0, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)");
+  await run(env, "CREATE INDEX IF NOT EXISTS idx_reader_invites_project ON reader_invites(project_id)");
+  invitesTableReady = true;
+}
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(value)));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+function inviteUrl(token, url) {
+  return new URL("/read/" + token, url).toString();
+}
+function invitePayload(row, progress) {
+  return {
+    id: Number(row.id),
+    name: row.name,
+    created_at: row.created_at,
+    expires_at: row.expires_at || null,
+    expired: Boolean(row.expires_at && row.expires_at < new Date().toISOString()),
+    claimed: Boolean(row.device_hash),
+    last_seen_at: row.last_seen_at || null,
+    opens: Number(row.opens || 0),
+    progress: progress ? { furthest: Number(progress.furthest), chapters: Number(progress.chapters), finished: Boolean(progress.finished) } : null,
+  };
+}
+// Headers for everything a reader receives: never cached or indexed, never
+// framed by another site, and no referrer that would leak the link.
+const READER_HEADERS = {
+  "Cache-Control": "no-store, max-age=0",
+  "X-Robots-Tag": "noindex, nofollow, noarchive",
+  "Referrer-Policy": "no-referrer",
+  "X-Frame-Options": "DENY",
+  "Content-Security-Policy": "frame-ancestors 'none'",
+  "X-Content-Type-Options": "nosniff",
+};
+const readerJson = (data, status = 200, extra = {}) => json(data, status, { ...READER_HEADERS, ...extra });
+function readCookie(request, name) {
+  const header = request.headers.get("Cookie") || "";
+  for (const part of header.split(";")) {
+    const [key, ...rest] = part.trim().split("=");
+    if (key === name) return rest.join("=");
+  }
+  return "";
+}
+// Checks a reader's link and device. Returns { invite, cookie } or
+// { error, status }. The first device to arrive claims the invitation.
+async function readerAccess(request, env, token) {
+  await ensureInvitesTable(env);
+  const invite = await first(env, "SELECT i.*, p.title AS project_title FROM reader_invites i JOIN projects p ON p.id = i.project_id AND p.user_id = i.user_id WHERE i.token_hash = ? LIMIT 1", await sha256Hex(token));
+  if (!invite) return { status: 404, error: "This invitation has been withdrawn or never existed." };
+  if (invite.expires_at && invite.expires_at < new Date().toISOString()) return { status: 410, error: "This invitation has expired. Ask the author for a new one." };
+  const cookieName = "mmr_" + invite.id;
+  const secret = readCookie(request, cookieName);
+  if (!invite.device_hash) {
+    const fresh = b64url(crypto.getRandomValues(new Uint8Array(32)));
+    const hash = await sha256Hex(fresh);
+    await run(env, "UPDATE reader_invites SET device_hash = ? WHERE id = ? AND device_hash IS NULL", hash, invite.id);
+    const claimed = await first(env, "SELECT device_hash FROM reader_invites WHERE id = ? LIMIT 1", invite.id);
+    if (!claimed || claimed.device_hash !== hash) return { status: 403, error: "This invitation is already open on another device." };
+    const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+    return { invite, cookie: `${cookieName}=${fresh}; Path=/api/read/; HttpOnly; SameSite=Strict; Max-Age=31536000${secure}` };
+  }
+  if (!secret || (await sha256Hex(secret)) !== invite.device_hash) {
+    return { status: 403, error: "This invitation is already open on another device. Each invitation works on one device only, so it can't be passed on. If you've changed device, ask the author for a new link." };
+  }
+  return { invite, cookie: "" };
 }
 let notesTableReady = false;
 // Words written per day for the newest 21 days of a synced writing log
@@ -575,65 +647,70 @@ async function handleApi(request, env) {
       }, 503);
     }
   }
-  // Public: a reader leaves feedback on a passage of a shared manuscript.
+  // A reader leaves feedback on a paragraph of the manuscript.
   const readCommentMatch = path.match(/^\/api\/read\/([A-Za-z0-9_-]{16,64})\/comments$/);
   if (readCommentMatch) {
     if (request.method !== "POST") return badMethod();
-    await ensureSharesTable(env);
+    const access = await readerAccess(request, env, readCommentMatch[1]);
+    if (access.error) return readerJson({ error: access.error }, access.status);
+    const share = access.invite;
     await ensureReaderCommentsTable(env);
-    const share = await first(env, "SELECT project_id, user_id FROM shares WHERE token = ? LIMIT 1", readCommentMatch[1]);
-    if (!share) return json({ error: "This link has been turned off or never existed." }, 404);
     const body = await request.json().catch(() => ({}));
-    const comment = { name: clip(body.name, 60).trim(), quote: clip(body.quote, 500).trim(), prefix: clip(body.prefix, 64), suffix: clip(body.suffix, 64), text: clip(body.text, 2000).trim() };
+    const comment = { name: clip(share.name, 60), quote: clip(body.quote, 500).trim(), prefix: clip(body.prefix, 64), suffix: clip(body.suffix, 64), text: clip(body.text, 2000).trim() };
     const reaction = READER_REACTIONS.has(body.reaction) ? body.reaction : "";
-    if (!comment.text && !reaction) return json({ error: "Write a comment or pick a reaction first." }, 400);
+    if (!comment.text && !reaction) return readerJson({ error: "Write a comment or pick a reaction first." }, 400);
     const now = new Date().toISOString();
     if (reaction) {
-      if (!comment.quote) return json({ error: "Select the passage you're reacting to." }, 400);
+      if (!comment.quote) return readerJson({ error: "Choose the paragraph you're reacting to." }, 400);
       await ensureReaderReactionsTable(env);
       const reacted = await first(env, "SELECT COUNT(*) AS n FROM reader_reactions WHERE project_id = ?", share.project_id);
-      if (Number(reacted && reacted.n) >= MAX_READER_REACTIONS) return json({ error: "This manuscript has received as many reactions as it can hold. Thank you!" }, 429);
+      if (Number(reacted && reacted.n) >= MAX_READER_REACTIONS) return readerJson({ error: "This manuscript has received as many reactions as it can hold. Thank you!" }, 429);
     }
     if (comment.text) {
       const count = await first(env, "SELECT COUNT(*) AS n FROM reader_comments WHERE project_id = ?", share.project_id);
-      if (Number(count && count.n) >= MAX_READER_COMMENTS) return json({ error: "This manuscript has received as many comments as it can hold. Thank you!" }, 429);
+      if (Number(count && count.n) >= MAX_READER_COMMENTS) return readerJson({ error: "This manuscript has received as many comments as it can hold. Thank you!" }, 429);
       await run(env, "INSERT INTO reader_comments (project_id, user_id, reader_name, quote, prefix, suffix, text, resolved, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)", share.project_id, share.user_id, comment.name, comment.quote, comment.prefix, comment.suffix, comment.text, now);
     }
     if (reaction) await run(env, "INSERT INTO reader_reactions (project_id, user_id, reaction, quote, prefix, suffix, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)", share.project_id, share.user_id, reaction, comment.quote, comment.prefix, comment.suffix, now);
-    return json({ status: "sent" }, 201);
+    return readerJson({ status: "sent" }, 201, access.cookie ? { "Set-Cookie": access.cookie } : {});
   }
 
-  // Public: how far an (anonymous) reader has got, so the author can see
-  // where readers stop. Only ever moves forward.
+  // How far a reader has got, so the author can see where readers stop.
+  // Only ever moves forward.
   const readProgressMatch = path.match(/^\/api\/read\/([A-Za-z0-9_-]{16,64})\/progress$/);
   if (readProgressMatch) {
     if (request.method !== "POST") return badMethod();
-    await ensureSharesTable(env);
-    const share = await first(env, "SELECT project_id, user_id FROM shares WHERE token = ? LIMIT 1", readProgressMatch[1]);
-    if (!share) return json({ error: "This link has been turned off or never existed." }, 404);
+    const access = await readerAccess(request, env, readProgressMatch[1]);
+    if (access.error) return readerJson({ error: access.error }, access.status);
+    const share = access.invite;
     const body = await request.json().catch(() => ({}));
-    const key = String(body.reader || "");
+    const key = "invite-" + share.id;
     const chapters = Math.max(0, Math.min(2000, Math.floor(Number(body.chapters) || 0)));
     const furthest = Math.max(0, Math.min(chapters, Math.floor(Number(body.chapter) || 0)));
-    if (!/^[A-Za-z0-9-]{8,64}$/.test(key)) return json({ error: "Missing reader id." }, 400);
     await ensureReaderProgressTable(env);
-    const known = await first(env, "SELECT 1 AS ok FROM reader_progress WHERE project_id = ? AND reader_key = ? LIMIT 1", share.project_id, key);
-    if (!known) {
-      const count = await first(env, "SELECT COUNT(*) AS n FROM reader_progress WHERE project_id = ?", share.project_id);
-      if (Number(count && count.n) >= MAX_READERS) return json({ status: "full" }, 202);
-    }
     await run(env, "INSERT INTO reader_progress (project_id, user_id, reader_key, furthest, chapters, finished, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(project_id, reader_key) DO UPDATE SET furthest = MAX(furthest, excluded.furthest), finished = MAX(finished, excluded.finished), chapters = excluded.chapters, updated_at = excluded.updated_at", share.project_id, share.user_id, key, furthest, chapters, body.finished ? 1 : 0, new Date().toISOString());
-    return json({ status: "saved" });
+    return readerJson({ status: "saved" });
   }
 
-  // Public: a shared manuscript, rebuilt as safe HTML for the reader page.
+  // The manuscript for an invited reader on their own device, rebuilt as
+  // safe HTML, with the reader's name for the page's watermark.
   const readMatch = path.match(/^\/api\/read\/([A-Za-z0-9_-]{16,64})$/);
   if (readMatch && request.method === "GET") {
-    await ensureSharesTable(env);
-    const row = await first(env, "SELECT p.title, p.content, p.updated_at FROM shares s JOIN projects p ON p.id = s.project_id AND p.user_id = s.user_id WHERE s.token = ? LIMIT 1", readMatch[1]);
-    if (!row) return json({ error: "This link has been turned off or never existed." }, 404, { "Cache-Control": "no-store" });
-    const content = row.content || "";
-    return json({ title: row.title || "Untitled manuscript", html: buildReaderHtml(content), words: countWords(htmlToText(content)), updated_at: row.updated_at }, 200, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+    const access = await readerAccess(request, env, readMatch[1]);
+    if (access.error) return readerJson({ error: access.error }, access.status);
+    const invite = access.invite;
+    const row = await first(env, "SELECT title, content, updated_at FROM projects WHERE id = ? AND user_id = ? LIMIT 1", invite.project_id, invite.user_id);
+    const now = new Date().toISOString();
+    await run(env, "UPDATE reader_invites SET last_seen_at = ?, opens = opens + 1 WHERE id = ?", now, invite.id);
+    const content = (row && row.content) || "";
+    return readerJson({
+      title: (row && row.title) || "Untitled manuscript",
+      html: buildReaderHtml(content),
+      words: countWords(htmlToText(content)),
+      updated_at: row && row.updated_at,
+      reader: { name: invite.name, code: String(invite.id).padStart(4, "0") + "-" + (await sha256Hex(invite.token_hash)).slice(0, 6) },
+      expires_at: invite.expires_at || null,
+    }, 200, access.cookie ? { "Set-Cookie": access.cookie } : {});
   }
 
   const user = await requireUser(request, env);
@@ -680,23 +757,53 @@ async function handleApi(request, env) {
     return json({ status: "cleared" });
   }
 
-  const shareMatch = path.match(/^\/api\/projects\/(\d+)\/share$/);
-  if (shareMatch) {
-    const projectId = Number(shareMatch[1]);
+  // The old open share link is gone: anyone holding it could pass it on.
+  if (/^\/api\/projects\/\d+\/share$/.test(path)) {
+    return json({ error: "Open share links have been replaced by personal reader invitations (Projects → Beta readers)." }, 410);
+  }
+
+  // Personal reader invitations for a project.
+  const readersMatch = path.match(/^\/api\/projects\/(\d+)\/readers(?:\/(\d+)(\/link)?)?$/);
+  if (readersMatch) {
+    const projectId = Number(readersMatch[1]);
     const project = await first(env, "SELECT id FROM projects WHERE id = ? AND user_id = ? LIMIT 1", projectId, user.id);
     if (!project) return json({ error: "Project not found." }, 404);
-    await ensureSharesTable(env);
-    const existing = await first(env, "SELECT token, created_at FROM shares WHERE project_id = ? AND user_id = ? LIMIT 1", projectId, user.id);
-    if (request.method === "GET") return json({ share: sharePayload(existing, request.url) });
-    if (request.method === "POST") {
-      if (existing) return json({ share: sharePayload(existing, request.url) });
-      const row = { token: shareToken(), created_at: new Date().toISOString() };
-      await run(env, "INSERT INTO shares (token, project_id, user_id, created_at) VALUES (?, ?, ?, ?)", row.token, projectId, user.id, row.created_at);
-      return json({ share: sharePayload(row, request.url) }, 201);
+    await ensureInvitesTable(env);
+    await ensureReaderProgressTable(env);
+    const inviteId = readersMatch[2] ? Number(readersMatch[2]) : null;
+    if (!inviteId && request.method === "GET") {
+      const rows = await all(env, "SELECT * FROM reader_invites WHERE project_id = ? AND user_id = ? ORDER BY created_at, id", projectId, user.id);
+      const progress = new Map((await all(env, "SELECT reader_key, furthest, chapters, finished FROM reader_progress WHERE project_id = ? AND user_id = ?", projectId, user.id)).map((row) => [row.reader_key, row]));
+      return json({ readers: rows.map((row) => invitePayload(row, progress.get("invite-" + row.id))) });
     }
-    if (request.method === "DELETE") {
-      await run(env, "DELETE FROM shares WHERE project_id = ? AND user_id = ?", projectId, user.id);
-      return json({ share: null });
+    if (!inviteId && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const name = clip(body.name, 60).trim();
+      if (!name) return json({ error: "Give the reader a name, so you know whose feedback is whose." }, 400);
+      const count = await first(env, "SELECT COUNT(*) AS n FROM reader_invites WHERE project_id = ? AND user_id = ?", projectId, user.id);
+      if (Number(count && count.n) >= MAX_INVITES) return json({ error: "A project can have up to " + MAX_INVITES + " readers. Remove one first." }, 400);
+      const days = Math.floor(Number(body.days) || 0);
+      const expires = days > 0 ? new Date(Date.now() + Math.min(days, 365) * 86400000).toISOString() : null;
+      const token = shareToken();
+      const now = new Date().toISOString();
+      await run(env, "INSERT INTO reader_invites (project_id, user_id, name, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)", projectId, user.id, name, await sha256Hex(token), now, expires);
+      const row = await first(env, "SELECT * FROM reader_invites WHERE token_hash = ? LIMIT 1", await sha256Hex(token));
+      return json({ reader: invitePayload(row), url: inviteUrl(token, request.url) }, 201);
+    }
+    const invite = inviteId ? await first(env, "SELECT * FROM reader_invites WHERE id = ? AND project_id = ? AND user_id = ? LIMIT 1", inviteId, projectId, user.id) : null;
+    if (inviteId && !invite) return json({ error: "Reader not found." }, 404);
+    // A new link for the same reader: the old link stops working and the
+    // next device to open the new one claims it.
+    if (invite && readersMatch[3] && request.method === "POST") {
+      const token = shareToken();
+      await run(env, "UPDATE reader_invites SET token_hash = ?, device_hash = NULL WHERE id = ?", await sha256Hex(token), invite.id);
+      const row = await first(env, "SELECT * FROM reader_invites WHERE id = ? LIMIT 1", invite.id);
+      return json({ reader: invitePayload(row), url: inviteUrl(token, request.url) });
+    }
+    if (invite && !readersMatch[3] && request.method === "DELETE") {
+      await run(env, "DELETE FROM reader_invites WHERE id = ?", invite.id);
+      await run(env, "DELETE FROM reader_progress WHERE project_id = ? AND reader_key = ?", projectId, "invite-" + invite.id);
+      return json({ status: "removed" });
     }
     return badMethod();
   }
@@ -730,7 +837,8 @@ async function handleApi(request, env) {
     // Which projects are shared, and how much reader feedback is still open.
     await ensureSharesTable(env);
     await ensureReaderCommentsTable(env);
-    const shared = new Set((await all(env, "SELECT project_id FROM shares WHERE user_id = ?", user.id)).map((row) => Number(row.project_id)));
+    await ensureInvitesTable(env);
+    const shared = new Set((await all(env, "SELECT project_id FROM reader_invites WHERE user_id = ?", user.id)).map((row) => Number(row.project_id)));
     const feedback = new Map((await all(env, "SELECT project_id, COUNT(*) AS n FROM reader_comments WHERE user_id = ? AND resolved = 0 GROUP BY project_id", user.id)).map((row) => [Number(row.project_id), Number(row.n)]));
     await ensureReaderProgressTable(env);
     const readers = new Map((await all(env, "SELECT project_id, COUNT(*) AS n, SUM(finished) AS done FROM reader_progress WHERE user_id = ? GROUP BY project_id", user.id)).map((row) => [Number(row.project_id), { readers: Number(row.n), finished: Number(row.done || 0) }]));
@@ -910,6 +1018,7 @@ async function handleApi(request, env) {
     await run(env, "DELETE FROM snapshots WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
     await run(env, "DELETE FROM project_notes WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
     await run(env, "DELETE FROM shares WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
+    await run(env, "DELETE FROM reader_invites WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
     await run(env, "DELETE FROM reader_comments WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
     await run(env, "DELETE FROM reader_reactions WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
     await run(env, "DELETE FROM reader_progress WHERE project_id = ? AND user_id = ?", projectId, user.id).catch(() => {});
@@ -982,6 +1091,7 @@ async function handleApi(request, env) {
     await run(env, "DELETE FROM snapshots WHERE user_id = ?", user.id).catch(() => {});
     await run(env, "DELETE FROM project_notes WHERE user_id = ?", user.id).catch(() => {});
     await run(env, "DELETE FROM shares WHERE user_id = ?", user.id).catch(() => {});
+    await run(env, "DELETE FROM reader_invites WHERE user_id = ?", user.id).catch(() => {});
     await run(env, "DELETE FROM reader_comments WHERE user_id = ?", user.id).catch(() => {});
     await run(env, "DELETE FROM reader_reactions WHERE user_id = ?", user.id).catch(() => {});
     await run(env, "DELETE FROM reader_progress WHERE user_id = ?", user.id).catch(() => {});
@@ -1040,7 +1150,12 @@ export default {
         return asset(request, env, url.pathname === "/" ? "/index.html" : "/login.html");
       }
       // Share links open the public reader page.
-      if (/^\/read\/[A-Za-z0-9_-]{16,64}\/?$/.test(url.pathname)) return asset(request, env, "/read.html");
+      if (/^\/read\/[A-Za-z0-9_-]{16,64}\/?$/.test(url.pathname)) {
+        const page = await asset(request, env, "/read.html");
+        const headers = new Headers(page.headers);
+        for (const [key, value] of Object.entries(READER_HEADERS)) headers.set(key, value);
+        return new Response(page.body, { status: page.status, headers });
+      }
       if (url.pathname === "/404.html") return asset(request, env, "/not_found.html");
       // A path with a file extension is a static file (scripts, styles,
       // images). Serve it as-is so a route pattern that happens to match it,

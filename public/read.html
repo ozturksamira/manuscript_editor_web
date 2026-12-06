@@ -37,20 +37,30 @@ main{max-width:40em;margin:0 auto;padding:48px 24px 120px;font-size:var(--size);
 .message p{color:var(--umber);font:15px/1.6 system-ui,sans-serif}
 body.theme-night{--pearl:#1d1815;--paper:#2a231f;--ink:#e9ddd1;--umber:#c9a27e;--burgundy:#efe3d6;--line:#3a302a}
 body.theme-night .bar{background:rgba(29,24,21,.92)}
-.comment-fab{position:absolute;z-index:6;border:0;border-radius:999px;background:var(--umber);color:var(--pearl);padding:7px 13px;font:700 12px system-ui,sans-serif;box-shadow:0 6px 18px rgba(46,28,14,.25);cursor:pointer}
-.sheet{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(520px,calc(100% - 24px));z-index:7;background:var(--paper);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 50px rgba(46,28,14,.3);padding:16px;font:14px system-ui,sans-serif}
-.sheet h2{margin:0 0 8px;font:600 1.05rem "Playfair Display",Georgia,serif;color:var(--burgundy)}
-.sheet blockquote{margin:0 0 10px;padding:6px 10px;border-left:3px solid var(--umber);color:var(--umber);font:italic 14px/1.5 Alice,Georgia,serif;max-height:5.5em;overflow:auto}
-.sheet input,.sheet textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--pearl);color:var(--ink);padding:8px 10px;font:14px system-ui,sans-serif;margin:0 0 8px}
-.sheet textarea{min-height:90px;resize:vertical;font:15px/1.5 Alice,Georgia,serif}
+.para{position:relative}
+.para-note{position:absolute;right:-2.7em;top:.1em;width:1.9em;height:1.9em;border:1px solid var(--line);border-radius:50%;background:var(--paper);color:var(--umber);font:15px/1 system-ui,sans-serif;cursor:pointer;opacity:.55;text-indent:0;transition:opacity .15s}
+.para:hover .para-note,.para-note:focus-visible,.para-note.noted{opacity:1}
+.para-note.noted{background:var(--umber);border-color:var(--umber);color:var(--pearl)}
+.para-box{margin:.8em 0 1.2em;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--paper);box-shadow:0 10px 30px rgba(46,28,14,.12);font:14px system-ui,sans-serif;text-indent:0;text-align:left}
+.para-box h2{margin:0 0 8px;font:600 1.05rem "Playfair Display",Georgia,serif;color:var(--burgundy)}
+.para-box textarea{width:100%;min-height:84px;resize:vertical;border:1px solid var(--line);border-radius:10px;background:var(--pearl);color:var(--ink);padding:8px 10px;font:15px/1.5 Alice,Georgia,serif;margin:0 0 8px;user-select:text;-webkit-user-select:text}
 .sheet-actions{display:flex;justify-content:flex-end;gap:8px;align-items:center}
 .sheet-actions span{margin-right:auto;color:var(--umber);font-size:12px}
-.sheet button{border:1px solid var(--line);background:var(--pearl);color:var(--burgundy);border-radius:999px;padding:7px 14px;font:700 12px system-ui,sans-serif;cursor:pointer}
-.sheet button.primary{background:var(--umber);border-color:var(--umber);color:var(--pearl)}
+.para-box button:not(.reaction-chip){border:1px solid var(--line);background:var(--pearl);color:var(--burgundy);border-radius:999px;padding:7px 14px;font:700 12px system-ui,sans-serif;cursor:pointer}
+.para-box button.primary{background:var(--umber);border-color:var(--umber);color:var(--pearl)}
+/* Protection: no selecting or callouts; the text hides when the page
+   isn't in front; nothing prints; a watermark with the reader's name. */
+body.protected main{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body.protected .para-box textarea{-webkit-user-select:text;user-select:text}
+.watermark{position:fixed;inset:0;z-index:3;pointer-events:none;background-repeat:repeat}
+body.theme-night .watermark{filter:invert(1) brightness(1.6)}
+.shield-note{display:none}
+body.protected.away main,body.protected.shielded main{filter:blur(14px);opacity:.35}
+body.protected.away .shield-note,body.protected.shielded .shield-note{display:grid;position:fixed;inset:0;z-index:9;place-items:center;font:600 1.1rem "Playfair Display",Georgia,serif;color:var(--burgundy);pointer-events:none}
 .hint{max-width:40em;margin:-40px auto 40px;text-align:center;color:var(--umber);font:12.5px system-ui,sans-serif}
-.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--burgundy);color:var(--pearl);padding:9px 16px;border-radius:999px;font:13px system-ui,sans-serif;z-index:8}
-@media (max-width:600px){main{padding:28px 18px 90px}.bar{padding:8px 10px}.bar-title{display:none}}
-@media print{.bar,.progress{display:none}main{max-width:none}}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--burgundy);color:var(--pearl);padding:9px 16px;border-radius:999px;font:13px system-ui,sans-serif;z-index:10}
+@media (max-width:600px){main{padding:28px 40px 90px 18px}.bar{padding:8px 10px}.bar-title{display:none}.para-note{right:-2.15em;width:1.7em;height:1.7em;font-size:13px;opacity:.8}}
+@media print{body>*{display:none!important}body::after{content:"Printing is turned off for this manuscript.";display:block;margin:40vh auto 0;text-align:center;font:16px system-ui,sans-serif}}
 .reaction-row{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.reaction-chip{border:1px solid var(--line,#d8cbbd);background:transparent;color:inherit;border-radius:999px;padding:5px 11px;font:13px system-ui,sans-serif;cursor:pointer}.reaction-chip[aria-pressed="true"]{background:#7b5c4b;border-color:#7b5c4b;color:#fff}
 .hint.privacy{font-size:12px;opacity:.75;margin-top:-6px}
 .overall{margin:2.5em 0 0;padding:22px;border:1px solid var(--line);border-radius:18px;text-align:center;font:15px/1.6 system-ui,sans-serif}.overall p{margin:0 0 12px;opacity:.85}.overall button{border:0;border-radius:999px;padding:10px 18px;background:var(--umber);color:#fff;font:700 14px system-ui,sans-serif;cursor:pointer}
@@ -69,6 +79,7 @@ body.theme-night .bar{background:rgba(29,24,21,.92)}
     <button type="button" data-theme-toggle aria-pressed="false">☾</button>
   </span>
 </header>
+<div class="shield-note" aria-hidden="true">Paused — come back to keep reading</div>
 <main id="reader" aria-live="polite"><p class="message">Opening the manuscript…</p></main>
 <script src="/theme.js"></script>
 <script src="/read.js"></script>

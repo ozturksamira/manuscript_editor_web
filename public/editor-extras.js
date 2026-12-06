@@ -824,7 +824,7 @@
       const total = Math.max(...progress.map((item) => item.chapters), 0);
       const finished = progress.filter((item) => item.finished).length;
       container.append(el("h3", { class: "tool-subhead", text: "Where readers stop" }));
-      container.append(el("p", { class: "tool-note", id: "readerFunnelSummary", text: progress.length + (progress.length === 1 ? " reader has" : " readers have") + " opened your share link · " + finished + " reached the end." }));
+      container.append(el("p", { class: "tool-note", id: "readerFunnelSummary", text: progress.length + (progress.length === 1 ? " reader has" : " readers have") + " started reading · " + finished + " reached the end." }));
       if (total > 0) {
         const box = el("div", { class: "reader-funnel", id: "readerFunnel" });
         for (let n = 1; n <= total; n += 1) {
@@ -1142,7 +1142,7 @@
       .filter(({ item }) => showResolved || !item.resolved)
       .sort((a, b) => (a.spot ? a.spot.start : Infinity) - (b.spot ? b.spot.start : Infinity));
     const resolvedCount = allComments().filter((item) => item.resolved).length;
-    if (!list.length) commentsPane.append(el("p", { class: "tool-note", text: allComments().length ? "All comments are resolved." : "No comments yet. Select a passage in the manuscript and choose “＋ Comment”. Beta readers can comment too, on a share link (Project ▾ Share with beta readers)." }));
+    if (!list.length) commentsPane.append(el("p", { class: "tool-note", text: allComments().length ? "All comments are resolved." : "No comments yet. Select a passage in the manuscript and choose “＋ Comment”. Beta readers you invite can comment too (Project ▾ Share with beta readers)." }));
     list.forEach(({ item, spot }) => {
       const resolve = item.reader
         ? () => updateReaderComment(item, "PATCH", { resolved: !item.resolved })
@@ -2051,6 +2051,15 @@ window.mmTidyHeadings = tidyHeadings;
     setTimeout(() => T.openFindBar(query, { wholeWord: false, matchCase: false }), 150);
   });
 
+  // Opened from the projects page's Beta readers tab: show readers' comments.
+  document.addEventListener("mm:project-loaded", () => {
+    const params = new URLSearchParams(location.search);
+    if (!params.has("notes")) return;
+    params.delete("notes");
+    history.replaceState(history.state, "", location.pathname + (params.toString() ? "?" + params : "") + location.hash);
+    setTimeout(() => window.mmNotes && window.mmNotes.open("comments"), 150);
+  });
+
   // Rewrite every text node with a function, as one undoable bulk change.
   function fixEverywhere(label, transform) {
     return T.runBulkChange(label, () => {
@@ -2650,74 +2659,21 @@ window.mmTidyHeadings = tidyHeadings;
   window.mmStructure = { open, render };
 })();
 
-// ------------------------------------------------------------------ share link
-// A private, read-only link for beta readers. It always shows the latest
-// saved text, never notes or comments, and can be turned off at any time.
+// ------------------------------------------------------------------ beta readers
+// Personal, one-device invitations for beta readers (beta-readers.js).
 (function shareLink() {
   const T = window.mmTools;
   if (!T) return;
   const { el, createModal, openModal } = T;
-  const modal = createModal("share", "Share with beta readers", "A private, read-only link. Readers see the latest saved version in a clean book layout, with no account needed. They can't edit or see your notes, but they can select a passage and send you a comment: it arrives in Notes, marked as from a reader.");
+  const modal = createModal("share", "Share with beta readers", "Readers see the latest saved version in a clean book layout, with no account needed. They can't edit or see your notes; their reactions and comments arrive in Notes, marked as from a reader.");
   modal.modal.classList.add("share-modal");
   const body = el("div", { class: "share-body", id: "shareBody" });
   modal.body.append(body);
-  const api = () => "/api/projects/" + encodeURIComponent(activeProjectId) + "/share";
-
-  function render(share) {
-    body.replaceChildren();
-    if (!share) {
-      body.append(
-        el("p", { class: "tool-note", text: "No link yet. Anyone you give the link to will be able to read this manuscript until you turn it off." }),
-        el("button", { type: "button", class: "share-button primary", id: "shareCreate", text: "Create a reading link", onclick: () => change("POST") }),
-      );
-      return;
-    }
-    const field = el("input", { class: "settings-field share-url", id: "shareUrl", type: "text", readonly: "readonly", value: share.url, "aria-label": "Reading link" });
-    field.addEventListener("focus", () => field.select());
-    const copy = el("button", { type: "button", class: "share-button primary", id: "shareCopy", text: "Copy link", onclick: async () => {
-      try { await navigator.clipboard.writeText(share.url); copy.textContent = "Copied"; setTimeout(() => { copy.textContent = "Copy link"; }, 1600); }
-      catch { field.focus(); field.select(); }
-    } });
-    body.append(
-      el("div", { class: "share-row" }, [field, copy]),
-      el("p", { class: "tool-note", text: "Shared since " + new Date(share.created_at).toLocaleDateString(undefined, { dateStyle: "medium" }) + ". Changes appear for readers as soon as they're saved." }),
-      el("div", { class: "share-row" }, [
-        el("a", { class: "share-button", href: share.url, target: "_blank", rel: "noopener", text: "Open reader view" }),
-        el("button", { type: "button", class: "share-button danger", id: "shareRevoke", text: "Turn off link", onclick: () => {
-          if (window.confirm("Turn off this link? Anyone who has it will no longer be able to read the manuscript. A new link can be made later.")) change("DELETE");
-        } }),
-      ]),
-    );
-  }
-
-  async function change(method) {
-    if (method === "POST") {
-      const saved = await saveProject();
-      if (!saved) { showToast("Save the manuscript before sharing it."); return; }
-    }
-    try {
-      const response = await fetch(api(), { method });
-      if (!response.ok) throw new Error("failed");
-      const data = await response.json();
-      render(data.share);
-      showToast(data.share ? "Reading link created." : "Link turned off.");
-      if (data.share) { const field = document.getElementById("shareUrl"); if (field) field.focus(); }
-    } catch {
-      showToast("The link could not be changed. Check your connection and try again.");
-    }
-  }
-
-  async function open() {
-    if (!activeProjectId) return;
-    body.replaceChildren(el("p", { class: "tool-note", text: "Loading…" }));
+  function open() {
+    if (!activeProjectId || !window.mmBetaReaders) return;
+    window.mmBetaReaders.mount(body, activeProjectId);
     openModal(modal.backdrop);
-    try {
-      const response = await fetch(api());
-      if (!response.ok) throw new Error("failed");
-      render((await response.json()).share);
-    } catch {
-      body.replaceChildren(el("p", { class: "tool-note", text: "Sharing isn't available right now. Check your connection and try again." }));
-    }
+    setTimeout(() => { const field = document.getElementById("readerName"); if (field) field.focus(); }, 50);
   }
   window.mmShare = { open };
 })();
