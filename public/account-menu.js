@@ -32,6 +32,10 @@ body.theme-night .account-button{color:#efe3d6;border-color:rgba(239,227,214,.25
 .acct-actions{display:flex;justify-content:flex-end;gap:7px;margin-top:14px}
 .acct-actions button{border:1px solid var(--line,#e3d9cf);background:transparent;border-radius:999px;color:var(--burgundy,#4e3a2f);padding:9px 13px;cursor:pointer}
 .acct-actions .danger{background:#6d3428;border-color:#6d3428;color:#f7f5f2;font-weight:700}
+.acct-sessions{margin-top:16px;padding-top:14px;border-top:1px solid var(--line,#e3d9cf)}
+.acct-sessions p{margin:6px 0 10px;font-size:13px;line-height:1.6;color:var(--umber,#7b5c4b)}
+.acct-sessions button{border:1px solid var(--line,#e3d9cf);background:transparent;border-radius:999px;color:var(--burgundy,#4e3a2f);padding:9px 14px;font:700 12px system-ui,sans-serif;cursor:pointer}
+.acct-sessions .acct-sessions-status{min-height:1.2em;margin:8px 0 0}
 body.theme-night .acct-modal{background:#221c18;border-color:#4a3c34}
 body.theme-night .acct-modal h2{color:#efe3d6}`;
   document.head.append(style);
@@ -107,10 +111,40 @@ body.theme-night .acct-modal h2{color:#efe3d6}`;
         location.href = "/";
       });
     }
+    addSessionsBlock(settingsDialog);
     settingsDialog.querySelector(".acct-email").textContent = email && email.textContent.trim() ? "Signed in as " + email.textContent.trim() + "." : "";
     settingsDialog.hidden = false;
     settingsDialog.querySelector("#deletePassword").focus();
   }
+
+  // "Sign out everywhere else", added to whichever Settings dialog the page has.
+  function addSessionsBlock(dialog) {
+    const modal = dialog && dialog.querySelector("section");
+    if (!modal || modal.querySelector(".acct-sessions")) return;
+    const block = document.createElement("div");
+    block.className = "acct-sessions";
+    block.innerHTML = '<strong>Signed in somewhere you shouldn\'t be?</strong><p>Sign out of every other browser and device at once. You stay signed in here.</p><button type="button" id="signOutOthers">Sign out everywhere else</button><p class="acct-sessions-status" id="signOutOthersStatus" role="status"></p>';
+    const deleteBox = modal.querySelector(".delete-box, .acct-delete");
+    modal.insertBefore(block, deleteBox || null);
+    const go = block.querySelector("#signOutOthers");
+    const status = block.querySelector("#signOutOthersStatus");
+    go.addEventListener("click", async () => {
+      go.disabled = true;
+      status.textContent = "";
+      try {
+        const response = await fetch("/api/account/sign-out-others", { method: "POST", credentials: "include" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "That didn't go through. Try again.");
+        if (data.token && sessionStorage.getItem("mm_session_token")) sessionStorage.setItem("mm_session_token", data.token);
+        status.textContent = "Done. Every other browser and device has been signed out.";
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        go.disabled = false;
+      }
+    });
+  }
+  addSessionsBlock(document.getElementById("settingsBackdrop"));
 
   const showInitial = () => { const text = (email && email.textContent.trim()) || ""; initial.textContent = text ? text[0] : "·"; button.title = text || "Account"; };
   showInitial();

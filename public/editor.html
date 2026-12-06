@@ -493,7 +493,7 @@ body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.them
 <div class="modal-backdrop" id="settingsBackdrop">
   <section class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <h2 id="settingsTitle">Account settings</h2>
-    <p>Your account and manuscripts are stored in your connected database. Permanent deletion removes the account and all of its projects.</p>
+    <p>Your manuscripts are private to this account. Beta readers see only what you invite them to, on one device each.</p>
     <div class="delete-box">
       <strong>Delete account permanently</strong>
       <p>Enter your current password and type DELETE to confirm. This cannot be undone.</p>
@@ -512,12 +512,11 @@ body.theme-night .cork-modal .tool-modal-body{background-color:#5b4532}body.them
 
 <script>
 (function(){
-  const token=sessionStorage.getItem('mm_session_token');
   const nativeFetch=window.fetch.bind(window);
   window.fetch=function(input,init){
     init=init||{};
     const headers=new Headers(init.headers||{});
-    if(token&&!headers.has('Authorization'))headers.set('Authorization','Bearer '+token);
+    const token=sessionStorage.getItem('mm_session_token');if(token&&!headers.has('Authorization'))headers.set('Authorization','Bearer '+token);
     init.headers=headers;
     init.credentials='include';
     return nativeFetch(input,init);

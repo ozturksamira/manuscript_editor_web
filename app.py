@@ -119,6 +119,8 @@ class User(Base):
     email = Column(String(320), nullable=False, unique=True, index=True)
     password_hash = Column(String(255), nullable=False)
     created_at = Column(DateTime, nullable=False, server_default=sql_text("CURRENT_TIMESTAMP"))
+    # Sessions started before this (ms since the epoch) are turned away.
+    sessions_after = Column(Integer, nullable=False, default=0, server_default="0")
 
     projects = relationship(
         "Project",
@@ -1391,6 +1393,11 @@ def migrate_schema():
         if "slug" not in columns:
             with engine.begin() as connection:
                 connection.execute(sql_text("ALTER TABLE projects ADD COLUMN slug VARCHAR(180)"))
+    if "users" in tables:
+        columns = {column["name"] for column in inspector.get_columns("users")}
+        if "sessions_after" not in columns:
+            with engine.begin() as connection:
+                connection.execute(sql_text("ALTER TABLE users ADD COLUMN sessions_after INTEGER NOT NULL DEFAULT 0"))
     if "reader_invites" in tables:
         columns = {column["name"] for column in inspector.get_columns("reader_invites")}
         if "agreed_at" not in columns:
@@ -1441,13 +1448,21 @@ def migrate_schema():
         db.close()
 
 
+def now_ms():
+    return int(datetime.utcnow().replace(tzinfo=timezone.utc).timestamp() * 1000)
+
+
 def current_user():
     user_id = session.get("user_id")
     if not user_id:
         return None
     db = get_db()
     try:
-        return db.get(User, int(user_id))
+        user = db.get(User, int(user_id))
+        if user and int(session.get("iat") or 0) < int(user.sessions_after or 0):
+            session.clear()
+            return None
+        return user
     finally:
         db.close()
 
@@ -1625,6 +1640,7 @@ def auth():
             session.permanent = remember
             session["user_id"] = user.id
             session["email"] = user.email
+            session["iat"] = now_ms()
             return jsonify({"status": "success", "message": "Account created successfully."})
 
         if action == "login":
@@ -1633,6 +1649,7 @@ def auth():
                 session.permanent = remember
                 session["user_id"] = user.id
                 session["email"] = user.email
+                session["iat"] = now_ms()
                 return jsonify({"status": "success", "message": "Logged in successfully."})
             return jsonify({"error": "Invalid email or password."}), 401
 
@@ -1652,6 +1669,27 @@ def logout():
 def account():
     user = current_user()
     return jsonify({"email": user.email})
+
+
+@app.route("/api/account/sign-out-others", methods=["POST"])
+def sign_out_others():
+    """Sign out every other browser and device; this one starts a fresh session."""
+    origin = request.headers.get("Origin")
+    if origin and origin.rstrip("/") != request.host_url.rstrip("/"):
+        return jsonify({"error": "Cross-origin request blocked."}), 403
+    user = current_user()
+    if not user:
+        return jsonify({"error": "Authentication required."}), 401
+    db = get_db()
+    try:
+        stamp = now_ms()
+        row = db.get(User, user.id)
+        row.sessions_after = stamp
+        db.commit()
+        session["iat"] = stamp
+        return jsonify({"status": "signed_out_elsewhere"})
+    finally:
+        db.close()
 
 
 @app.route("/api/account/delete", methods=["POST"])

@@ -81,6 +81,7 @@ assert.doesNotMatch(shortLogin.headers.get("Set-Cookie"), /Max-Age/, "session co
 const shortAccount = await call("/api/account");
 assert.equal((await shortAccount.json()).remember, false);
 assert.equal(shortAccount.headers.get("Set-Cookie"), null, "short sessions are not renewed");
+const shortCookie = cookie;
 cookie = signedInCookie;
 // A remembered sign-in in use is renewed (checked five days later).
 const realNow = Date.now;
@@ -89,12 +90,23 @@ try {
   const renewed = await call("/api/account");
   assert.match(renewed.headers.get("Set-Cookie") || "", /Max-Age=7776000/, "remembered sessions are renewed while in use");
 } finally { Date.now = realNow; }
+// Sign out everywhere else: the other browser is turned away, this one stays.
+const signOutOthers = await call("/api/account/sign-out-others", { method: "POST" });
+assert.equal(signOutOthers.status, 200);
+const freshToken = (await signOutOthers.json()).token;
+assert.ok(freshToken, "this device gets a fresh session");
+const stayingCookie = cookie;
+cookie = shortCookie;
+assert.equal((await call("/api/account")).status, 401, "other sessions are signed out");
+assert.equal((await call("/api/account", { headers: { Authorization: "Bearer " + token } })).status, 401, "the old bearer token is signed out too");
+cookie = stayingCookie;
+assert.equal((await call("/api/account")).status, 200, "this session stays signed in");
 assert.equal(await (await call("/somewhere")).text(), "asset:/index.html");
 
 // Bearer authentication works without a cookie.
 const savedCookie = cookie;
 cookie = "";
-const bearer = await call("/api/account", { headers: { Authorization: "Bearer " + token } });
+const bearer = await call("/api/account", { headers: { Authorization: "Bearer " + freshToken } });
 assert.equal(bearer.status, 200, "Bearer token should authenticate");
 assert.equal((await bearer.json()).email, "writer@example.test");
 cookie = savedCookie;

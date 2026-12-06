@@ -614,6 +614,15 @@ try {
   await page.waitForFunction(async () => (await (await fetch("/api/projects/" + activeProjectId + "/notes")).json()).notes.pitch.logline.startsWith("When a lighthouse keeper"), null, { timeout: 5000, polling: 300 }).catch(() => fail("Pitch kit should sync"));
   await page.keyboard.press("Escape");
 
+  // Account menu: Settings can sign out every other device; this one stays.
+  await page.locator("#accountButton").click();
+  await page.locator("#accountMenu .settings-button").click();
+  await page.locator("#signOutOthers").click();
+  await page.locator("#signOutOthersStatus", { hasText: "Every other browser and device" }).waitFor({ timeout: 5000 }).catch(() => fail("Sign out everywhere else failed"));
+  if (await page.evaluate(async () => (await fetch("/api/account")).status) !== 200) fail("This device should stay signed in");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => typeof closeSettings === "function" && closeSettings());
+
   // Project menu: duplicate, then delete the copy.
   const projectCount = await page.locator("#projectSelect option").count();
   await page.locator("#projectMenuButton").click();

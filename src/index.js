@@ -46,6 +46,7 @@ async function createSession(userId, secret, remember = true) {
     uid: Number(userId),
     exp: Date.now() + (remember ? SESSION_DAYS * 86400000 : SHORT_SESSION_HOURS * 3600000),
     rm: remember ? 1 : 0,
+    iat: Date.now(),
   }));
   const signature = b64url(await hmac(secret, payload));
   return payload + "." + signature;
@@ -64,7 +65,7 @@ async function verifySession(token, secret) {
     if (mismatch !== 0) return null;
     const data = JSON.parse(new TextDecoder().decode(fromB64url(payload)));
     if (!data.uid || !data.exp || Date.now() >= data.exp) return null;
-    return { id: Number(data.uid), exp: Number(data.exp), remember: data.rm !== 0 };
+    return { id: Number(data.uid), exp: Number(data.exp), remember: data.rm !== 0, iat: Number(data.iat) || 0 };
   } catch {
     return null;
   }
@@ -162,8 +163,17 @@ async function currentUser(request, env) {
   const token = bearer ? bearer[1].trim() : cookies[COOKIE];
   const session = await verifySession(token, env.SESSION_SECRET || "");
   if (!session) return null;
-  const user = await first(env, "SELECT id, email FROM users WHERE id = ? LIMIT 1", session.id);
+  await ensureSessionsColumn(env);
+  const user = await first(env, "SELECT id, email, sessions_after FROM users WHERE id = ? LIMIT 1", session.id);
+  // "Sign out everywhere else" turns away every session issued before it.
+  if (user && session.iat < Number(user.sessions_after || 0)) return null;
   return user ? { id: Number(user.id), email: user.email, session } : null;
+}
+let sessionsColumnReady = false;
+async function ensureSessionsColumn(env) {
+  if (sessionsColumnReady) return;
+  try { await run(env, "ALTER TABLE users ADD COLUMN sessions_after INTEGER NOT NULL DEFAULT 0"); } catch {}
+  sessionsColumnReady = true;
 }
 
 function requireSameOrigin(request) {
@@ -619,6 +629,17 @@ async function handleApi(request, env) {
       return json({ email: user.email, remember: true }, 200, { "Set-Cookie": cookieHeader(token, SESSION_DAYS * 86400) });
     }
     return json({ email: user.email, remember: Boolean(user.session && user.session.remember) });
+  }
+
+  // Sign out every other browser and device; this one gets a fresh session.
+  if (path === "/api/account/sign-out-others" && request.method === "POST") {
+    if (!requireSameOrigin(request)) return json({ error: "Cross-origin request blocked." }, 403);
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Authentication required." }, 401);
+    await run(env, "UPDATE users SET sessions_after = ? WHERE id = ?", Date.now(), user.id);
+    const remember = Boolean(user.session && user.session.remember);
+    const token = await createSession(user.id, env.SESSION_SECRET, remember);
+    return json({ status: "signed_out_elsewhere", token }, 200, { "Set-Cookie": cookieHeader(token, remember ? SESSION_DAYS * 86400 : undefined) });
   }
 
   if (path === "/auth" && request.method === "POST") {

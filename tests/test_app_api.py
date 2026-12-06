@@ -38,6 +38,13 @@ short_login = short_client.post("/auth", json={"action": "login", "email": email
 assert short_login.status_code == 200
 assert "Expires=" not in short_login.headers.get("Set-Cookie", ""), "browser-session cookie without keep me signed in"
 
+# Sign out everywhere else: the other browser is turned away, this one stays.
+assert short_client.get("/api/account").status_code == 200
+assert client.post("/api/account/sign-out-others", headers={"Origin": "https://evil.example"}).status_code == 403
+assert client.post("/api/account/sign-out-others").status_code == 200
+assert short_client.get("/api/account").status_code == 401, "other sessions are signed out"
+assert client.get("/api/account").status_code == 200, "this session stays signed in"
+
 response = client.post("/api/projects/import", json={
     "filename": "chapter-one.txt",
     "title": "Chapter One",
